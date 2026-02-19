@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Coding Agents — 8 Tools Compared</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Instrument+Serif:ital@0;1&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0f;--surface:#12121a;--surface2:#1a1a26;--surface3:#22222e;--border:#2a2a3a;--border2:#3a3a4a;
+  --text:#e8e8f0;--muted:#7a7a9a;--dim:#55556a;
+  --claude:#6ee7b7;--codex:#38bdf8;--factory:#fbbf24;--amp:#f472b6;
+  --gemini:#fb923c;--pits:#a78bfa;--pirust:#fb7185;--opencode:#818cf8;
+  --radius:12px;--transition:0.3s cubic-bezier(0.4,0,0.2,1);
+}
+html{scroll-behavior:smooth;scroll-padding-top:60px}
+body{background:var(--bg);color:var(--text);font-family:'Outfit',sans-serif;line-height:1.6;overflow-x:hidden}
+::selection{background:var(--claude);color:var(--bg)}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E")}
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* NAV */
+nav{position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(10,10,15,0.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:0 2rem;height:52px;display:flex;align-items:center;gap:1rem}
+nav .logo{font-family:'Instrument Serif',serif;font-size:1.2rem;color:var(--claude);white-space:nowrap;flex-shrink:0}
+nav .nav-links{display:flex;gap:0.15rem;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none}
+nav .nav-links::-webkit-scrollbar{display:none}
+nav a{color:var(--muted);text-decoration:none;font-size:0.72rem;font-weight:500;padding:0.35rem 0.55rem;border-radius:6px;white-space:nowrap;transition:var(--transition);letter-spacing:0.02em;cursor:pointer}
+nav a:hover,nav a.active{color:var(--text);background:var(--surface2)}
+
+/* HERO */
+.hero{padding:7rem 2rem 3.5rem;max-width:1440px;margin:0 auto;position:relative}
+.hero::before{content:'';position:absolute;top:60px;left:-200px;width:600px;height:600px;background:radial-gradient(circle,rgba(110,231,183,0.05),transparent 70%);pointer-events:none}
+.hero::after{content:'';position:absolute;top:100px;right:-100px;width:400px;height:400px;background:radial-gradient(circle,rgba(251,146,60,0.04),transparent 70%);pointer-events:none}
+.hero h1{font-family:'Instrument Serif',serif;font-size:clamp(2.8rem,6.5vw,5rem);line-height:1.05;margin-bottom:0.8rem;max-width:900px}
+.hero h1 .it{font-style:italic;color:var(--claude)}
+.hero p{color:var(--muted);font-size:1.05rem;max-width:600px;margin-bottom:1.5rem}
+.hero .date{font-family:'DM Mono',monospace;font-size:0.75rem;color:var(--muted);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.8rem;display:inline-block;padding:0.25rem 0.65rem;border:1px solid var(--border);border-radius:20px}
+.pills{display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:1.2rem}
+.pill{padding:0.4rem 0.85rem;border-radius:20px;font-size:0.78rem;font-weight:600;border:1px solid;transition:var(--transition);cursor:default}
+.pill:hover{filter:brightness(1.2)}
+
+/* SECTION */
+section{max-width:1440px;margin:0 auto;padding:3.5rem 2rem}
+.slabel{font-family:'DM Mono',monospace;font-size:0.7rem;color:var(--claude);text-transform:uppercase;letter-spacing:0.15em;margin-bottom:0.6rem}
+section h2{font-family:'Instrument Serif',serif;font-size:clamp(1.8rem,3.5vw,2.7rem);margin-bottom:0.4rem}
+.sdesc{color:var(--muted);font-size:0.92rem;margin-bottom:2rem;max-width:650px}
+
+/* CARDS */
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0.85rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.3rem;transition:var(--transition);position:relative;overflow:hidden}
+.card:hover{border-color:color-mix(in srgb,var(--claude) 40%,var(--border));transform:translateY(-2px);box-shadow:0 8px 32px rgba(0,0,0,0.3)}
+.card h3{font-size:1rem;font-weight:600;margin-bottom:0.2rem}
+.card .meta{font-family:'DM Mono',monospace;font-size:0.7rem;color:var(--muted);margin-bottom:0.6rem}
+.card p{color:var(--muted);font-size:0.84rem;line-height:1.5}
+.tag{display:inline-block;font-size:0.68rem;padding:0.12rem 0.45rem;border-radius:10px;font-weight:500;margin-right:0.25rem;margin-top:0.4rem}
+
+/* ARCH BLOCKS */
+.arch{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:0.75rem;margin-bottom:2.5rem}
+.ablock{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.1rem;text-align:center;transition:var(--transition)}
+.ablock:hover{transform:scale(1.02);border-color:var(--claude)}
+.ablock .tname{font-weight:700;font-size:0.88rem;margin-bottom:0.4rem}
+.ablock .detail{font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--muted);line-height:1.7}
+.lbadge{display:inline-block;padding:0.15rem 0.5rem;border-radius:6px;font-size:0.68rem;font-weight:600;margin-bottom:0.5rem}
+.ts{background:rgba(56,189,248,0.12);color:var(--codex)}
+.rs{background:rgba(251,113,133,0.12);color:var(--pirust)}
+
+/* TABLE */
+.twrap{overflow-x:auto;border-radius:var(--radius);border:1px solid var(--border);margin-bottom:1.5rem}
+table{width:100%;border-collapse:collapse;font-size:0.78rem}
+thead{background:var(--surface2)}
+th{font-weight:600;text-align:left;padding:0.65rem 0.85rem;border-bottom:2px solid var(--border);white-space:nowrap;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted)}
+th:first-child{position:sticky;left:0;background:var(--surface2);z-index:2}
+td{padding:0.55rem 0.85rem;border-bottom:1px solid var(--border);vertical-align:middle}
+td:first-child{font-weight:500;position:sticky;left:0;background:var(--surface);z-index:1;white-space:nowrap}
+tr:hover td{background:var(--surface2)}
+tr:hover td:first-child{background:var(--surface2)}
+.ck{color:var(--claude);font-weight:700}
+.cx{color:#555}
+.pri{color:var(--claude);font-weight:700;font-size:0.7rem;padding:0.12rem 0.35rem;background:rgba(110,231,183,0.1);border-radius:4px}
+code{font-family:'DM Mono',monospace;font-size:0.72rem;background:var(--surface2);padding:0.1rem 0.35rem;border-radius:4px;color:var(--text)}
+
+/* BAR */
+.bchart{margin-bottom:2rem}
+.bchart h3{font-size:0.95rem;font-weight:600;margin-bottom:0.85rem}
+.brow{display:flex;align-items:center;gap:0.8rem;margin-bottom:0.5rem}
+.blabel{width:90px;font-size:0.78rem;font-weight:500;text-align:right;flex-shrink:0}
+.btrack{flex:1;height:28px;background:var(--surface);border-radius:6px;overflow:hidden;position:relative}
+.bfill{height:100%;border-radius:6px;display:flex;align-items:center;padding-left:0.7rem;font-size:0.68rem;font-weight:600;font-family:'DM Mono',monospace;transition:width 1.4s cubic-bezier(0.22,1,0.36,1);width:0}
+.bfill.an{width:var(--w)}
+.bval{position:absolute;right:0.7rem;top:50%;transform:translateY(-50%);font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--muted)}
+
+/* TABS */
+.tabs{display:flex;gap:0.2rem;margin-bottom:1.2rem;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tbtn{padding:0.5rem 1rem;border:none;background:none;color:var(--muted);font-family:'Outfit',sans-serif;font-size:0.8rem;font-weight:500;cursor:pointer;border-bottom:2px solid transparent;transition:var(--transition);margin-bottom:-1px;white-space:nowrap}
+.tbtn:hover{color:var(--text)}
+.tbtn.active{color:var(--claude);border-bottom-color:var(--claude)}
+.tpanel{display:none}
+.tpanel.active{display:block;animation:fadeUp 0.35s ease}
+
+/* FEATURE MATRIX */
+.fmatrix{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0.6rem;margin-bottom:1.5rem}
+.frow{display:flex;align-items:center;justify-content:space-between;padding:0.5rem 0.85rem;background:var(--surface);border-radius:8px;border:1px solid transparent;transition:var(--transition)}
+.frow:hover{border-color:var(--border)}
+.fname{font-size:0.78rem;font-weight:500}
+.fdots{display:flex;gap:0.25rem}
+.fd{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.52rem;font-weight:700;border:1.5px solid var(--border);color:var(--dim);transition:var(--transition);cursor:default}
+.fd.has{border-color:var(--claude);color:var(--claude);background:rgba(110,231,183,0.08)}
+.fd:hover{transform:scale(1.15)}
+
+/* INNOVATIONS */
+.inns{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:0.85rem}
+.inn{padding:1.1rem;background:var(--surface);border-left:3px solid;border-radius:0 var(--radius) var(--radius) 0;transition:var(--transition)}
+.inn:hover{transform:translateX(3px)}
+.inn h4{font-size:0.9rem;margin-bottom:0.2rem}
+.inn .it{font-family:'DM Mono',monospace;font-size:0.68rem;margin-bottom:0.35rem}
+.inn p{font-size:0.78rem;color:var(--muted);line-height:1.45}
+
+/* TELEMETRY */
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:0.75rem}
+.tcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.1rem;text-align:center;transition:var(--transition)}
+.tcard:hover{border-color:var(--claude)}
+.tcard .tn{font-weight:600;font-size:0.85rem;margin-bottom:0.4rem}
+.tcard .ts2{font-family:'DM Mono',monospace;font-size:0.72rem;padding:0.25rem 0.6rem;border-radius:20px;display:inline-block}
+.tcard .td{font-size:0.68rem;color:var(--muted);margin-top:0.4rem}
+.phome{background:rgba(251,113,133,0.1);color:var(--pirust)}
+.notel{background:rgba(110,231,183,0.1);color:var(--claude)}
+.optin{background:rgba(251,146,60,0.1);color:var(--gemini)}
+
+/* TLDR */
+.tldr{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:0.85rem}
+.tl{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.2rem;transition:var(--transition);display:flex;gap:0.85rem;align-items:flex-start}
+.tl:hover{border-color:var(--claude);transform:translateY(-2px)}
+.tli{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0}
+.tlc h4{font-size:0.9rem;margin-bottom:0.15rem}
+.tlc p{font-size:0.78rem;color:var(--muted)}
+.rec{font-family:'DM Mono',monospace;font-size:0.74rem;color:var(--claude);margin-top:0.3rem}
+
+/* HOOK VIZ */
+.hook-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:0.6rem}
+.hook-item{display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.8rem;background:var(--surface);border-radius:8px;font-size:0.78rem}
+.hook-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.hook-name{font-weight:500;flex:1}
+.hook-agents{display:flex;gap:0.2rem}
+.ha{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.5rem;font-weight:700;border:1px solid var(--border);color:var(--dim)}
+.ha.y{border-color:var(--claude);color:var(--claude);background:rgba(110,231,183,0.08)}
+
+/* ANIM */
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.fi{opacity:0;transform:translateY(16px);transition:opacity 0.5s ease,transform 0.5s ease}
+.fi.vis{opacity:1;transform:translateY(0)}
+
+/* Divider */
+.divider{border:none;border-top:1px solid var(--border);margin:0.5rem 0 2rem}
+
+@media(max-width:768px){
+  nav{padding:0 0.8rem;gap:0.5rem}
+  .hero{padding:5.5rem 1rem 2.5rem}
+  section{padding:2.5rem 1rem}
+  .blabel{width:65px;font-size:0.7rem}
+  .arch{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+  .inns,.tldr{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">⌘ AgentBench</div>
+  <div class="nav-links">
+    <a onclick="scrollTo_('#arch')">Architecture</a>
+    <a onclick="scrollTo_('#tools')">Tools</a>
+    <a onclick="scrollTo_('#providers')">Providers</a>
+    <a onclick="scrollTo_('#security')">Security</a>
+    <a onclick="scrollTo_('#hooks')">Hooks</a>
+    <a onclick="scrollTo_('#memory')">Memory</a>
+    <a onclick="scrollTo_('#sessions')">Sessions</a>
+    <a onclick="scrollTo_('#multiagent')">Multi-Agent</a>
+    <a onclick="scrollTo_('#extensions')">Extensions</a>
+    <a onclick="scrollTo_('#telemetry')">Telemetry</a>
+    <a onclick="scrollTo_('#tldr')">TL;DR</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero fi">
+  <div class="date">Feb 19, 2026 · Comparative Analysis</div>
+  <h1>AI Coding Agents<br><span class="it">8 Tools</span> Compared</h1>
+  <p>A deep technical comparison across architecture, capabilities, security, hooks, memory, extensibility, and telemetry for every major AI coding agent.</p>
+  <div class="pills">
+    <div class="pill" style="color:var(--claude);border-color:var(--claude);background:rgba(110,231,183,0.05)">Claude Code</div>
+    <div class="pill" style="color:var(--codex);border-color:var(--codex);background:rgba(56,189,248,0.05)">Codex</div>
+    <div class="pill" style="color:var(--factory);border-color:var(--factory);background:rgba(251,191,36,0.05)">Factory</div>
+    <div class="pill" style="color:var(--amp);border-color:var(--amp);background:rgba(244,114,182,0.05)">Amp</div>
+    <div class="pill" style="color:var(--gemini);border-color:var(--gemini);background:rgba(251,146,60,0.05)">Gemini CLI</div>
+    <div class="pill" style="color:var(--pits);border-color:var(--pits);background:rgba(167,139,250,0.05)">Pi (TS)</div>
+    <div class="pill" style="color:var(--pirust);border-color:var(--pirust);background:rgba(251,113,133,0.05)">Pi (Rust)</div>
+    <div class="pill" style="color:var(--opencode);border-color:var(--opencode);background:rgba(129,140,232,0.05)">OpenCode</div>
+  </div>
+</div>
+
+<!-- ========== 1. ARCHITECTURE ========== -->
+<section id="arch" class="fi">
+  <div class="slabel">01 — Architecture</div>
+  <h2>Runtime & Binary</h2>
+  <p class="sdesc">Four runtime families: Bun standalone, Rust native, Node.js interpreted, and Codex's hybrid Rust+Electron.</p>
+
+  <div class="arch">
+    <div class="ablock" style="border-top:3px solid var(--claude)"><div class="tname">Claude Code</div><span class="lbadge ts">TypeScript</span><div class="detail">Bun (JSC)<br>184 MB · TUI<br>Public · Custom lic</div></div>
+    <div class="ablock" style="border-top:3px solid var(--codex)"><div class="tname">Codex</div><span class="lbadge rs">Rust</span><div class="detail">Native + Electron<br>74 MB · TUI+GUI<br>Public · Apache-2.0</div></div>
+    <div class="ablock" style="border-top:3px solid var(--factory)"><div class="tname">Factory</div><span class="lbadge ts">TypeScript</span><div class="detail">Bun (JSC)<br>96 MB · TUI<br>Closed · Proprietary</div></div>
+    <div class="ablock" style="border-top:3px solid var(--amp)"><div class="tname">Amp</div><span class="lbadge ts">TypeScript</span><div class="detail">Bun (JSC)<br>82 MB · TUI<br>Public · Apache-2.0</div></div>
+    <div class="ablock" style="border-top:3px solid var(--gemini)"><div class="tname">Gemini CLI</div><span class="lbadge ts">TypeScript</span><div class="detail">Node.js<br>18 MB (npm) · TUI<br>Public · Apache-2.0</div></div>
+    <div class="ablock" style="border-top:3px solid var(--pits)"><div class="tname">Pi (TS)</div><span class="lbadge ts">TypeScript</span><div class="detail">Node/Bun<br>npm pkg · TUI<br>Public · MIT</div></div>
+    <div class="ablock" style="border-top:3px solid var(--pirust)"><div class="tname">Pi (Rust)</div><span class="lbadge rs">Rust</span><div class="detail">Native<br>~8-15 MB · TUI<br>Public · MIT</div></div>
+    <div class="ablock" style="border-top:3px solid var(--opencode)"><div class="tname">OpenCode</div><span class="lbadge ts">TypeScript</span><div class="detail">Bun<br>npm/brew · TUI+Tauri<br>Public · MIT</div></div>
+  </div>
+
+  <div class="bchart">
+    <h3>Binary Size</h3>
+    <div class="brow"><div class="blabel">Pi (Rust)</div><div class="btrack"><div class="bfill" style="--w:7%;background:linear-gradient(90deg,var(--pirust),#e879a0)" data-an>~12 MB</div></div></div>
+    <div class="brow"><div class="blabel">Gemini CLI</div><div class="btrack"><div class="bfill" style="--w:10%;background:linear-gradient(90deg,var(--gemini),#fca96b)" data-an>18 MB</div></div></div>
+    <div class="brow"><div class="blabel">Codex</div><div class="btrack"><div class="bfill" style="--w:40%;background:linear-gradient(90deg,var(--codex),#6dd5f5)" data-an>74 MB</div></div></div>
+    <div class="brow"><div class="blabel">Amp</div><div class="btrack"><div class="bfill" style="--w:45%;background:linear-gradient(90deg,var(--amp),#f79dc4)" data-an>82 MB</div></div></div>
+    <div class="brow"><div class="blabel">Factory</div><div class="btrack"><div class="bfill" style="--w:52%;background:linear-gradient(90deg,var(--factory),#fcd462)" data-an>96 MB</div></div></div>
+    <div class="brow"><div class="blabel">Claude Code</div><div class="btrack"><div class="bfill" style="--w:100%;background:linear-gradient(90deg,var(--claude),#8ff0cd)" data-an>184 MB</div></div></div>
+  </div>
+
+  <div class="bchart">
+    <h3>Cold Start Performance</h3>
+    <div class="brow"><div class="blabel">Pi (Rust)</div><div class="btrack"><div class="bfill" style="--w:2%;background:linear-gradient(90deg,var(--pirust),#e879a0)" data-an></div><div class="bval">&lt;15ms</div></div></div>
+    <div class="brow"><div class="blabel">Codex</div><div class="btrack"><div class="bfill" style="--w:7%;background:linear-gradient(90deg,var(--codex),#6dd5f5)" data-an></div><div class="bval">~100ms</div></div></div>
+    <div class="brow"><div class="blabel">Bun tools</div><div class="btrack"><div class="bfill" style="--w:30%;background:linear-gradient(90deg,var(--opencode),#a3aef0)" data-an></div><div class="bval">~300-500ms</div></div></div>
+    <div class="brow"><div class="blabel">Gemini/Pi TS</div><div class="btrack"><div class="bfill" style="--w:100%;background:linear-gradient(90deg,var(--gemini),var(--pits))" data-an></div><div class="bval">~1-2s</div></div></div>
+  </div>
+</section>
+
+<!-- ========== 2. TOOLS ========== -->
+<section id="tools" class="fi">
+  <div class="slabel">02 — Tool Capabilities</div>
+  <h2>Complete Tool Registry</h2>
+  <p class="sdesc">Every tool from all 8 agents, semantically grouped. All share the same core loop, but differ in breadth and depth.</p>
+
+  <div class="tabs" id="tooltabs">
+    <button class="tbtn active" data-tab="t-universal">Core Tools</button>
+    <button class="tbtn" data-tab="t-advanced">Feature Matrix</button>
+    <button class="tbtn" data-tab="t-counts">Tool Counts</button>
+    <button class="tbtn" data-tab="t-unique">Unique Features</button>
+  </div>
+
+  <div class="tpanel active" id="t-universal">
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Function</th><th>Claude Code</th><th>Codex</th><th>Factory</th><th>Amp</th><th>Gemini CLI</th><th>Pi TS</th><th>Pi Rust</th><th>OpenCode</th></tr></thead>
+        <tbody>
+          <tr><td>Run shell</td><td><code>Bash</code></td><td><code>exec_command</code></td><td><code>execute-cli</code></td><td><code>BashTool</code></td><td><code>ShellTool</code></td><td><code>bash</code></td><td><code>bash</code></td><td><code>bash</code></td></tr>
+          <tr><td>Read file</td><td><code>Read</code></td><td><code>read_file</code></td><td>via shell</td><td><code>ReadTool</code></td><td><code>ReadFileTool</code></td><td><code>read</code></td><td><code>read</code></td><td>via shell</td></tr>
+          <tr><td>Batch read</td><td>—</td><td>—</td><td>—</td><td>—</td><td><code>ReadManyFiles</code></td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><td>Write file</td><td><code>Write</code></td><td><code>apply_patch</code></td><td><code>ApplyPatch</code></td><td><code>WriteTool</code></td><td><code>WriteFileTool</code></td><td><code>write</code></td><td><code>write</code></td><td><code>write</code></td></tr>
+          <tr><td>Edit file</td><td><code>Edit</code></td><td><code>apply_patch</code></td><td><code>ApplyPatch</code></td><td><code>EditTool</code></td><td><code>EditTool</code></td><td><code>edit</code></td><td><code>edit</code></td><td><code>edit</code></td></tr>
+          <tr><td>Grep</td><td><code>Grep</code></td><td><code>file_search</code></td><td>via shell</td><td><code>SearchTool</code></td><td><code>GrepTool</code></td><td><code>grep</code></td><td><code>grep</code></td><td><code>grep</code></td></tr>
+          <tr><td>Find files</td><td><code>Glob</code></td><td><code>file_search</code></td><td>via shell</td><td><code>ListTool</code></td><td><code>GlobTool</code></td><td><code>find</code></td><td><code>find</code></td><td><code>glob</code></td></tr>
+          <tr><td>List dir</td><td>via Glob</td><td><code>list_dir</code></td><td>via shell</td><td><code>ListTool</code></td><td><code>LSTool</code></td><td><code>ls</code></td><td><code>ls</code></td><td><code>list</code></td></tr>
+          <tr><td>Web search</td><td><code>WebSearch</code></td><td><code>web_search</code></td><td>—</td><td>—</td><td><code>WebSearchTool</code></td><td>—</td><td>—</td><td><code>websearch</code></td></tr>
+          <tr><td>Web fetch</td><td><code>WebFetch</code></td><td>—</td><td>—</td><td>—</td><td><code>WebFetchTool</code></td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><td>Ask user</td><td><code>AskUser</code></td><td><code>request_user_input</code></td><td>prompt</td><td>prompt</td><td><code>AskUserTool</code></td><td>ctx.ui</td><td>TUI</td><td><code>question</code></td></tr>
+          <tr><td>Memory</td><td>auto MEMORY.md</td><td><code>memory_tool</code></td><td>—</td><td>—</td><td><code>MemoryTool</code></td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><td>Sub-agents</td><td><code>Task</code></td><td><code>spawn_agent</code></td><td>orchestrator</td><td><code>dtw-create</code></td><td>agents/*.md</td><td>—</td><td>—</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:0.78rem;color:var(--muted)">💡 All tools use <strong>ripgrep</strong> under the hood for content search. Gemini CLI has both built-in grep and a ripgrep-backed fallback variant.</p>
+  </div>
+
+  <div class="tpanel" id="t-advanced">
+    <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">Dots: CC=Claude Code, Cx=Codex, Fa=Factory, Am=Amp, <strong style="color:var(--gemini)">Gm=Gemini</strong>, PT=Pi TS, PR=Pi Rust, OC=OpenCode</p>
+    <div class="fmatrix">
+      <div class="frow"><span class="fname">Web Search</span><div class="fdots"><div class="fd has">CC</div><div class="fd has">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd has">OC</div></div></div>
+      <div class="frow"><span class="fname">Web Fetch</span><div class="fdots"><div class="fd has">CC</div><div class="fd">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Plan Mode</span><div class="fdots"><div class="fd has">CC</div><div class="fd has">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd has">OC</div></div></div>
+      <div class="frow"><span class="fname">Task Tracking</span><div class="fdots"><div class="fd has">CC</div><div class="fd has">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">MCP Client</span><div class="fdots"><div class="fd has">CC</div><div class="fd has">Cx</div><div class="fd has">Fa</div><div class="fd has">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd has">OC</div></div></div>
+      <div class="frow"><span class="fname">Sub-Agents</span><div class="fdots"><div class="fd has">CC</div><div class="fd has">Cx</div><div class="fd has">Fa</div><div class="fd has">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Memory Tool</span><div class="fdots"><div class="fd has">CC</div><div class="fd has">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Hook System</span><div class="fdots"><div class="fd has">CC</div><div class="fd">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Session Branch</span><div class="fdots"><div class="fd">CC</div><div class="fd has">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd">Gm</div><div class="fd has">PT</div><div class="fd has">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Image Processing</span><div class="fdots"><div class="fd has">CC</div><div class="fd has">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd">Gm</div><div class="fd has">PT</div><div class="fd has">PR</div><div class="fd has">OC</div></div></div>
+      <div class="frow"><span class="fname">Thinking Levels</span><div class="fdots"><div class="fd">CC</div><div class="fd">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd">Gm</div><div class="fd has">PT</div><div class="fd has">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">JS REPL</span><div class="fdots"><div class="fd">CC</div><div class="fd has">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">SQLite Tool</span><div class="fdots"><div class="fd">CC</div><div class="fd has">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Notebook Edit</span><div class="fdots"><div class="fd has">CC</div><div class="fd">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Git Commit Tool</span><div class="fdots"><div class="fd">CC</div><div class="fd has">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Internal Docs</span><div class="fdots"><div class="fd">CC</div><div class="fd">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Session Rewind</span><div class="fdots"><div class="fd">CC</div><div class="fd">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd has">Gm</div><div class="fd has">PT</div><div class="fd has">PR</div><div class="fd">OC</div></div></div>
+      <div class="frow"><span class="fname">Env Var Redaction</span><div class="fdots"><div class="fd">CC</div><div class="fd">Cx</div><div class="fd">Fa</div><div class="fd">Am</div><div class="fd has">Gm</div><div class="fd">PT</div><div class="fd">PR</div><div class="fd">OC</div></div></div>
+    </div>
+  </div>
+
+  <div class="tpanel" id="t-counts">
+    <div class="bchart">
+      <h3>Named Tools Count</h3>
+      <div class="brow"><div class="blabel">Factory</div><div class="btrack"><div class="bfill" style="--w:21%;background:linear-gradient(90deg,var(--factory),#fcd462)" data-an>~5</div><div class="bval">~5</div></div></div>
+      <div class="brow"><div class="blabel">Amp</div><div class="btrack"><div class="bfill" style="--w:25%;background:linear-gradient(90deg,var(--amp),#f79dc4)" data-an>~6</div><div class="bval">~6</div></div></div>
+      <div class="brow"><div class="blabel">Pi (TS)</div><div class="btrack"><div class="bfill" style="--w:29%;background:linear-gradient(90deg,var(--pits),#c4aef7)" data-an>7</div><div class="bval">7 + unlimited ext</div></div></div>
+      <div class="brow"><div class="blabel">Pi (Rust)</div><div class="btrack"><div class="bfill" style="--w:29%;background:linear-gradient(90deg,var(--pirust),#e879a0)" data-an>7</div><div class="bval">7</div></div></div>
+      <div class="brow"><div class="blabel">OpenCode</div><div class="btrack"><div class="bfill" style="--w:33%;background:linear-gradient(90deg,var(--opencode),#a3aef0)" data-an>~8</div><div class="bval">~8</div></div></div>
+      <div class="brow"><div class="blabel">Gemini CLI</div><div class="btrack"><div class="bfill" style="--w:79%;background:linear-gradient(90deg,var(--gemini),#fca96b)" data-an>~19</div><div class="bval">~19</div></div></div>
+      <div class="brow"><div class="blabel">Codex</div><div class="btrack"><div class="bfill" style="--w:83%;background:linear-gradient(90deg,var(--codex),#6dd5f5)" data-an>~20</div><div class="bval">~20</div></div></div>
+      <div class="brow"><div class="blabel">Claude Code</div><div class="btrack"><div class="bfill" style="--w:100%;background:linear-gradient(90deg,var(--claude),#8ff0cd)" data-an>24+</div><div class="bval">24+</div></div></div>
+    </div>
+  </div>
+
+  <div class="tpanel" id="t-unique">
+    <div class="inns">
+      <div class="inn" style="border-color:var(--codex)"><h4>Embedded MCP Server</h4><div class="it" style="color:var(--codex)">Codex</div><p>Other tools call INTO Codex via MCP, not just the reverse</p></div>
+      <div class="inn" style="border-color:var(--codex)"><h4>Full Collab Suite</h4><div class="it" style="color:var(--codex)">Codex</div><p>spawn_agent, send_input, resume_agent, wait, close_agent — complete lifecycle</p></div>
+      <div class="inn" style="border-color:var(--codex)"><h4>Cloud Tasks</h4><div class="it" style="color:var(--codex)">Codex</div><p>Submit tasks to cloud, get diffs back, apply locally</p></div>
+      <div class="inn" style="border-color:var(--codex)"><h4>WebSocket API Transport</h4><div class="it" style="color:var(--codex)">Codex</div><p>Incremental updates without full message re-send</p></div>
+      <div class="inn" style="border-color:var(--claude)"><h4>14 Hook Events</h4><div class="it" style="color:var(--claude)">Claude Code</div><p>Most comprehensive event system: PreToolUse, PostToolUse, PermissionRequest, SubagentStart/Stop, and more</p></div>
+      <div class="inn" style="border-color:var(--claude)"><h4>Plugin Marketplace</h4><div class="it" style="color:var(--claude)">Claude Code</div><p>Hot-reload, auto-update, trust warnings, registry-based</p></div>
+      <div class="inn" style="border-color:var(--claude)"><h4>Agent Teams</h4><div class="it" style="color:var(--claude)">Claude Code</div><p>Multi-agent collaboration with TeammateIdle/TaskCompleted hooks</p></div>
+      <div class="inn" style="border-color:var(--gemini)"><h4>A2A HTTP Server</h4><div class="it" style="color:var(--gemini)">Gemini CLI</div><p>Linux Foundation standard — expose agent as A2A endpoint</p></div>
+      <div class="inn" style="border-color:var(--gemini)"><h4>macOS Seatbelt Profiles</h4><div class="it" style="color:var(--gemini)">Gemini CLI</div><p>permissive/strict/restrictive + proxied variants for fine-grained sandbox</p></div>
+      <div class="inn" style="border-color:var(--gemini)"><h4>Env Var Redaction</h4><div class="it" style="color:var(--gemini)">Gemini CLI</div><p>Pattern-based secret redaction (tokens, keys, certs) with allowlist/blocklist</p></div>
+      <div class="inn" style="border-color:var(--gemini)"><h4>Tool Discovery Command</h4><div class="it" style="color:var(--gemini)">Gemini CLI</div><p>Shell command → JSON FunctionDeclaration[] → auto-registered tools</p></div>
+      <div class="inn" style="border-color:var(--gemini)"><h4>Telemetry Off by Default</h4><div class="it" style="color:var(--gemini)">Gemini CLI</div><p>Commercial tool with telemetry defaulting to OFF (opt-in only)</p></div>
+      <div class="inn" style="border-color:var(--gemini)"><h4>Session Rewind + State Revert</h4><div class="it" style="color:var(--gemini)">Gemini CLI</div><p>/rewind navigates backward AND reverts file state</p></div>
+      <div class="inn" style="border-color:var(--gemini)"><h4>Batch File Read</h4><div class="it" style="color:var(--gemini)">Gemini CLI</div><p>ReadManyFilesTool reads multiple files in one call</p></div>
+      <div class="inn" style="border-color:var(--pits)"><h4>Full Extension API</h4><div class="it" style="color:var(--pits)">Pi TS</div><p>registerTool(), registerCommand(), events, UI components, themes</p></div>
+      <div class="inn" style="border-color:var(--pits)"><h4>Tree-Structured Branching</h4><div class="it" style="color:var(--pits)">Pi TS, Pi Rust</div><p>Navigate/fork any point in conversation history</p></div>
+      <div class="inn" style="border-color:var(--opencode)"><h4>75+ Providers</h4><div class="it" style="color:var(--opencode)">OpenCode</div><p>Models.dev registry integration — plug in almost any LLM</p></div>
+      <div class="inn" style="border-color:var(--opencode)"><h4>Tauri Desktop</h4><div class="it" style="color:var(--opencode)">OpenCode</div><p>Three UIs (TUI + Tauri + server) from one codebase</p></div>
+      <div class="inn" style="border-color:var(--amp)"><h4>Distributed Workers</h4><div class="it" style="color:var(--amp)">Amp</div><p>Fan out work to remote execution threads via dtw-create</p></div>
+      <div class="inn" style="border-color:var(--factory)"><h4>LLM Proxy Routing</h4><div class="it" style="color:var(--factory)">Factory</div><p>Swap providers server-side without client changes</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 3. PROVIDERS ========== -->
+<section id="providers" class="fi">
+  <div class="slabel">03 — LLM Providers</div>
+  <h2>Provider Support Matrix</h2>
+  <p class="sdesc">From vendor-locked single providers to 75+ via registry integration. Three tools lock to one vendor; the rest offer flexibility.</p>
+
+  <div class="bchart">
+    <h3>Supported Provider Count</h3>
+    <div class="brow"><div class="blabel">Codex</div><div class="btrack"><div class="bfill" style="--w:2%;background:linear-gradient(90deg,var(--codex),#6dd5f5)" data-an>1</div><div class="bval">1</div></div></div>
+    <div class="brow"><div class="blabel">Gemini CLI</div><div class="btrack"><div class="bfill" style="--w:2%;background:linear-gradient(90deg,var(--gemini),#fca96b)" data-an>1</div><div class="bval">1 (Google)</div></div></div>
+    <div class="brow"><div class="blabel">Claude Code</div><div class="btrack"><div class="bfill" style="--w:4%;background:linear-gradient(90deg,var(--claude),#8ff0cd)" data-an>3</div><div class="bval">3</div></div></div>
+    <div class="brow"><div class="blabel">Pi (Rust)</div><div class="btrack"><div class="bfill" style="--w:6%;background:linear-gradient(90deg,var(--pirust),#e879a0)" data-an>4</div><div class="bval">4</div></div></div>
+    <div class="brow"><div class="blabel">Amp</div><div class="btrack"><div class="bfill" style="--w:7%;background:linear-gradient(90deg,var(--amp),#f79dc4)" data-an>~5</div><div class="bval">~5</div></div></div>
+    <div class="brow"><div class="blabel">Factory</div><div class="btrack"><div class="bfill" style="--w:8%;background:linear-gradient(90deg,var(--factory),#fcd462)" data-an>~6</div><div class="bval">~6 (proxy)</div></div></div>
+    <div class="brow"><div class="blabel">Pi (TS)</div><div class="btrack"><div class="bfill" style="--w:20%;background:linear-gradient(90deg,var(--pits),#c4aef7)" data-an>15+</div><div class="bval">15+</div></div></div>
+    <div class="brow"><div class="blabel">OpenCode</div><div class="btrack"><div class="bfill" style="--w:100%;background:linear-gradient(90deg,var(--opencode),#a3aef0)" data-an>75+</div><div class="bval">75+</div></div></div>
+  </div>
+
+  <div class="twrap">
+    <table>
+      <thead><tr><th>Provider</th><th>Claude Code</th><th>Codex</th><th>Factory</th><th>Amp</th><th>Gemini CLI</th><th>Pi TS</th><th>Pi Rust</th><th>OpenCode</th></tr></thead>
+      <tbody>
+        <tr><td>Anthropic</td><td><span class="pri">PRIMARY</span></td><td class="cx">—</td><td>Proxy</td><td class="ck">✓</td><td class="cx">—</td><td class="ck">✓</td><td class="ck">✓</td><td class="ck">✓</td></tr>
+        <tr><td>OpenAI</td><td class="cx">—</td><td><span class="pri">PRIMARY</span></td><td>Proxy</td><td class="ck">✓</td><td class="cx">—</td><td class="ck">✓</td><td class="ck">✓</td><td class="ck">✓</td></tr>
+        <tr><td>Google Gemini</td><td>Vertex</td><td class="cx">—</td><td>Proxy</td><td class="ck">✓</td><td><span class="pri">PRIMARY</span></td><td class="ck">✓</td><td class="ck">✓</td><td class="ck">✓</td></tr>
+        <tr><td>Azure OpenAI</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="ck">✓</td><td class="ck">✓</td><td class="ck">✓</td></tr>
+        <tr><td>AWS Bedrock</td><td class="ck">✓</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="ck">✓</td><td class="cx">—</td><td class="ck">✓</td></tr>
+        <tr><td>Cerebras</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="ck">✓</td><td class="cx">—</td><td class="ck">✓</td><td class="cx">—</td><td class="ck">✓</td></tr>
+        <tr><td>xAI (Grok)</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="ck">✓</td><td class="cx">—</td><td class="ck">✓</td><td class="cx">—</td><td class="ck">✓</td></tr>
+        <tr><td>Groq</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="ck">✓</td><td class="cx">—</td><td class="ck">✓</td></tr>
+        <tr><td>Ollama/local</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="ck">✓</td><td class="cx">—</td><td class="ck">✓</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="cgrid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr));margin-top:1rem">
+    <div class="card" style="border-left:3px solid var(--claude)"><h3>Vendor-Locked</h3><p class="meta">Claude Code · Codex · Gemini CLI</p><p>Best integration with own models, but no provider choice.</p></div>
+    <div class="card" style="border-left:3px solid var(--factory)"><h3>Proxy Routing</h3><p class="meta">Factory</p><p>Provider-agnostic via api.factory.ai. Adds latency.</p></div>
+    <div class="card" style="border-left:3px solid var(--pits)"><h3>Direct Multi-Vendor</h3><p class="meta">Amp · Pi TS · Pi Rust · OpenCode</p><p>User picks any model directly. Maximum flexibility.</p></div>
+  </div>
+</section>
+
+<!-- ========== 4. SECURITY ========== -->
+<section id="security" class="fi">
+  <div class="slabel">04 — Security</div>
+  <h2>Sandbox & Isolation</h2>
+  <p class="sdesc">From full OS-level sandboxing to simple permission prompts — the trust spectrum across all 8 tools.</p>
+
+  <div class="cgrid">
+    <div class="card" style="border-left:3px solid var(--codex)">
+      <h3>🛡 Full OS Sandbox</h3><p class="meta">Codex</p>
+      <p>Landlock + seccomp + bwrap (Linux), sandbox-exec (macOS), restricted token (Windows). Agent truly can't escape.</p>
+      <span class="tag" style="background:rgba(56,189,248,0.1);color:var(--codex)">All platforms</span>
+    </div>
+    <div class="card" style="border-left:3px solid var(--gemini)">
+      <h3>🛡 Full OS Sandbox</h3><p class="meta">Gemini CLI</p>
+      <p>macOS Seatbelt with 4 profile levels (permissive→restrictive + proxied variants). Docker/Podman containers with volume mounts and network isolation.</p>
+      <span class="tag" style="background:rgba(251,146,60,0.1);color:var(--gemini)">macOS + Docker</span>
+      <span class="tag" style="background:rgba(251,146,60,0.1);color:var(--gemini)">Env var redaction</span>
+    </div>
+    <div class="card" style="border-left:3px solid var(--claude)">
+      <h3>⚙ Process Sandbox</h3><p class="meta">Claude Code</p>
+      <p>seccomp filter on Linux only. No macOS equivalent.</p>
+      <span class="tag" style="background:rgba(110,231,183,0.1);color:var(--claude)">Linux only</span>
+    </div>
+    <div class="card" style="border-left:3px solid var(--pirust)">
+      <h3>🧪 Planned WASM</h3><p class="meta">Pi Rust</p>
+      <p>WASM Components + capability-gated hostcalls for extensions.</p>
+      <span class="tag" style="background:rgba(251,113,133,0.1);color:var(--pirust)">Planned</span>
+    </div>
+    <div class="card" style="border-left:3px solid var(--dim)">
+      <h3>💬 Prompts Only</h3><p class="meta">Factory · Amp · Pi TS · OpenCode</p>
+      <p>Permission prompts but no real isolation. Docker recommended for Pi TS and OpenCode.</p>
+    </div>
+  </div>
+
+  <h3 style="font-size:0.95rem;margin:2rem 0 0.85rem">Permission / Approval Modes</h3>
+  <div class="twrap">
+    <table>
+      <thead><tr><th>Mode</th><th>Claude Code</th><th>Codex</th><th>Factory</th><th>Gemini CLI</th><th>Others</th></tr></thead>
+      <tbody>
+        <tr><td>Allow all</td><td><code>--dangerously-skip</code></td><td><code>danger-full-access</code></td><td><code>--auto high</code></td><td><strong>YOLO</strong></td><td>flags/configs</td></tr>
+        <tr><td>Auto-edit</td><td>—</td><td>—</td><td>—</td><td><strong>AUTO_EDIT</strong></td><td>—</td></tr>
+        <tr><td>Read only</td><td>permissionMode</td><td><code>read-only</code></td><td><code>--auto low</code></td><td><strong>PLAN</strong></td><td>—</td></tr>
+        <tr><td>Default</td><td>prompt each</td><td><code>workspace-write</code></td><td><code>--auto medium</code></td><td><strong>DEFAULT</strong></td><td>prompt each</td></tr>
+        <tr><td>Custom rules</td><td>hooks + wildcards</td><td>prefix rules</td><td>tool lists</td><td><code>--allowed-tools</code></td><td><code>--tools</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ========== 5. HOOKS ========== -->
+<section id="hooks" class="fi">
+  <div class="slabel">05 — Hook / Event Systems</div>
+  <h2>Lifecycle Hooks</h2>
+  <p class="sdesc">Only Claude Code (14 events) and Gemini CLI (11 events) offer shell-based hook systems. Others have zero.</p>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:2rem;margin-bottom:2rem">
+    <div>
+      <h3 style="font-size:0.95rem;margin-bottom:0.85rem;color:var(--claude)">Claude Code — 14 hooks</h3>
+      <div class="hook-grid" style="grid-template-columns:1fr">
+        <div class="hook-item"><div class="hook-dot" style="background:var(--claude)"></div><span class="hook-name">PreToolUse</span><span style="font-size:0.68rem;color:var(--muted)">allow/deny/modify</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--claude)"></div><span class="hook-name">PostToolUse</span><span style="font-size:0.68rem;color:var(--muted)">informational</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--claude)"></div><span class="hook-name">UserPromptSubmit</span><span style="font-size:0.68rem;color:var(--muted)">inject context</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--claude)"></div><span class="hook-name">PermissionRequest</span><span style="font-size:0.68rem;color:var(--muted)">auto approve/deny</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--claude)"></div><span class="hook-name">SessionStart / SessionEnd</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--claude)"></div><span class="hook-name">SubagentStart / SubagentStop</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--claude)"></div><span class="hook-name">Stop</span><span style="font-size:0.68rem;color:var(--muted)">return decision</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--claude)"></div><span class="hook-name">PreCompact / Notification</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--claude)"></div><span class="hook-name">Setup / TeammateIdle / TaskCompleted</span></div>
+      </div>
+    </div>
+    <div>
+      <h3 style="font-size:0.95rem;margin-bottom:0.85rem;color:var(--gemini)">Gemini CLI — 11 hooks</h3>
+      <div class="hook-grid" style="grid-template-columns:1fr">
+        <div class="hook-item"><div class="hook-dot" style="background:var(--gemini)"></div><span class="hook-name">BeforeTool</span><span style="font-size:0.68rem;color:var(--muted)">validate/block</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--gemini)"></div><span class="hook-name">AfterTool</span><span style="font-size:0.68rem;color:var(--muted)">process results</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--gemini)"></div><span class="hook-name">BeforeModel</span><span style="font-size:0.68rem;color:var(--muted)">modify/swap/mock</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--gemini)"></div><span class="hook-name">AfterModel</span><span style="font-size:0.68rem;color:var(--muted)">filter/redact</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--gemini)"></div><span class="hook-name">BeforeAgent / AfterAgent</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--gemini)"></div><span class="hook-name">SessionStart / SessionEnd</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--gemini)"></div><span class="hook-name">BeforeToolSelection</span><span style="font-size:0.68rem;color:var(--muted)">filter/optimize</span></div>
+        <div class="hook-item"><div class="hook-dot" style="background:var(--gemini)"></div><span class="hook-name">PreCompress / Notification</span></div>
+      </div>
+      <p style="font-size:0.75rem;color:var(--muted);margin-top:0.8rem">✦ Gemini CLI includes <strong>BeforeModel/AfterModel</strong> hooks for intercepting and modifying LLM calls — a capability absent from the other 7 tools.</p>
+    </div>
+  </div>
+
+  <div class="twrap">
+    <table>
+      <thead><tr><th>Aspect</th><th>Claude Code</th><th>Gemini CLI</th></tr></thead>
+      <tbody>
+        <tr><td>I/O format</td><td>JSON via stdin/stdout</td><td>JSON via stdin/stdout</td></tr>
+        <tr><td>Exit codes</td><td>0=success, 1=error, 2=block</td><td>0=success, 2=block, other=warning</td></tr>
+        <tr><td>Timeout</td><td>10min (configurable)</td><td>Per-hook ms field</td></tr>
+        <tr><td>Config</td><td>hooks.json, skill frontmatter</td><td>settings.json, extension manifests</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ========== 6. MEMORY ========== -->
+<section id="memory" class="fi">
+  <div class="slabel">06 — Memory Systems</div>
+  <h2>Cross-Session Memory</h2>
+  <p class="sdesc">Three tools persist learning: Claude Code (auto), Codex (two-phase pipeline), Gemini CLI (user-confirmed with hierarchy).</p>
+
+  <div class="cgrid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
+    <div class="card" style="border-top:3px solid var(--claude)">
+      <h3>Claude Code</h3><p class="meta">MEMORY.md · Auto-written</p>
+      <p>Agent writes to MEMORY.md automatically. Project-level storage. First 200 lines loaded into prompt. Hot-reloaded.</p>
+      <span class="tag" style="background:rgba(110,231,183,0.1);color:var(--claude)">Automatic</span>
+    </div>
+    <div class="card" style="border-top:3px solid var(--codex)">
+      <h3>Codex</h3><p class="meta">memory_summary.md · Two-phase pipeline</p>
+      <p>Extraction (Spark model) → Consolidation (full model). Skills, rollout summaries. Feature-flagged.</p>
+      <span class="tag" style="background:rgba(56,189,248,0.1);color:var(--codex)">Pipeline</span>
+    </div>
+    <div class="card" style="border-top:3px solid var(--gemini)">
+      <h3>Gemini CLI</h3><p class="meta">GEMINI.md · User-confirmed</p>
+      <p>save_memory tool with diff + confirmation. Hierarchical: global → ancestors → project → subdirs. Supports @import syntax.</p>
+      <span class="tag" style="background:rgba(251,146,60,0.1);color:var(--gemini)">Hierarchical</span>
+      <span class="tag" style="background:rgba(251,146,60,0.1);color:var(--gemini)">User-confirmed</span>
+    </div>
+    <div class="card" style="border-top:3px solid var(--dim)">
+      <h3>Others</h3><p class="meta">Factory · Amp · Pi TS · Pi Rust · OpenCode</p>
+      <p>No built-in cross-session memory. Manual notes or external tools.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 7. SESSIONS ========== -->
+<section id="sessions" class="fi">
+  <div class="slabel">07 — Sessions & Context</div>
+  <h2>Session Management</h2>
+  <p class="sdesc">Branching, compaction, rewind, export, and context window strategies across all 8 tools.</p>
+
+  <div class="twrap">
+    <table>
+      <thead><tr><th>Feature</th><th>Claude Code</th><th>Codex</th><th>Factory</th><th>Amp</th><th>Gemini CLI</th><th>Pi TS</th><th>Pi Rust</th><th>OpenCode</th></tr></thead>
+      <tbody>
+        <tr><td>Storage</td><td>Internal</td><td>SQLite+JSONL</td><td>Internal</td><td>Cloud</td><td>JSON files</td><td>JSONL tree</td><td>JSONL tree</td><td>KV store</td></tr>
+        <tr><td>Branching</td><td class="cx">—</td><td class="ck">✓ /fork</td><td class="cx">—</td><td>Thread fork</td><td class="cx">—</td><td class="ck">✓ /tree /fork</td><td class="ck">✓</td><td class="cx">—</td></tr>
+        <tr><td>Compaction</td><td>Auto 98%</td><td>/compact</td><td class="cx">—</td><td class="cx">—</td><td>/compress</td><td>/compact</td><td>Auto</td><td class="cx">—</td></tr>
+        <tr><td>Resume</td><td class="ck">✓</td><td class="ck">✓</td><td class="ck">✓</td><td class="ck">✓</td><td class="ck">✓ browser</td><td class="ck">✓</td><td class="ck">✓</td><td class="ck">✓</td></tr>
+        <tr><td>Rewind</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="ck">✓ + revert</td><td>/tree nav</td><td class="ck">✓</td><td class="cx">—</td></tr>
+        <tr><td>Export</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td>/chat share</td><td class="ck">✓ HTML</td><td class="cx">—</td><td class="cx">—</td></tr>
+        <tr><td>Cleanup</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td><td class="ck">✓ auto</td><td class="cx">—</td><td class="cx">—</td><td class="cx">—</td></tr>
+        <tr><td>Model switch</td><td>/model</td><td>/model</td><td>settings</td><td>settings</td><td>/model</td><td>/model</td><td class="ck">✓</td><td>settings</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ========== 8. MULTI-AGENT ========== -->
+<section id="multiagent" class="fi">
+  <div class="slabel">08 — Multi-Agent</div>
+  <h2>Collaboration & Sub-Agents</h2>
+  <p class="sdesc">From dedicated collab tools to experimental A2A protocols — how agents orchestrate work.</p>
+
+  <div class="cgrid">
+    <div class="card" style="border-top:3px solid var(--codex)">
+      <h3>🤖 Codex</h3><p class="meta">Full collab tool suite</p>
+      <p>spawn_agent → send_input → resume_agent → wait → close_agent. Cloud tasks with remote execution. WebSocket transport.</p>
+      <span class="tag" style="background:rgba(56,189,248,0.1);color:var(--codex)">Most complete</span>
+    </div>
+    <div class="card" style="border-top:3px solid var(--claude)">
+      <h3>🤖 Claude Code</h3><p class="meta">Task tool + Agent Teams</p>
+      <p>Typed subagents (Bash, Explore, Plan). Background via Ctrl+B. Agent teams with TeammateIdle hooks (research preview).</p>
+      <span class="tag" style="background:rgba(110,231,183,0.1);color:var(--claude)">Teams preview</span>
+    </div>
+    <div class="card" style="border-top:3px solid var(--gemini)">
+      <h3>🤖 Gemini CLI</h3><p class="meta">Sub-agents + A2A</p>
+      <p>YAML frontmatter agents in .gemini/agents/. Experimental A2A HTTP server (Linux Foundation standard). ACP for Zed integration.</p>
+      <span class="tag" style="background:rgba(251,146,60,0.1);color:var(--gemini)">A2A protocol</span>
+    </div>
+    <div class="card" style="border-top:3px solid var(--amp)">
+      <h3>🤖 Amp</h3><p class="meta">Distributed workers</p>
+      <p>dtw-create fans out work to remote execution threads.</p>
+    </div>
+    <div class="card" style="border-top:3px solid var(--factory)">
+      <h3>🤖 Factory</h3><p class="meta">Orchestrator/worker</p>
+      <p>Decomposes tasks into orchestrator + worker pattern.</p>
+    </div>
+    <div class="card" style="border-top:3px solid var(--dim)">
+      <h3>—</h3><p class="meta">Pi TS · Pi Rust · OpenCode</p>
+      <p>No sub-agent support. Pi TS explicitly states "No sub-agents".</p>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 9. EXTENSIONS ========== -->
+<section id="extensions" class="fi">
+  <div class="slabel">09 — Extensibility</div>
+  <h2>Extension Architecture</h2>
+  <p class="sdesc">From full plugin marketplaces to "fork the code" — every level of customization.</p>
+
+  <div class="cgrid">
+    <div class="card" style="border-top:3px solid var(--pits)">
+      <h3>🧩 Full Extension API</h3><p class="meta">Pi TS</p>
+      <p>registerTool(), registerCommand(), events, UI components, themes. Deepest programmatic customization.</p>
+      <span class="tag" style="background:rgba(167,139,250,0.1);color:var(--pits)">Most extensible</span>
+    </div>
+    <div class="card" style="border-top:3px solid var(--claude)">
+      <h3>🛒 Plugins + Hooks + MCP</h3><p class="meta">Claude Code · 14 hook events</p>
+      <p>Marketplace registry with hot-reload, auto-update, trust warnings. Skills. Shell hooks on every lifecycle event.</p>
+      <span class="tag" style="background:rgba(110,231,183,0.1);color:var(--claude)">Marketplace</span>
+    </div>
+    <div class="card" style="border-top:3px solid var(--gemini)">
+      <h3>📦 Extensions + Hooks + A2A</h3><p class="meta">Gemini CLI · 11 hook events</p>
+      <p>gemini-extension.json manifests. Git/GitHub/local sources. Tool discovery commands. MCP + A2A. BeforeModel/AfterModel hooks.</p>
+      <span class="tag" style="background:rgba(251,146,60,0.1);color:var(--gemini)">Tool discovery</span>
+    </div>
+    <div class="card" style="border-top:3px solid var(--codex)">
+      <h3>📋 MCP + Skills + AGENTS.md</h3><p class="meta">Codex</p>
+      <p>MCP client AND server. GitHub-hosted skills. AGENTS.md per repo. Feature flags system.</p>
+    </div>
+    <div class="card" style="border-top:3px solid var(--opencode)">
+      <h3>🔌 MCP + ACP</h3><p class="meta">Factory · Amp · OpenCode</p>
+      <p>Add tools via MCP servers. OpenCode adds Agent Client Protocol. Factory uses YAML droid configs.</p>
+    </div>
+    <div class="card" style="border-top:3px solid var(--pirust)">
+      <h3>🔧 Fork the Code</h3><p class="meta">Pi Rust</p>
+      <p>No plugin system — implement Tool trait and recompile. WASM extensions planned.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 10. TELEMETRY ========== -->
+<section id="telemetry" class="fi">
+  <div class="slabel">10 — Telemetry</div>
+  <h2>Privacy & Telemetry</h2>
+  <p class="sdesc">Three tiers of telemetry: phones home by default, opt-in only, and zero telemetry. A clear spectrum from commercial to open-source.</p>
+
+  <div class="tgrid">
+    <div class="tcard"><div class="tn">Claude Code</div><div class="ts2 phome">Phones Home</div><div class="td">Segment · Sentry<br>Datadog · GrowthBook</div></div>
+    <div class="tcard"><div class="tn">Codex</div><div class="ts2 phome">Phones Home</div><div class="td">Statsig · OTLP</div></div>
+    <div class="tcard"><div class="tn">Factory</div><div class="ts2 phome">Phones Home</div><div class="td">Segment · Sentry<br>Datadog + OTel</div></div>
+    <div class="tcard"><div class="tn">Amp</div><div class="ts2 phome">Phones Home</div><div class="td">Sentry · OTel<br>Prometheus</div></div>
+    <div class="tcard" style="border-color:var(--gemini)"><div class="tn">Gemini CLI</div><div class="ts2 optin">Opt-In Only</div><div class="td">Clearcut · OTel<br>Default: <strong>OFF</strong></div></div>
+    <div class="tcard"><div class="tn">Pi (TS)</div><div class="ts2 notel">Zero</div><div class="td">No analytics<br>No tracking</div></div>
+    <div class="tcard"><div class="tn">Pi (Rust)</div><div class="ts2 notel">Zero</div><div class="td">No analytics<br>No tracking</div></div>
+    <div class="tcard"><div class="tn">OpenCode</div><div class="ts2 notel">Zero</div><div class="td">No analytics<br>No tracking</div></div>
+  </div>
+</section>
+
+<!-- ========== 11. TLDR ========== -->
+<section id="tldr" class="fi">
+  <div class="slabel">11 — Summary</div>
+  <h2>If You Want…</h2>
+  <p class="sdesc">Quick decision guide — match your priority to the right tool.</p>
+
+  <div class="tldr">
+    <div class="tl"><div class="tli" style="background:rgba(56,189,248,0.1);color:var(--codex)">🔒</div><div class="tlc"><h4>Max Security</h4><p>Full OS sandbox on all platforms</p><div class="rec">→ Codex or Gemini CLI</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(110,231,183,0.1);color:var(--claude)">🧰</div><div class="tlc"><h4>Most Built-in Tools</h4><p>24+ named tools out of the box</p><div class="rec">→ Claude Code</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(167,139,250,0.1);color:var(--pits)">🧩</div><div class="tlc"><h4>Custom Extensions</h4><p>Full TS API or extension manifests + tool discovery</p><div class="rec">→ Pi TS or Gemini CLI</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(251,113,133,0.1);color:var(--pirust)">⚡</div><div class="tlc"><h4>Fastest Startup</h4><p>&lt;15ms cold start, ~8-15 MB binary</p><div class="rec">→ Pi Rust</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(129,140,232,0.1);color:var(--opencode)">🌐</div><div class="tlc"><h4>Any LLM Provider</h4><p>75+ via Models.dev or 15+ direct</p><div class="rec">→ OpenCode or Pi TS</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(110,231,183,0.1);color:var(--claude)">🪝</div><div class="tlc"><h4>Rich Hook System</h4><p>14 events (Claude) or 11 with model hooks (Gemini)</p><div class="rec">→ Claude Code or Gemini CLI</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(56,189,248,0.1);color:var(--codex)">🤖</div><div class="tlc"><h4>Multi-Agent Collab</h4><p>Full collab tools or agent teams</p><div class="rec">→ Codex or Claude Code</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(251,146,60,0.1);color:var(--gemini)">🔕</div><div class="tlc"><h4>Commercial + Privacy</h4><p>Telemetry OFF by default (opt-in)</p><div class="rec">→ Gemini CLI</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(110,231,183,0.1);color:var(--claude)">🔕</div><div class="tlc"><h4>Zero Telemetry (OSS)</h4><p>No analytics, no phoning home at all</p><div class="rec">→ Pi TS · Pi Rust · OpenCode</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(167,139,250,0.1);color:var(--pits)">🌳</div><div class="tlc"><h4>Session Branching</h4><p>Tree-structured conversations with fork/navigate</p><div class="rec">→ Pi TS or Pi Rust</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(251,146,60,0.1);color:var(--gemini)">🔙</div><div class="tlc"><h4>Session Rewind + Revert</h4><p>Navigate backward AND revert file state</p><div class="rec">→ Gemini CLI</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(251,146,60,0.1);color:var(--gemini)">🧠</div><div class="tlc"><h4>Hierarchical Memory</h4><p>Global → ancestor → project → subdir memory</p><div class="rec">→ Gemini CLI</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(56,189,248,0.1);color:var(--codex)">☁️</div><div class="tlc"><h4>Cloud / Remote Tasks</h4><p>Submit to cloud, apply diffs locally</p><div class="rec">→ Codex</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(251,146,60,0.1);color:var(--gemini)">🌐</div><div class="tlc"><h4>A2A Protocol</h4><p>Expose agent as HTTP endpoint (Linux Foundation)</p><div class="rec">→ Gemini CLI</div></div></div>
+    <div class="tl"><div class="tli" style="background:rgba(129,140,232,0.1);color:var(--opencode)">🖥</div><div class="tlc"><h4>Desktop GUI</h4><p>Beyond terminal — native apps</p><div class="rec">→ Codex (Electron) · OpenCode (Tauri)</div></div></div>
+  </div>
+</section>
+
+<!-- SEMANTIC CORE -->
+<section class="fi" style="padding-bottom:5rem">
+  <div class="slabel">The Semantic Core</div>
+  <h2 style="max-width:700px">Every tool does the <span style="font-family:'Instrument Serif',serif;font-style:italic;color:var(--claude)">same thing</span> at its core</h2>
+  <p class="sdesc">Read system prompt → Stream LLM → Parse tool calls → Execute → Feed back → Loop → Ask permission.</p>
+  <p style="color:var(--muted);font-size:0.85rem;max-width:650px;line-height:1.65">The differences: how many tools (5–24), what runtime (Bun/Rust/Node), which LLMs (1–75+), how they sandbox (none to OS-level), how extensible (MCP-only to full APIs), whether they phone home (opt-out to zero), how rich their hooks are (0–14 events), and how memory persists (none to hierarchical).</p>
+</section>
+
+<footer style="text-align:center;padding:1.5rem;border-top:1px solid var(--border);color:var(--muted);font-size:0.72rem;font-family:'DM Mono',monospace">
+  AI Coding Agent Comparison · 8 Tools · Feb 2026
+</footer>
+
+<script>
+// Scroll navigation
+function scrollTo_(sel) {
+  const el = document.querySelector(sel);
+  if (el) {
+    const y = el.getBoundingClientRect().top + window.scrollY - 60;
+    window.scrollTo({ top: y, behavior: 'smooth' });
+  }
+}
+
+// Tabs (supports multiple tab groups)
+document.querySelectorAll('.tbtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const section = btn.closest('section');
+    section.querySelectorAll('.tbtn').forEach(b => b.classList.remove('active'));
+    section.querySelectorAll('.tpanel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+    document.getElementById(btn.dataset.tab).querySelectorAll('.bfill[data-an]').forEach((bar, i) => {
+      bar.classList.remove('an');
+      setTimeout(() => bar.classList.add('an'), i * 80);
+    });
+  });
+});
+
+// Scroll-triggered fade-in + bar animation
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.classList.add('vis');
+      e.target.querySelectorAll('.bfill[data-an]').forEach((bar, i) => {
+        setTimeout(() => bar.classList.add('an'), i * 80);
+      });
+    }
+  });
+}, { threshold: 0.08 });
+document.querySelectorAll('.fi').forEach(el => obs.observe(el));
+
+// Active nav link
+const secs = document.querySelectorAll('section[id]');
+const links = document.querySelectorAll('nav a');
+const idMap = ['arch','tools','providers','security','hooks','memory','sessions','multiagent','extensions','telemetry','tldr'];
+window.addEventListener('scroll', () => {
+  let cur = '';
+  secs.forEach(s => { if (scrollY >= s.offsetTop - 80) cur = s.id; });
+  links.forEach((a, i) => {
+    a.classList.toggle('active', idMap[i] === cur);
+  });
+});
+</script>
+</body>
+</html>
