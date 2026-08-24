@@ -320,6 +320,8 @@ export function createScene(canvas, data, opts = {}) {
     brain.material.emissiveIntensity = 0.4 + (seq ? seq.brainIgnition * 0.8 : 0);
 
     controls.update();
+    camera.updateMatrixWorld();
+    scene.updateMatrixWorld();
     updateLabels();
     renderer.render(scene, camera);
   };
