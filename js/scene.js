@@ -116,6 +116,7 @@ export function createScene(canvas, data, opts = {}) {
     return api;
   }
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.3;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -124,8 +125,17 @@ export function createScene(canvas, data, opts = {}) {
   camera.position.set(0, 0.3, 4.2);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
+  controls.dampingFactor = 0.075;
+  controls.enablePan = true;
+  controls.rotateSpeed = 0.65;
+  controls.zoomSpeed = 0.8;
+  controls.panSpeed = 0.55;
   controls.minDistance = 1.8;
   controls.maxDistance = 9;
+  controls.minPolarAngle = 0.18;
+  controls.maxPolarAngle = Math.PI - 0.3;
+  controls.target.set(0, 0.15, 0);
+  controls.update();
 
   scene.add(new THREE.AmbientLight(0xffffff, 0.5));
   const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2, 3, 4); scene.add(key);
@@ -144,18 +154,22 @@ export function createScene(canvas, data, opts = {}) {
 
   let tier = opts.tier && TIERS[opts.tier] ? opts.tier : 'T1';
   let size = { w: 1, h: 1, dpr: 1 };
-  let last = { state: null, t: 0 };
+  let lastState = null;
+  let lastT = 0;
   let hovered = null;
 
   const pose = new Array(ORGANS.length * 3).fill(1);
   const scratch = new Array(ORGANS.length * 3).fill(1);
+  const targetPoses = Object.create(null);
+  for (const harness of HARNESSES) targetPoses[harness] = targetPose(data, harness);
+  const emptyBodyplan = Object.freeze({ tether: 0 });
   const labels = ORGANS.map((id) => ({ id, x: 0, y: 0, visible: false }));
   const _v = new THREE.Vector3();                       // preallocated: zero-allocation loop
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
 
   function poseFor(state, t) {
-    const target = targetPose(data, state.harness);
+    const target = targetPoses[state.harness] || targetPoses[HARNESSES[0]];
     if (state.morph && state.morph.fromPose && state.morph.fromPose.length === target.length && !state.reducedMotion) {
       const u = Math.min(1, Math.max(0, (t - state.morph.at) / MORPH_SECONDS));
       const e = easeInOut(u);
@@ -169,12 +183,13 @@ export function createScene(canvas, data, opts = {}) {
 
   api.render = function render(state, t) {
     if (!state || typeof t !== 'number') throw new TypeError('render(state, t) requires both');
-    last = { state, t };
+    lastState = state;
+    lastT = t;
     const p = poseFor(state, t);
     for (let i = 0; i < pose.length; i++) pose[i] = p[i];
 
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
-    const bodyplan = data?.byHarness?.[state.harness]?.bodyplan || { tether: 0 };
+    const bodyplan = data?.byHarness?.[state.harness]?.bodyplan || emptyBodyplan;
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
     for (let i = 0; i < registry.length; i++) {
@@ -210,9 +225,9 @@ export function createScene(canvas, data, opts = {}) {
   api.currentPose = () => pose.slice();
 
   api.snapshot = () => {
-    const s = last.state;
+    const s = lastState;
     return {
-      t: r4(last.t),
+      t: r4(lastT),
       state: s ? {
         harness: s.harness, vs: s.vs, organ: s.organ, explode: r4(s.explode || 0),
         sequence: s.sequence ? { name: s.sequence.name, u: r4(s.sequence.u) } : null,
