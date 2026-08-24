@@ -64,8 +64,13 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y pinch-zoom}
 .chrome-btn[data-result="error"]{border-color:var(--danger);color:var(--danger)}
 #identity{position:absolute;left:1rem;top:1rem;z-index:4;max-width:min(46ch,60vw);font-family:'Instrument Serif',serif;font-style:italic;font-size:1rem;color:var(--text)}
 #prov{font-family:'DM Mono',monospace;font-size:0.64rem;color:var(--dim);font-style:normal;margin-top:.3rem}
-#opening-caption{position:absolute;left:50%;bottom:5.2rem;z-index:4;width:min(34rem,calc(100% - 2rem));transform:translateX(-50%);text-align:center;font-family:'Instrument Serif',serif;font-size:clamp(1.15rem,2.5vw,1.7rem);font-style:italic;line-height:1.25;color:var(--text);opacity:0;transition:opacity .35s ease;pointer-events:none;text-wrap:balance}
-#opening-caption.on{opacity:1}
+#opening-copy{position:absolute;left:50%;bottom:5.2rem;z-index:6;width:min(42rem,calc(100% - 2rem));transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .35s ease;pointer-events:none;text-wrap:balance;text-shadow:0 2px 14px var(--bg),0 2px 4px var(--bg)}
+#opening-copy.on{opacity:1}
+#opening-copy h1{font-family:'Instrument Serif',serif;font-size:clamp(1.45rem,3vw,2.25rem);font-weight:400;line-height:1.05;color:var(--text)}
+#opening-caption{margin-top:.35rem;font-family:'Instrument Serif',serif;font-size:clamp(1rem,2vw,1.35rem);font-style:italic;line-height:1.2;color:var(--text);opacity:.82}
+#stage.is-opening #labels,#stage.is-opening #identity,#stage.is-opening #hud{opacity:0}
+#stage.is-opening #hud{pointer-events:none}
+#stage.is-opening #panel{visibility:hidden!important;pointer-events:none!important;opacity:0}
 #panel{position:absolute;right:0;top:0;bottom:0;z-index:3;width:min(380px,86vw);background:var(--surface);border-left:1px solid var(--border);padding:1rem;overflow:auto;font-size:0.8rem;visibility:hidden;pointer-events:none;transform:translateX(100%);transition:transform .25s ease,visibility 0s linear .25s}
 #panel.open{visibility:visible;pointer-events:auto;transform:translateX(0);transition-delay:0s}
 #panel h3{font-size:0.95rem;margin-bottom:.4rem}
@@ -89,13 +94,15 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y pinch-zoom}
   #harness-pills::-webkit-scrollbar{display:none}
   #share-actions{margin-left:0;justify-content:flex-end}
   .pill,.chrome-btn{min-height:44px;flex:0 0 auto}
-  #opening-caption{bottom:8.2rem;width:calc(100% - 1.5rem);font-size:1.1rem}
+  #opening-copy{bottom:8.4rem;width:calc(100% - 1.5rem)}
+  #opening-copy h1{font-size:1.45rem}
+  #opening-caption{font-size:1rem}
   #panel{width:100%;padding:.85rem .85rem calc(7.5rem + env(safe-area-inset-bottom))}
 }
 @supports not (height:100dvh){
   @media (max-width:600px){#stage{height:calc(100vh - 48px)}}
 }
-@media (prefers-reduced-motion: reduce){#labels,#opening-caption,#panel{transition:none}}
+@media (prefers-reduced-motion: reduce){#labels,#opening-copy,#panel{transition:none}}
 </style>
 </head>
 <body>
@@ -112,7 +119,10 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y pinch-zoom}
   <canvas id="c"></canvas>
   <div id="labels" class="label-layer" data-labels aria-hidden="true"></div>
   <div id="identity"><span id="identity-text"></span><div id="prov"></div></div>
-  <div id="opening-caption" aria-hidden="true">The model is the brain. Everything else is the body.</div>
+  <div id="opening-copy" aria-hidden="true">
+    <h1>The anatomy of a coding-agent harness</h1>
+    <p id="opening-caption">The model is the brain. Everything else is the body.</p>
+  </div>
   <div id="hud">
     <div id="harness-pills" role="group" aria-label="Choose a harness"></div>
     <div id="share-actions" role="group" aria-label="Share this view">
@@ -350,7 +360,7 @@ if (document.readyState === 'complete') resetQualityWindow();
 else addEventListener('load', resetQualityWindow, { once: true });
 
 // ---------------------------------------------------------------- opening + attract
-const openingCaption = document.getElementById('opening-caption');
+const openingCopy = document.getElementById('opening-copy');
 const automation = {
   active: false,
   stopped: false,
@@ -365,13 +375,18 @@ function disarmAutomationStop() {
   removeEventListener('wheel', stopAutomation, true);
 }
 
+function showOpening(show) {
+  stage.classList.toggle('is-opening', show);
+  openingCopy.classList.toggle('on', show);
+}
+
 function stopAutomation() {
   if (automation.stopped) return;
   automation.stopped = true;
   automation.active = false;
   automation.phase = 'idle';
   disarmAutomationStop();
-  openingCaption.classList.remove('on');
+  showOpening(false);
   if (state.sequence?.name === 'assemble') {
     dispatch({ sequence: null }, { url: 'none' });
   }
@@ -382,7 +397,7 @@ function startOpening() {
   automation.active = true;
   automation.phase = 'opening';
   automation.openingAt = clock.t;
-  openingCaption.classList.add('on');
+  showOpening(true);
   addEventListener('pointerdown', stopAutomation, { capture: true, passive: true });
   addEventListener('keydown', stopAutomation, { capture: true });
   addEventListener('wheel', stopAutomation, { capture: true, passive: true });
@@ -397,7 +412,7 @@ function updateAutomation() {
     if (u >= 1) {
       automation.phase = 'attract';
       automation.nextHarnessAt = automation.openingAt + 5;
-      openingCaption.classList.remove('on');
+      showOpening(false);
       dispatch({ sequence: null }, { url: 'none', paint: false });
     }
     return;
