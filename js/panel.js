@@ -18,7 +18,8 @@ const RULER_METRIC = {
 };
 
 const PANEL_CSS = `
-#panel.panel-root{width:100%;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none}
+#panel.panel-root{width:100%;padding:0;border:0;background:transparent;overflow:visible;visibility:visible;
+  transform:none;transition:none;pointer-events:none}
 #panel .panel-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);
   white-space:nowrap;border:0}
 #panel .organ-nav{position:absolute;z-index:7;left:1rem;right:1rem;bottom:4.15rem;display:flex;align-items:flex-end;
@@ -538,7 +539,7 @@ export function mountPanel(root, data, api) {
     if (!blinkPair) return;
     const pair = blinkPair;
     blinkPair = null;
-    api.dispatch(pair, { animate: false, push: false });
+    api.dispatch(pair, { animate: false, url: 'none' });
   }
 
   function onKeydown(event) {
@@ -567,7 +568,7 @@ export function mountPanel(root, data, api) {
       if (!state.vs || state.vs === state.harness || !data.byHarness?.[state.vs]) return;
       event.preventDefault();
       blinkPair = { harness: state.harness, vs: state.vs };
-      api.dispatch({ harness: state.vs, vs: state.harness }, { animate: false, push: false });
+      api.dispatch({ harness: state.vs, vs: state.harness }, { animate: false, url: 'none' });
     }
   }
 
