@@ -48,7 +48,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createOrgans, targetPose } from './organs.js';
 import { idle as idleLife, sequence as seqLife } from './life.js';
 
-export const HARNESSES = ['claude', 'codex', 'dsh', 'hermes', 'kimi', 'omp', 'opencode', 'pi'];
+/**
+ * Canonical harness order. **`data.harnesses` (generated from ANATOMY.md) is AUTHORITATIVE** —
+ * this constant is a fallback for code that runs before data is available, and it must be kept
+ * in sync when the dissection grows. Consumers that validate user input (the URL hash) should
+ * prefer `data.byHarness` so a newly dissected harness is never silently rejected: that is
+ * exactly the bug adding Grok as the 9th harness exposed.
+ */
+export const HARNESSES = ['claude', 'codex', 'dsh', 'grok', 'hermes', 'kimi', 'omp', 'opencode', 'pi'];
 
 export const ORGANS = [
   'skeleton', 'heart', 'lungs', 'liver', 'hands', 'digestive', 'nervous',
