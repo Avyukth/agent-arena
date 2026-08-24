@@ -118,9 +118,12 @@ export function createScene(canvas, data, opts = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.3;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0a0f);
+  scene.fog = new THREE.FogExp2(0x0a0a0f, 0.045);
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
   camera.position.set(0, 0.3, 4.2);
   const controls = new OrbitControls(camera, canvas);
@@ -137,12 +140,86 @@ export function createScene(canvas, data, opts = {}) {
   controls.target.set(0, 0.15, 0);
   controls.update();
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2, 3, 4); scene.add(key);
-  const rim = new THREE.DirectionalLight(0x6ee7b7, 0.8); rim.position.set(-3, 1, -2); scene.add(rim);
+  const hemi = new THREE.HemisphereLight(0x7dd3fc, 0x160f24, 0.72);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xffecd6, 3.1);
+  key.position.set(3.5, 4.5, 4.2);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -3;
+  key.shadow.camera.right = 3;
+  key.shadow.camera.top = 3;
+  key.shadow.camera.bottom = -3;
+  key.shadow.camera.near = 0.5;
+  key.shadow.camera.far = 14;
+  key.shadow.bias = -0.0002;
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0x38bdf8, 1.05);
+  fill.position.set(-4, 1.5, 3);
+  scene.add(fill);
+  const rim = new THREE.SpotLight(0x6ee7b7, 4.2, 12, Math.PI / 5, 0.7, 1.2);
+  rim.position.set(-2.8, 2.4, -4);
+  rim.target.position.set(0, 0.15, 0);
+  scene.add(rim, rim.target);
+  const bounce = new THREE.DirectionalLight(0xf472b6, 0.38);
+  bounce.position.set(0, -3, 1.5);
+  scene.add(bounce);
 
   const { group, registry } = createOrgans(THREE);
+  const organColors = [
+    0xa8b2c8, 0xef637b, 0x63c5da, 0xc78f5f, 0x65d6b4, 0xe89b62, 0x7999e8,
+    0x6ee7b7, 0xa985e8, 0xe983b4, 0xe8bf65, 0x70a8ba, 0x9b8af2,
+  ];
+  for (let i = 0; i < registry.length; i++) {
+    const mesh = registry[i].mesh;
+    const material = mesh.material;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if (!Array.isArray(material) && material?.isMeshStandardMaterial) {
+      material.color.setHex(organColors[i % organColors.length]);
+      material.roughness = 0.32 + (i % 4) * 0.07;
+      material.metalness = 0.08 + (i % 3) * 0.06;
+    }
+  }
   scene.add(group);
+
+  // A shared torso shell keeps the body readable while armor controls membrane → plating.
+  const skinGeometry = new THREE.CapsuleGeometry(0.72, 0.82, 8, 18);
+  const skinMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x17232c,
+    emissive: 0x020407,
+    roughness: 0.58,
+    metalness: 0.12,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.42,
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const seamMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x6ee7b7,
+    emissive: 0x07110e,
+    roughness: 0.4,
+    metalness: 0.32,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    wireframe: true,
+  });
+  const skinShell = new THREE.Mesh(skinGeometry, skinMaterial);
+  const seamLattice = new THREE.Mesh(skinGeometry, seamMaterial);
+  skinShell.name = 'armor-shell';
+  seamLattice.name = 'armor-seams';
+  skinShell.position.y = 0.08;
+  seamLattice.position.y = 0.08;
+  seamLattice.scale.setScalar(1.012);
+  skinShell.renderOrder = 2;
+  seamLattice.renderOrder = 3;
+  const skinGroup = new THREE.Group();
+  skinGroup.scale.set(1.08, 1, 0.68);
+  skinGroup.add(skinShell, seamLattice);
+  scene.add(skinGroup);
 
   // The brain: the model, deliberately OUTSIDE the body — the thesis of the whole page.
   const brain = new THREE.Mesh(
@@ -163,6 +240,17 @@ export function createScene(canvas, data, opts = {}) {
   const targetPoses = Object.create(null);
   for (const harness of HARNESSES) targetPoses[harness] = targetPose(data, harness);
   const emptyBodyplan = Object.freeze({ tether: 0 });
+  const voidColor = new THREE.Color(0x0a0a0f);
+  const harnessVisuals = Object.create(null);
+  for (const harness of HARNESSES) {
+    const accent = new THREE.Color(data?.byHarness?.[harness]?.color || 0x6ee7b7);
+    harnessVisuals[harness] = {
+      accent,
+      shell: accent.clone().lerp(voidColor, 0.78),
+      seam: accent.clone().lerp(new THREE.Color(0xe8e8f0), 0.16),
+    };
+  }
+  let materialHarness = '';
   const labels = ORGANS.map((id) => ({ id, x: 0, y: 0, visible: false }));
   const _v = new THREE.Vector3();                       // preallocated: zero-allocation loop
   const ray = new THREE.Raycaster();
@@ -181,6 +269,30 @@ export function createScene(canvas, data, opts = {}) {
     return scratch;
   }
 
+  function updateBodyMaterials(state, bodyplan) {
+    const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
+    const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
+    skinMaterial.opacity = 0.1 + armor * 0.8;
+    skinMaterial.roughness = 0.68 - armor * 0.36;
+    skinMaterial.metalness = 0.04 + armor * 0.58;
+    skinMaterial.clearcoat = 0.08 + armor * 0.5;
+    seamMaterial.opacity = 0.025 + armor * 0.5;
+    seamMaterial.metalness = 0.18 + armor * 0.5;
+    const breadth = 1.02 + mass * 0.12;
+    skinGroup.scale.set(breadth, 0.96 + mass * 0.1, 0.64 + mass * 0.08);
+
+    if (materialHarness === state.harness) return;
+    materialHarness = state.harness;
+    const visual = harnessVisuals[state.harness] || harnessVisuals[HARNESSES[0]];
+    skinMaterial.color.copy(visual.shell);
+    seamMaterial.color.copy(visual.seam);
+    brain.material.emissive.copy(visual.accent);
+    for (let i = 0; i < registry.length; i++) {
+      const material = registry[i].mesh.material;
+      if (!Array.isArray(material) && material?.emissive) material.emissive.copy(visual.accent);
+    }
+  }
+
   api.render = function render(state, t) {
     if (!state || typeof t !== 'number') throw new TypeError('render(state, t) requires both');
     lastState = state;
@@ -190,6 +302,7 @@ export function createScene(canvas, data, opts = {}) {
 
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
     const bodyplan = data?.byHarness?.[state.harness]?.bodyplan || emptyBodyplan;
+    updateBodyMaterials(state, bodyplan);
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
     for (let i = 0; i < registry.length; i++) {
