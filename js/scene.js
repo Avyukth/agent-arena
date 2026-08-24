@@ -139,6 +139,7 @@ export function createScene(canvas, data, opts = {}) {
   controls.rotateSpeed = 0.65;
   controls.zoomSpeed = 0.8;
   controls.panSpeed = 0.55;
+  controls.autoRotate = false;
   controls.minDistance = 1.8;
   controls.maxDistance = 9;
   controls.minPolarAngle = 0.18;
@@ -271,6 +272,7 @@ export function createScene(canvas, data, opts = {}) {
   let materialHarness = '';
   const labels = ORGANS.map((id) => ({ id, x: 0, y: 0, visible: false }));
   const _v = new THREE.Vector3();                       // preallocated: zero-allocation loop
+  const authoredSpherical = new THREE.Spherical();
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const rayHits = [];
@@ -442,6 +444,18 @@ export function createScene(canvas, data, opts = {}) {
     return null;
   }
 
+  function applyAuthoredCamera(authored) {
+    if (!authored) return;
+    const target = authored.target;
+    controls.target.set(target?.[0] || 0, target?.[1] || 0, target?.[2] || 0);
+    authoredSpherical.set(
+      Math.min(controls.maxDistance, Math.max(controls.minDistance, authored.r)),
+      Math.min(controls.maxPolarAngle, Math.max(controls.minPolarAngle, authored.phi)),
+      authored.theta,
+    );
+    camera.position.setFromSpherical(authoredSpherical).add(controls.target);
+  }
+
   function onPointerLeave() {
     queueHover(null);
   }
@@ -496,6 +510,8 @@ export function createScene(canvas, data, opts = {}) {
     }
     brain.material.emissiveIntensity = 1.7 + (seq ? seq.brainIgnition * 0.8 : 0);
 
+    controls.enableDamping = !state.reducedMotion;
+    applyAuthoredCamera(state.camera);
     controls.update();
     camera.updateMatrixWorld();
     scene.updateMatrixWorld();
