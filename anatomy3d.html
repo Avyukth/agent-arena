@@ -105,40 +105,99 @@ const canvas = document.getElementById('c');
 const stage = document.getElementById('stage');
 const labelLayer = document.getElementById('labels');
 const TEST = q.get('test') === '1';
+const HAS_INITIAL_HASH = location.hash.length > 1;
 
 // ---------------------------------------------------------------- AppState + reducer
 // The shell is the ONLY reducer. The scene never mutates state (BUILD-NOTES §1).
 let state = initialState({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
 let scene = null;
+let panel = null;
+
+const clamp01 = (n) => Math.min(1, Math.max(0, n));
+const round4 = (n) => Math.round(n * 1e4) / 1e4;
+
+function parseCamera(value) {
+  if (!value) return null;
+  const values = value.split(',').map(Number);
+  if (values.length !== 6 || values.some((n) => !Number.isFinite(n)) || values[2] <= 0) return null;
+  const [theta, phi, r, x, y, z] = values;
+  return { theta, phi, r, target: [x, y, z] };
+}
+
+function cameraParam(camera) {
+  if (!camera || !Array.isArray(camera.target) || camera.target.length !== 3) return '';
+  const values = [camera.theta, camera.phi, camera.r, ...camera.target];
+  if (values.some((n) => !Number.isFinite(n)) || camera.r <= 0) return '';
+  return values.map(round4).join(',');
+}
 
 function fromHash() {
   const h = new URLSearchParams(location.hash.slice(1));
-  const patch = {};
+  const patch = {
+    harness: HARNESSES[0], vs: null, organ: null, explode: 0, camera: null, morph: null,
+  };
   if (h.get('h') && HARNESSES.includes(h.get('h'))) patch.harness = h.get('h');
-  if (h.get('vs') && HARNESSES.includes(h.get('vs'))) patch.vs = h.get('vs');
-  if (h.get('o') && ORGANS.includes(h.get('o'))) patch.organ = h.get('o');
-  if (h.get('x') != null) patch.explode = Math.min(1, Math.max(0, Number(h.get('x')) || 0));
+  if (h.has('vs')) patch.vs = HARNESSES.includes(h.get('vs')) ? h.get('vs') : null;
+  if (h.has('o')) patch.organ = ORGANS.includes(h.get('o')) ? h.get('o') : null;
+  if (h.has('x')) patch.explode = clamp01(Number(h.get('x')) || 0);
+  if (h.has('c')) patch.camera = parseCamera(h.get('c'));
   return patch;
 }
+
 function toHash(s) {
   const p = new URLSearchParams();
   p.set('h', s.harness);
-  if (s.vs) p.set('vs', s.vs);
-  if (s.organ) p.set('o', s.organ);
-  if (s.explode) p.set('x', String(Math.round(s.explode * 100) / 100));
+  p.set('vs', s.vs || '');
+  p.set('o', s.organ || '');
+  p.set('x', String(round4(clamp01(Number(s.explode) || 0))));
+  p.set('c', cameraParam(s.camera));
   return '#' + p.toString();
 }
 
+let replaceHashTimer = 0;
+let queuedHash = '';
+
+function replaceHashThrottled(hash) {
+  queuedHash = hash;
+  if (replaceHashTimer) return;
+  history.replaceState(null, '', queuedHash);
+  queuedHash = '';
+  replaceHashTimer = setTimeout(() => {
+    replaceHashTimer = 0;
+    if (queuedHash) replaceHashThrottled(queuedHash);
+  }, 250);
+}
+
+function pushHash(hash) {
+  if (replaceHashTimer) clearTimeout(replaceHashTimer);
+  replaceHashTimer = 0;
+  queuedHash = '';
+  if (location.hash !== hash) history.pushState(null, '', hash);
+}
+
+function urlModeFor(patch, previous, next) {
+  const changed = (key) => Object.prototype.hasOwnProperty.call(patch, key) && previous[key] !== next[key];
+  if (changed('harness') || changed('vs') || changed('organ')) return 'push';
+  if (changed('explode') || changed('camera')) return 'replace';
+  return 'none';
+}
+
 /** Apply a patch. `animate` decides whether a harness change morphs or snaps. */
-function dispatch(patch, { animate = true, push = true } = {}) {
+function dispatch(patch, { animate = true, url = 'auto' } = {}) {
+  const previous = state;
   const next = { ...state, ...patch };
-  if (patch.harness && patch.harness !== state.harness && animate && !state.reducedMotion && scene) {
+  const harnessChanged = patch.harness && patch.harness !== state.harness;
+  if (!animate) {
+    next.morph = null;
+  } else if (harnessChanged && !state.reducedMotion && scene) {
     next.morph = { fromPose: scene.currentPose(), at: clock.t };  // capture the CURRENT pose
-  } else if (patch.harness && patch.harness !== state.harness) {
+  } else if (harnessChanged) {
     next.morph = null;
   }
   state = next;
-  if (push && !TEST) history.replaceState(null, '', toHash(state));
+  const mode = url === 'auto' ? urlModeFor(patch, previous, next) : url;
+  if (!TEST && mode === 'push') pushHash(toHash(state));
+  else if (!TEST && mode === 'replace') replaceHashThrottled(toHash(state));
   paintHud();
   panel && panel.update(state);
 }
@@ -197,7 +256,6 @@ const ol = document.getElementById('organ-list');
 for (const id of ORGANS) { const li = document.createElement('li'); li.textContent = DATA.byOrgan[id]?.name || id; ol.appendChild(li); }
 
 // ---------------------------------------------------------------- boot
-let panel = null;
 function boot() {
   const forceFail = q.get('nowebgl') === '1';
   scene = createScene(canvas, DATA, { tier: q.get('tier') || undefined, forceFail });
@@ -221,8 +279,8 @@ function boot() {
   canvas.addEventListener('pointermove', (e) => scene.pick && scene.pick(e.clientX, e.clientY, canvas.getBoundingClientRect(), false));
   canvas.addEventListener('click', (e) => scene.pick && scene.pick(e.clientX, e.clientY, canvas.getBoundingClientRect(), true));
 
-  dispatch(fromHash(), { animate: false, push: false });
-  addEventListener('popstate', () => dispatch(fromHash(), { animate: false, push: false }));
+  dispatch(fromHash(), { animate: false, url: 'none' });
+  addEventListener('popstate', () => dispatch(fromHash(), { animate: false, url: 'none' }));
 
   document.documentElement.dataset.tier = q.get('tier') || 'T1';
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => labelLayer.classList.add('on'));
@@ -237,7 +295,7 @@ boot();
 // determinism proof, the goldens and (later) the frame-stepped film all the same mechanism.
 if (TEST) {
   window.__anatomy = {
-    apply(s) { if (s && s.patch) dispatch(s.patch, { animate: false, push: false }); else if (s) { state = { ...state, ...s }; } },
+    apply(s) { if (s && s.patch) dispatch(s.patch, { animate: false, url: 'none' }); else if (s) { state = { ...state, ...s }; } },
     step(t) { clock.t = t; scene.render(state, t); paintLabels(scene.getLabelPositions()); },
     snapshot() { return scene.snapshot(); },
     get state() { return state; },
