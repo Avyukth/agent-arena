@@ -116,23 +116,110 @@ export function createScene(canvas, data, opts = {}) {
     return api;
   }
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.3;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0a0f);
+  scene.fog = new THREE.FogExp2(0x0a0a0f, 0.045);
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
   camera.position.set(0, 0.3, 4.2);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
+  controls.dampingFactor = 0.075;
+  controls.enablePan = true;
+  controls.rotateSpeed = 0.65;
+  controls.zoomSpeed = 0.8;
+  controls.panSpeed = 0.55;
   controls.minDistance = 1.8;
   controls.maxDistance = 9;
+  controls.minPolarAngle = 0.18;
+  controls.maxPolarAngle = Math.PI - 0.3;
+  controls.target.set(0, 0.15, 0);
+  controls.update();
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2, 3, 4); scene.add(key);
-  const rim = new THREE.DirectionalLight(0x6ee7b7, 0.8); rim.position.set(-3, 1, -2); scene.add(rim);
+  const hemi = new THREE.HemisphereLight(0x7dd3fc, 0x160f24, 0.72);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xffecd6, 3.1);
+  key.position.set(3.5, 4.5, 4.2);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -3;
+  key.shadow.camera.right = 3;
+  key.shadow.camera.top = 3;
+  key.shadow.camera.bottom = -3;
+  key.shadow.camera.near = 0.5;
+  key.shadow.camera.far = 14;
+  key.shadow.bias = -0.0002;
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0x38bdf8, 1.05);
+  fill.position.set(-4, 1.5, 3);
+  scene.add(fill);
+  const rim = new THREE.SpotLight(0x6ee7b7, 4.2, 12, Math.PI / 5, 0.7, 1.2);
+  rim.position.set(-2.8, 2.4, -4);
+  rim.target.position.set(0, 0.15, 0);
+  scene.add(rim, rim.target);
+  const bounce = new THREE.DirectionalLight(0xf472b6, 0.38);
+  bounce.position.set(0, -3, 1.5);
+  scene.add(bounce);
 
   const { group, registry } = createOrgans(THREE);
+  const organColors = [
+    0xa8b2c8, 0xef637b, 0x63c5da, 0xc78f5f, 0x65d6b4, 0xe89b62, 0x7999e8,
+    0x6ee7b7, 0xa985e8, 0xe983b4, 0xe8bf65, 0x70a8ba, 0x9b8af2,
+  ];
+  for (let i = 0; i < registry.length; i++) {
+    const mesh = registry[i].mesh;
+    const material = mesh.material;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if (!Array.isArray(material) && material?.isMeshStandardMaterial) {
+      material.color.setHex(organColors[i % organColors.length]);
+      material.roughness = 0.32 + (i % 4) * 0.07;
+      material.metalness = 0.08 + (i % 3) * 0.06;
+    }
+  }
   scene.add(group);
+
+  // A shared torso shell keeps the body readable while armor controls membrane → plating.
+  const skinGeometry = new THREE.CapsuleGeometry(0.72, 0.82, 8, 18);
+  const skinMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x17232c,
+    emissive: 0x020407,
+    roughness: 0.58,
+    metalness: 0.12,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.42,
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const seamMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x6ee7b7,
+    emissive: 0x07110e,
+    roughness: 0.4,
+    metalness: 0.32,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    wireframe: true,
+  });
+  const skinShell = new THREE.Mesh(skinGeometry, skinMaterial);
+  const seamLattice = new THREE.Mesh(skinGeometry, seamMaterial);
+  skinShell.name = 'armor-shell';
+  seamLattice.name = 'armor-seams';
+  skinShell.position.y = 0.08;
+  seamLattice.position.y = 0.08;
+  seamLattice.scale.setScalar(1.012);
+  skinShell.renderOrder = 2;
+  seamLattice.renderOrder = 3;
+  const skinGroup = new THREE.Group();
+  skinGroup.scale.set(1.08, 1, 0.68);
+  skinGroup.add(skinShell, seamLattice);
+  scene.add(skinGroup);
 
   // The brain: the model, deliberately OUTSIDE the body — the thesis of the whole page.
   const brain = new THREE.Mesh(
@@ -144,18 +231,38 @@ export function createScene(canvas, data, opts = {}) {
 
   let tier = opts.tier && TIERS[opts.tier] ? opts.tier : 'T1';
   let size = { w: 1, h: 1, dpr: 1 };
-  let last = { state: null, t: 0 };
+  let lastState = null;
+  let lastT = 0;
   let hovered = null;
+  let dispatchedHover = null;
+  let hoverDispatchPending = false;
 
   const pose = new Array(ORGANS.length * 3).fill(1);
   const scratch = new Array(ORGANS.length * 3).fill(1);
+  const targetPoses = Object.create(null);
+  for (const harness of HARNESSES) targetPoses[harness] = targetPose(data, harness);
+  const emptyBodyplan = Object.freeze({ tether: 0 });
+  const voidColor = new THREE.Color(0x0a0a0f);
+  const harnessVisuals = Object.create(null);
+  for (const harness of HARNESSES) {
+    const accent = new THREE.Color(data?.byHarness?.[harness]?.color || 0x6ee7b7);
+    harnessVisuals[harness] = {
+      accent,
+      shell: accent.clone().lerp(voidColor, 0.78),
+      seam: accent.clone().lerp(new THREE.Color(0xe8e8f0), 0.16),
+    };
+  }
+  let materialHarness = '';
   const labels = ORGANS.map((id) => ({ id, x: 0, y: 0, visible: false }));
   const _v = new THREE.Vector3();                       // preallocated: zero-allocation loop
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
+  const rayHits = [];
+  const hoverDetail = { id: null };
+  const hoverEvent = new CustomEvent('organhover', { detail: hoverDetail });
 
   function poseFor(state, t) {
-    const target = targetPose(data, state.harness);
+    const target = targetPoses[state.harness] || targetPoses[HARNESSES[0]];
     if (state.morph && state.morph.fromPose && state.morph.fromPose.length === target.length && !state.reducedMotion) {
       const u = Math.min(1, Math.max(0, (t - state.morph.at) / MORPH_SECONDS));
       const e = easeInOut(u);
@@ -167,14 +274,87 @@ export function createScene(canvas, data, opts = {}) {
     return scratch;
   }
 
+  function updateBodyMaterials(state, bodyplan) {
+    const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
+    const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
+    skinMaterial.opacity = 0.1 + armor * 0.8;
+    skinMaterial.roughness = 0.68 - armor * 0.36;
+    skinMaterial.metalness = 0.04 + armor * 0.58;
+    skinMaterial.clearcoat = 0.08 + armor * 0.5;
+    seamMaterial.opacity = 0.025 + armor * 0.5;
+    seamMaterial.metalness = 0.18 + armor * 0.5;
+    const breadth = 1.02 + mass * 0.12;
+    skinGroup.scale.set(breadth, 0.96 + mass * 0.1, 0.64 + mass * 0.08);
+
+    if (materialHarness === state.harness) return;
+    materialHarness = state.harness;
+    const visual = harnessVisuals[state.harness] || harnessVisuals[HARNESSES[0]];
+    skinMaterial.color.copy(visual.shell);
+    seamMaterial.color.copy(visual.seam);
+    brain.material.emissive.copy(visual.accent);
+    for (let i = 0; i < registry.length; i++) {
+      const material = registry[i].mesh.material;
+      if (Array.isArray(material)) {
+        for (let j = 0; j < material.length; j++) {
+          if (material[j].emissive) material[j].emissive.copy(visual.accent);
+        }
+      } else if (material?.emissive) {
+        material.emissive.copy(visual.accent);
+      }
+    }
+  }
+
+  function setOrganEmissive(mesh, intensity) {
+    const material = mesh.material;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        if (material[i].emissiveIntensity !== undefined) material[i].emissiveIntensity = intensity;
+      }
+    } else if (material?.emissiveIntensity !== undefined) {
+      material.emissiveIntensity = intensity;
+    }
+  }
+
+  function queueHover(id) {
+    if (id === hovered) return;
+    hovered = id;
+    hoverDispatchPending = true;
+    canvas.style.cursor = id ? 'pointer' : '';
+  }
+
+  function flushHover() {
+    if (!hoverDispatchPending) return;
+    hoverDispatchPending = false;
+    if (hovered === dispatchedHover) return;
+    dispatchedHover = hovered;
+    hoverDetail.id = hovered;
+    api.dispatchEvent(hoverEvent);
+  }
+
+  function organIdForObject(object) {
+    let current = object;
+    while (current && current !== group) {
+      if (current.userData?.organ) return current.userData.organ;
+      current = current.parent;
+    }
+    return null;
+  }
+
+  function onPointerLeave() {
+    queueHover(null);
+  }
+  canvas.addEventListener('pointerleave', onPointerLeave);
+
   api.render = function render(state, t) {
     if (!state || typeof t !== 'number') throw new TypeError('render(state, t) requires both');
-    last = { state, t };
+    lastState = state;
+    lastT = t;
     const p = poseFor(state, t);
     for (let i = 0; i < pose.length; i++) pose[i] = p[i];
 
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
-    const bodyplan = data?.byHarness?.[state.harness]?.bodyplan || { tether: 0 };
+    const bodyplan = data?.byHarness?.[state.harness]?.bodyplan || emptyBodyplan;
+    updateBodyMaterials(state, bodyplan);
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
     for (let i = 0; i < registry.length; i++) {
@@ -187,13 +367,17 @@ export function createScene(canvas, data, opts = {}) {
         r.basePos[1] + r.explodeDir[1] * off,
         r.basePos[2] + r.explodeDir[2] * off,
       );
-      if (r.mesh.material.emissiveIntensity !== undefined) r.mesh.material.emissiveIntensity = pose[i * 3 + 1];
+      const emphasis = r.id === hovered ? 0.85 : r.id === state.organ ? 0.38 : 0;
+      setOrganEmissive(r.mesh, pose[i * 3 + 1] + emphasis);
     }
     brain.material.emissiveIntensity = 0.4 + (seq ? seq.brainIgnition * 0.8 : 0);
 
     controls.update();
+    camera.updateMatrixWorld();
+    scene.updateMatrixWorld();
     updateLabels();
     renderer.render(scene, camera);
+    flushHover();
   };
 
   function updateLabels() {
@@ -210,9 +394,9 @@ export function createScene(canvas, data, opts = {}) {
   api.currentPose = () => pose.slice();
 
   api.snapshot = () => {
-    const s = last.state;
+    const s = lastState;
     return {
-      t: r4(last.t),
+      t: r4(lastT),
       state: s ? {
         harness: s.harness, vs: s.vs, organ: s.organ, explode: r4(s.explode || 0),
         sequence: s.sequence ? { name: s.sequence.name, u: r4(s.sequence.u) } : null,
@@ -244,17 +428,24 @@ export function createScene(canvas, data, opts = {}) {
   };
 
   api.pick = function (clientX, clientY, rect, select) {
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      if (!select) queueHover(null);
+      return null;
+    }
     ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObjects(group.children, false)[0];
-    const id = hit ? hit.object.userData.organ : null;
+    rayHits.length = 0;
+    ray.intersectObjects(group.children, true, rayHits);
+    const id = rayHits.length ? organIdForObject(rayHits[0].object) : null;
     if (select) { if (id) api.dispatchEvent(new CustomEvent('organselect', { detail: { id } })); return id; }
-    if (id !== hovered) { hovered = id; api.dispatchEvent(new CustomEvent('organhover', { detail: { id } })); }
+    queueHover(id);
     return id;
   };
 
   api.dispose = function () {
+    canvas.removeEventListener('pointerleave', onPointerLeave);
+    canvas.style.cursor = '';
     controls.dispose();
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     renderer.dispose();
