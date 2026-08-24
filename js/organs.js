@@ -58,6 +58,11 @@ const CORONA_RADII = {
 
 function clamp01(n) { return Math.min(1, Math.max(0, n)); }
 
+function smooth01(n) {
+  const u = clamp01(n);
+  return u * u * (3 - 2 * u);
+}
+
 /** Apply a local scale/rotation/translation to a disposable source geometry. */
 function place(geo, pos = [0, 0, 0], scale = [1, 1, 1], rot = [0, 0, 0]) {
   geo.scale(scale[0], scale[1], scale[2]);
@@ -399,6 +404,7 @@ function addCoronas(THREE, group, registry) {
     const strength = Number.isFinite(explicit)
       ? clamp01(explicit)
       : (registry[i].id === 'skin' ? 0 : clamp01((root.material.emissiveIntensity - 0.82) / 0.18));
+    const compareDim = finite(root.userData.compareDim, 1);
     const radius = CORONA_RADII[registry[i].id];
     for (let j = 0; j < CORONA_PER_ORGAN; j++) {
       const angle = TAU * (j / CORONA_PER_ORGAN + i * 0.077);
@@ -408,7 +414,7 @@ function addCoronas(THREE, group, registry) {
         root.position.y + Math.sin(angle * 2) * radius * 0.58 * root.scale.y,
         root.position.z + Math.sin(angle) * radius * 0.58 * root.scale.z,
       );
-      const size = strength * (0.72 + (j % 2) * 0.28);
+      const size = strength * compareDim * (0.72 + (j % 2) * 0.28);
       scale.setScalar(size);
       matrix.compose(position, rotation, scale);
       coronas.setMatrixAt(i * CORONA_PER_ORGAN + j, matrix);
@@ -420,7 +426,81 @@ function addCoronas(THREE, group, registry) {
   return coronas;
 }
 
-function bindPoseUpdates(entry, bodyRoot) {
+function attachedObject(mesh, name) {
+  let root = mesh;
+  while (root.parent) root = root.parent;
+  return root.getObjectByName?.(name) || null;
+}
+
+function syncOuterSkinPresentation(entry) {
+  if (entry.id !== 'skin') return;
+  let presentation = entry.outerSkinPresentation;
+  if (!presentation?.shell?.parent) {
+    const shell = attachedObject(entry.mesh, 'armor-shell');
+    const seams = attachedObject(entry.mesh, 'armor-seams');
+    if (!shell || !seams) return;
+    presentation = { shell, seams };
+    entry.outerSkinPresentation = presentation;
+  }
+
+  const armor = clamp01(finite(entry.mesh.userData.armor, 0));
+  const plated = smooth01(armor);
+  const direction = entry.explodeDir;
+  const dx = entry.mesh.position.x - entry.basePos[0];
+  const dy = entry.mesh.position.y - entry.basePos[1];
+  const dz = entry.mesh.position.z - entry.basePos[2];
+  const directionLengthSq = direction[0] * direction[0]
+    + direction[1] * direction[1]
+    + direction[2] * direction[2];
+  const totalOffset = directionLengthSq > 0.000001
+    ? Math.max(0, (dx * direction[0] + dy * direction[1] + dz * direction[2]) / directionLengthSq)
+    : 0;
+  const opened = smooth01(totalOffset / 1.1);
+  const compareDim = finite(entry.mesh.userData.compareDim, 1);
+  const shellFade = 1 - opened * 0.95;
+
+  // scene.js owns the showcase shell, but the organ skin owns its anatomical state. The
+  // shell is reset from armor immediately before this synchronous pose hook runs, so these
+  // assignments remain an idempotent function of the current skin position and armor.
+  presentation.shell.material.opacity = (0.025 + plated * 0.95) * shellFade * compareDim;
+  presentation.seams.material.opacity = plated * 0.76 * (1 - opened * 0.18) * compareDim;
+  presentation.seams.visible = plated > 0.002;
+  entry.mesh.material.opacity = finite(entry.mesh.userData.baseOpacity, 0.1)
+    * shellFade * compareDim;
+}
+
+function setMainCompare(entry, active, differs, pulse = 1, color = null) {
+  const selected = active && differs;
+  const dim = active && !differs ? 0.4 : 1;
+  const material = entry.mesh.material;
+  entry.mesh.userData.compareActive = active;
+  entry.mesh.userData.compareDim = dim;
+  entry.mesh.userData.differs = selected;
+
+  if (entry.id === 'skin') {
+    entry.mesh.userData.syncArmor?.();
+    syncOuterSkinPresentation(entry);
+  } else {
+    const transparent = dim < 1;
+    if (material.transparent !== transparent) {
+      material.transparent = transparent;
+      material.needsUpdate = true;
+    }
+    material.opacity = dim;
+    material.depthWrite = !transparent;
+  }
+
+  const outline = entry.parts.outline;
+  if (outline) {
+    outline.visible = selected;
+    if (color) outline.material.color.copy(color);
+    outline.material.opacity = selected ? 0.46 + clamp01(pulse) * 0.32 : 0;
+  }
+  if (entry.tether) entry.tether.material.opacity = 0.76 * dim;
+  entry.syncCorona?.();
+}
+
+function bindPoseUpdates(entry, bodyRoot, syncOuterSkin = true) {
   const material = entry.mesh.material;
   let emissiveIntensity = material.emissiveIntensity;
   entry.syncVisuals = () => {
@@ -434,6 +514,15 @@ function bindPoseUpdates(entry, bodyRoot) {
       entry.mesh.scale.setScalar(1);
     }
     entry.mesh.userData.syncArmor?.();
+    if (syncOuterSkin) syncOuterSkinPresentation(entry);
+    if (entry.parts.outline) {
+      const ghostRoot = entry.compareGhostRoot
+        || attachedObject(entry.mesh, 'compare-ghost-root');
+      if (ghostRoot) entry.compareGhostRoot = ghostRoot;
+      if ((!ghostRoot || !ghostRoot.visible) && entry.mesh.userData.compareActive) {
+        setMainCompare(entry, false, false);
+      }
+    }
     entry.tether?.userData.sync?.();
     entry.syncCorona?.();
   };
@@ -532,37 +621,18 @@ export function createOrgans(THREE) {
   function updateCompare(data, harnessA, harnessB, t = 0) {
     const active = !!data?.byHarness?.[harnessB] && harnessA !== harnessB;
     const differences = diffOrgans(data, harnessA, harnessB);
-    const primaryColor = data?.byHarness?.[harnessA]?.color || '#ffffff';
+    const primaryColor = new THREE.Color(data?.byHarness?.[harnessA]?.color || '#ffffff');
     const pulseT = finite(t, 0);
     for (let i = 0; i < registry.length; i++) {
       const entry = registry[i];
       const differs = active && !!differences[entry.id]?.differs;
-      const dim = active && !differs ? 0.4 : 1;
-      const material = entry.mesh.material;
-      entry.mesh.userData.compareDim = dim;
-      entry.mesh.userData.differs = differs;
-      if (entry.id === 'skin') {
-        entry.mesh.userData.syncArmor();
-      } else {
-        const transparent = dim < 1;
-        if (material.transparent !== transparent) {
-          material.transparent = transparent;
-          material.needsUpdate = true;
-        }
-        material.opacity = dim;
-        material.depthWrite = !transparent;
-      }
-      const outline = entry.parts.outline;
-      outline.visible = differs;
-      outline.material.color.set(primaryColor);
-      outline.material.opacity = differs
-        ? 0.58 + Math.sin(pulseT * 4.8 + i * 0.37) * 0.2
-        : 0;
-      if (entry.tether) entry.tether.material.opacity = 0.76 * dim;
+      const pulse = differs ? 0.72 + Math.sin(pulseT * 4.8 + i * 0.37) * 0.25 : 0;
+      setMainCompare(entry, active, differs, pulse, primaryColor);
     }
     return differences;
   }
 
+  Object.defineProperty(group.userData, 'registry', { value: registry, enumerable: false });
   group.userData.applyBodyplan = applyBodyplan;
   group.userData.updateCompare = updateCompare;
   return { group, bodyRoot, registry, coronas, applyBodyplan, updateCompare };
@@ -668,15 +738,20 @@ export function createGhost(THREE) {
   const group = new THREE.Group();
   const bodyRoot = new THREE.Group();
   const registry = [];
+  let mainRegistry = null;
   group.name = 'compare-ghost';
   group.visible = false;
   bodyRoot.name = 'compare-ghost-body-root';
   group.add(bodyRoot);
   for (const id of ORGANS) {
     const l = LAYOUT[id];
-    const material = new THREE.MeshBasicMaterial({
-      color: 0xffffff, wireframe: true,
-      transparent: true, opacity: 0.28, depthWrite: false,
+    // MeshStandardMaterial is already one of the three shared archetypes used by the body.
+    // Its emissive channel keeps the outline legible under the dark studio rig and matches
+    // scene.js's frozen ghost-material contract.
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.08,
+      roughness: 0.46, metalness: 0.08, wireframe: true,
+      transparent: true, opacity: 0.28, depthWrite: false, depthTest: false,
     });
     const mesh = new THREE.Mesh(GEOMETRY_BUILDERS[id](THREE), material);
     mesh.position.set(l.pos[0], l.pos[1], l.pos[2]);
@@ -700,28 +775,80 @@ export function createGhost(THREE) {
     entry.tether.renderOrder = 19;
   }
 
+  function resolveMainRegistry(mesh) {
+    if (mainRegistry?.[0]?.mesh?.parent) return mainRegistry;
+    const organSystem = attachedObject(mesh, 'organ-system');
+    const candidate = organSystem?.userData?.registry;
+    mainRegistry = Array.isArray(candidate) ? candidate : null;
+    return mainRegistry;
+  }
+
+  // The current scene loop drives the public registry directly to avoid adding another
+  // abstraction to its hot path. These accessors keep compare emphasis with the organ
+  // builder that owns the outlines: the scene supplies diffOrgans-derived flags and pulse
+  // opacity, and the corresponding primary organ mirrors them synchronously.
+  for (let i = 0; i < registry.length; i++) {
+    const entry = registry[i];
+    const material = entry.mesh.material;
+    let differs = false;
+    let opacity = material.opacity;
+    const syncPrimary = () => {
+      const primary = resolveMainRegistry(entry.mesh)?.[i];
+      if (!primary) return;
+      const color = primary.mesh.material.emissive || primary.mesh.material.color;
+      setMainCompare(primary, true, differs, clamp01(opacity / 0.72), color);
+    };
+    Object.defineProperty(entry.mesh.userData, 'differs', {
+      configurable: true,
+      enumerable: true,
+      get() { return differs; },
+      set(value) { differs = !!value; syncPrimary(); },
+    });
+    Object.defineProperty(material, 'opacity', {
+      configurable: true,
+      enumerable: true,
+      get() { return opacity; },
+      set(value) { opacity = finite(value, 0); syncPrimary(); },
+    });
+    bindPoseUpdates(entry, bodyRoot, false);
+    if (entry.tether) {
+      const syncVisuals = entry.syncVisuals;
+      entry.syncVisuals = () => {
+        syncVisuals();
+        entry.tether.material.color.copy(material.color);
+        entry.tether.material.emissive.copy(material.emissive);
+        entry.tether.material.opacity = Math.min(0.68, material.opacity * 0.86);
+      };
+    }
+  }
+
   function update(data, harnessA, harnessB, t = 0, explode = 0) {
     const visible = !!data?.byHarness?.[harnessB] && harnessA !== harnessB;
     group.visible = visible;
-    if (!visible) return diffOrgans(data, harnessA, harnessB);
+    if (!visible) {
+      const primary = resolveMainRegistry(group);
+      if (primary) for (const entry of primary) setMainCompare(entry, false, false);
+      return diffOrgans(data, harnessA, harnessB);
+    }
     const pose = targetPose(data, harnessB);
     const differences = diffOrgans(data, harnessA, harnessB);
     const h = data.byHarness[harnessB];
     const armor = clamp01(finite(h.bodyplan?.armor, 0));
     const pulseT = finite(t, 0);
-    const skinIndex = ORGANS.indexOf('skin');
-    bodyRoot.scale.setScalar(pose[skinIndex * 3]);
+    bodyRoot.scale.setScalar(1);
     positionRegistry(registry, h.bodyplan, explode);
 
     for (let i = 0; i < registry.length; i++) {
       const entry = registry[i];
       const differs = !!differences[entry.id]?.differs;
       const pulse = differs ? 0.88 + Math.sin(pulseT * 4.8 + i * 0.37) * 0.12 : 0.4;
-      entry.mesh.scale.setScalar(entry.id === 'skin' ? 1 : pose[i * 3]);
+      entry.mesh.scale.setScalar(pose[i * 3]);
       entry.mesh.material.color.set(h.color || '#ffffff');
+      entry.mesh.material.emissive.set(h.color || '#ffffff');
       const baseOpacity = entry.id === 'skin' ? 0.22 + armor * 0.36 : 0.72;
       entry.mesh.material.opacity = baseOpacity * pulse;
       entry.mesh.userData.differs = differs;
+      entry.mesh.material.emissiveIntensity = differs ? 0.42 : 0.08;
       if (entry.tether) {
         entry.tether.material.color.set(h.color || '#ffffff');
         entry.tether.material.emissive.set(h.color || '#ffffff');
