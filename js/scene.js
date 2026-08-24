@@ -45,6 +45,10 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createOrgans, targetPose } from './organs.js';
 import { idle as idleLife, sequence as seqLife } from './life.js';
 
@@ -66,8 +70,10 @@ export const ORGAN_INDEX = Object.fromEntries(ORGANS.map((id, i) => [id, i]));
 
 /** Quality tiers. PRESENTATION ONLY — never state, never particle count (goldens stay stable). */
 export const TIERS = {
-  T0: { dpr: 2, bloom: 0.5 }, T1: { dpr: 1.5, bloom: 0.5 },
-  T2: { dpr: 1.25, bloom: 0.25 }, T3: { dpr: 1, bloom: 0 },
+  T0: { dpr: 2, bloom: 0.5, pulses: true, coronas: true, shadows: true },
+  T1: { dpr: 1.5, bloom: 0.5, pulses: true, coronas: true, shadows: true },
+  T2: { dpr: 1.25, bloom: 0.25, pulses: true, coronas: false, shadows: false },
+  T3: { dpr: 1, bloom: 0, pulses: false, coronas: false, shadows: false },
 };
 
 /** The canonical starting state. The shell clones this, then applies any URL hash. */
@@ -140,6 +146,7 @@ export function createScene(canvas, data, opts = {}) {
   controls.rotateSpeed = 0.65;
   controls.zoomSpeed = 0.8;
   controls.panSpeed = 0.55;
+  controls.autoRotate = false;
   controls.minDistance = 1.8;
   controls.maxDistance = 9;
   controls.minPolarAngle = 0.18;
@@ -147,9 +154,9 @@ export function createScene(canvas, data, opts = {}) {
   controls.target.set(0, 0.15, 0);
   controls.update();
 
-  const hemi = new THREE.HemisphereLight(0x7dd3fc, 0x160f24, 0.72);
+  const hemi = new THREE.HemisphereLight(0x7dd3fc, 0x160f24, 0.42);
   scene.add(hemi);
-  const key = new THREE.DirectionalLight(0xffecd6, 3.1);
+  const key = new THREE.DirectionalLight(0xffecd6, 1.7);
   key.position.set(3.5, 4.5, 4.2);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -161,14 +168,14 @@ export function createScene(canvas, data, opts = {}) {
   key.shadow.camera.far = 14;
   key.shadow.bias = -0.0002;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0x38bdf8, 1.05);
+  const fill = new THREE.DirectionalLight(0x38bdf8, 0.58);
   fill.position.set(-4, 1.5, 3);
   scene.add(fill);
-  const rim = new THREE.SpotLight(0x6ee7b7, 4.2, 12, Math.PI / 5, 0.7, 1.2);
+  const rim = new THREE.SpotLight(0x6ee7b7, 2.2, 12, Math.PI / 5, 0.7, 1.2);
   rim.position.set(-2.8, 2.4, -4);
   rim.target.position.set(0, 0.15, 0);
   scene.add(rim, rim.target);
-  const bounce = new THREE.DirectionalLight(0xf472b6, 0.38);
+  const bounce = new THREE.DirectionalLight(0xf472b6, 0.24);
   bounce.position.set(0, -3, 1.5);
   scene.add(bounce);
 
@@ -183,7 +190,7 @@ export function createScene(canvas, data, opts = {}) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     if (!Array.isArray(material) && material?.isMeshStandardMaterial) {
-      material.color.setHex(organColors[i % organColors.length]);
+      material.color.setHex(organColors[i % organColors.length]).multiplyScalar(0.42);
       material.roughness = 0.32 + (i % 4) * 0.07;
       material.metalness = 0.08 + (i % 3) * 0.06;
     }
@@ -231,28 +238,52 @@ export function createScene(canvas, data, opts = {}) {
   // The brain: the model, deliberately OUTSIDE the body — the thesis of the whole page.
   const brain = new THREE.Mesh(
     new THREE.IcosahedronGeometry(0.2, 2),
-    new THREE.MeshStandardMaterial({ color: 0xe8e8f0, emissive: 0x6ee7b7, emissiveIntensity: 0.4, roughness: 0.3 }),
+    new THREE.MeshStandardMaterial({ color: 0x55606f, emissive: 0x6ee7b7, emissiveIntensity: 1.7, roughness: 0.3 }),
   );
   brain.position.set(0, 1.5, 0);
   scene.add(brain);
 
   let tier = opts.tier && TIERS[opts.tier] ? opts.tier : 'T1';
-  let size = { w: 1, h: 1, dpr: 1 };
+  let size = {
+    w: Math.max(1, canvas.clientWidth || 1),
+    h: Math.max(1, canvas.clientHeight || 1),
+    dpr: window.devicePixelRatio || 1,
+  };
+  camera.aspect = size.w / size.h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(size.dpr, TIERS[tier].dpr));
+  renderer.setSize(size.w, size.h, false);
   let lastState = null;
   let lastT = 0;
+  let contextLost = false;
+  let disposed = false;
   let hovered = null;
   let dispatchedHover = null;
   let hoverDispatchPending = false;
 
   const pose = new Array(ORGANS.length * 3).fill(1);
   const scratch = new Array(ORGANS.length * 3).fill(1);
+  const byHarness = data?.byHarness || Object.create(null);
+  const harnessIds = [];
+  const seenHarnesses = Object.create(null);
+  for (const row of Array.isArray(data?.harnesses) ? data.harnesses : []) {
+    if (!row?.id || seenHarnesses[row.id]) continue;
+    seenHarnesses[row.id] = true;
+    harnessIds.push(row.id);
+  }
+  for (const id of Object.keys(byHarness)) {
+    if (seenHarnesses[id]) continue;
+    seenHarnesses[id] = true;
+    harnessIds.push(id);
+  }
+  const fallbackHarness = harnessIds[0];
   const targetPoses = Object.create(null);
-  for (const harness of HARNESSES) targetPoses[harness] = targetPose(data, harness);
+  for (const harness of harnessIds) targetPoses[harness] = targetPose(data, harness);
   const emptyBodyplan = Object.freeze({ tether: 0 });
   const voidColor = new THREE.Color(0x0a0a0f);
   const harnessVisuals = Object.create(null);
-  for (const harness of HARNESSES) {
-    const accent = new THREE.Color(data?.byHarness?.[harness]?.color || 0x6ee7b7);
+  for (const harness of harnessIds) {
+    const accent = new THREE.Color(byHarness[harness]?.color || 0x6ee7b7);
     harnessVisuals[harness] = {
       accent,
       shell: accent.clone().lerp(voidColor, 0.78),
@@ -262,14 +293,102 @@ export function createScene(canvas, data, opts = {}) {
   let materialHarness = '';
   const labels = ORGANS.map((id) => ({ id, x: 0, y: 0, visible: false }));
   const _v = new THREE.Vector3();                       // preallocated: zero-allocation loop
+  const authoredSpherical = new THREE.Spherical();
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const rayHits = [];
   const hoverDetail = { id: null };
   const hoverEvent = new CustomEvent('organhover', { detail: hoverDetail });
+  const pulseObjects = [];
+  const coronaObjects = [];
+  group.traverse((object) => {
+    const meta = object.userData || emptyBodyplan;
+    const tag = `${object.name || ''} ${meta.role || ''} ${meta.kind || ''} ${meta.presentation || ''}`.toLowerCase();
+    if (meta.pulse === true || tag.includes('pulse')) pulseObjects.push(object);
+    if (meta.corona === true || tag.includes('corona')) coronaObjects.push(object);
+  });
+  let composer = null;
+  let bloomPass = null;
+  let outputPass = null;
+  let composerResizeTimer = 0;
+
+  function disposeComposer() {
+    if (!composer) return;
+    bloomPass.dispose();
+    outputPass.dispose();
+    composer.dispose();
+    composer = null;
+    bloomPass = null;
+    outputPass = null;
+  }
+
+  function abandonLostComposer() {
+    // A lost context already reclaimed these GPU objects; disposing them through the
+    // restored context would issue invalid cross-context deletes.
+    composer = null;
+    bloomPass = null;
+    outputPass = null;
+  }
+
+  function buildComposer() {
+    disposeComposer();
+    composer = new EffectComposer(renderer); // Composer and bloom targets are HalfFloatType.
+    const renderPass = new RenderPass(scene, camera);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.44, 0.28, 0.98);
+    outputPass = new OutputPass();
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);             // Color transform is load-bearing and LAST.
+    bloomPass.enabled = TIERS[tier].bloom > 0;
+    resizeBloomTargets(renderer.getPixelRatio());
+  }
+
+  function resizeBloomTargets(pixelRatio) {
+    // UnrealBloomPass creates its bright target at half the size passed to setSize().
+    const bloomInputScale = TIERS[tier].bloom * 2;
+    bloomPass.setSize(
+      Math.max(1, Math.round(size.w * pixelRatio * bloomInputScale)),
+      Math.max(1, Math.round(size.h * pixelRatio * bloomInputScale)),
+    );
+  }
+
+  function applyComposerSize() {
+    composerResizeTimer = 0;
+    if (!composer) return;
+    const pixelRatio = Math.min(size.dpr, TIERS[tier].dpr);
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(size.w, size.h);
+    resizeBloomTargets(pixelRatio);
+  }
+
+  function scheduleComposerResize() {
+    if (contextLost || disposed) return;
+    if (composerResizeTimer) clearTimeout(composerResizeTimer);
+    composerResizeTimer = setTimeout(applyComposerSize, 120);
+  }
+
+  function setObjectsVisible(objects, visible) {
+    for (let i = 0; i < objects.length; i++) objects[i].visible = visible;
+  }
+
+  function applyTierPresentation() {
+    const settings = TIERS[tier];
+    renderer.shadowMap.enabled = settings.shadows;
+    if (bloomPass) bloomPass.enabled = settings.bloom > 0;
+    setObjectsVisible(pulseObjects, settings.pulses);
+    setObjectsVisible(coronaObjects, settings.coronas);
+    document.documentElement.dataset.tier = tier;
+  }
+
+  buildComposer();
+  // Compile every presentation shader once; tiering only hides existing objects afterward.
+  setObjectsVisible(pulseObjects, true);
+  setObjectsVisible(coronaObjects, true);
+  renderer.compile(scene, camera);
+  applyTierPresentation();
 
   function poseFor(state, t) {
-    const target = targetPoses[state.harness] || targetPoses[HARNESSES[0]];
+    const target = targetPoses[state.harness] || targetPoses[fallbackHarness];
     if (state.morph && state.morph.fromPose && state.morph.fromPose.length === target.length && !state.reducedMotion) {
       const u = Math.min(1, Math.max(0, (t - state.morph.at) / MORPH_SECONDS));
       const e = easeInOut(u);
@@ -288,14 +407,14 @@ export function createScene(canvas, data, opts = {}) {
     skinMaterial.roughness = 0.68 - armor * 0.36;
     skinMaterial.metalness = 0.04 + armor * 0.58;
     skinMaterial.clearcoat = 0.08 + armor * 0.5;
-    seamMaterial.opacity = 0.025 + armor * 0.5;
+    seamMaterial.opacity = 0.015 + armor * 0.2;
     seamMaterial.metalness = 0.18 + armor * 0.5;
     const breadth = 1.02 + mass * 0.12;
     skinGroup.scale.set(breadth, 0.96 + mass * 0.1, 0.64 + mass * 0.08);
 
     if (materialHarness === state.harness) return;
     materialHarness = state.harness;
-    const visual = harnessVisuals[state.harness] || harnessVisuals[HARNESSES[0]];
+    const visual = harnessVisuals[state.harness] || harnessVisuals[fallbackHarness];
     skinMaterial.color.copy(visual.shell);
     seamMaterial.color.copy(visual.seam);
     brain.material.emissive.copy(visual.accent);
@@ -347,20 +466,54 @@ export function createScene(canvas, data, opts = {}) {
     return null;
   }
 
+  function applyAuthoredCamera(authored) {
+    if (!authored) return;
+    const target = authored.target;
+    controls.target.set(target?.[0] || 0, target?.[1] || 0, target?.[2] || 0);
+    authoredSpherical.set(
+      Math.min(controls.maxDistance, Math.max(controls.minDistance, authored.r)),
+      Math.min(controls.maxPolarAngle, Math.max(controls.minPolarAngle, authored.phi)),
+      authored.theta,
+    );
+    camera.position.setFromSpherical(authoredSpherical).add(controls.target);
+  }
+
   function onPointerLeave() {
     queueHover(null);
   }
+
+  function onContextLost(event) {
+    event.preventDefault();
+    contextLost = true;
+    if (composerResizeTimer) clearTimeout(composerResizeTimer);
+    composerResizeTimer = 0;
+    abandonLostComposer();
+  }
+
+  function onContextRestored() {
+    if (disposed) return;
+    contextLost = false;
+    const pixelRatio = Math.min(size.dpr, TIERS[tier].dpr);
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(size.w, size.h, false);
+    buildComposer();
+    applyTierPresentation();
+    if (lastState) api.render(lastState, lastT);
+  }
   canvas.addEventListener('pointerleave', onPointerLeave);
+  canvas.addEventListener('webglcontextlost', onContextLost, false);
+  canvas.addEventListener('webglcontextrestored', onContextRestored, false);
 
   api.render = function render(state, t) {
     if (!state || typeof t !== 'number') throw new TypeError('render(state, t) requires both');
+    if (disposed) return;
     lastState = state;
     lastT = t;
     const p = poseFor(state, t);
     for (let i = 0; i < pose.length; i++) pose[i] = p[i];
 
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
-    const bodyplan = data?.byHarness?.[state.harness]?.bodyplan || emptyBodyplan;
+    const bodyplan = byHarness[state.harness]?.bodyplan || emptyBodyplan;
     updateBodyMaterials(state, bodyplan);
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
@@ -374,16 +527,18 @@ export function createScene(canvas, data, opts = {}) {
         r.basePos[1] + r.explodeDir[1] * off,
         r.basePos[2] + r.explodeDir[2] * off,
       );
-      const emphasis = r.id === hovered ? 0.85 : r.id === state.organ ? 0.38 : 0;
-      setOrganEmissive(r.mesh, pose[i * 3 + 1] + emphasis);
+      const emphasis = r.id === hovered ? 0.75 : r.id === state.organ ? 0.35 : 0;
+      setOrganEmissive(r.mesh, pose[i * 3 + 1] * 1.7 + emphasis);
     }
-    brain.material.emissiveIntensity = 0.4 + (seq ? seq.brainIgnition * 0.8 : 0);
+    brain.material.emissiveIntensity = 1.7 + (seq ? seq.brainIgnition * 0.8 : 0);
 
+    controls.enableDamping = !state.reducedMotion;
+    applyAuthoredCamera(state.camera);
     controls.update();
     camera.updateMatrixWorld();
     scene.updateMatrixWorld();
     updateLabels();
-    renderer.render(scene, camera);
+    if (!contextLost) composer.render(0); // Explicit delta keeps the private wall clock unused.
     flushHover();
   };
 
@@ -424,14 +579,19 @@ export function createScene(canvas, data, opts = {}) {
     size = { w, h, dpr };
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
+    if (contextLost || disposed) return;
     renderer.setPixelRatio(Math.min(dpr, TIERS[tier].dpr));
     renderer.setSize(w, h, false);   // `false` is LOAD-BEARING: CSS owns layout size
+    scheduleComposerResize();
   };
 
   api.setTier = function (next) {
-    if (!TIERS[next]) return;
+    if (!TIERS[next] || disposed) return;
     tier = next;
+    applyTierPresentation();
+    if (contextLost) return;
     renderer.setPixelRatio(Math.min(size.dpr, TIERS[tier].dpr));
+    scheduleComposerResize();
   };
 
   api.pick = function (clientX, clientY, rect, select) {
@@ -451,11 +611,27 @@ export function createScene(canvas, data, opts = {}) {
   };
 
   api.dispose = function () {
+    if (disposed) return;
+    disposed = true;
     canvas.removeEventListener('pointerleave', onPointerLeave);
+    canvas.removeEventListener('webglcontextlost', onContextLost, false);
+    canvas.removeEventListener('webglcontextrestored', onContextRestored, false);
     canvas.style.cursor = '';
+    if (composerResizeTimer) clearTimeout(composerResizeTimer);
+    composerResizeTimer = 0;
+    disposeComposer();
     controls.dispose();
-    scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (Array.isArray(o.material)) {
+        for (let i = 0; i < o.material.length; i++) o.material[i].dispose();
+      } else if (o.material) {
+        o.material.dispose();
+      }
+    });
     renderer.dispose();
+    renderer.forceContextLoss();
+    scene.clear();
   };
 
   queueMicrotask(() => api.dispatchEvent(new CustomEvent('ready')));
