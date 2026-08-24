@@ -14,10 +14,19 @@ import { DATA } from './data.js';
 
 /** @param {object} data DATA payload → @returns {TourBeat[]} */
 export function buildTour(data) {
+  const harnesses = Array.isArray(data?.harnesses) ? data.harnesses : [];
+  const fallbackHarnesses = data?.byHarness && typeof data.byHarness === 'object'
+    ? Object.keys(data.byHarness)
+    : [];
+  const anchorHarness = typeof harnesses[0]?.id === 'string'
+    ? harnesses[0].id
+    : (fallbackHarnesses[0] || '');
+  const harnessCount = harnesses.length || fallbackHarnesses.length;
+  const organCount = Array.isArray(data?.organs) ? data.organs.length : 0;
   const beats = [
     {
       state: {
-        harness: 'claude', vs: null, organ: null, explode: 0,
+        harness: anchorHarness, vs: null, organ: null, explode: 0,
         sequence: { name: 'assemble', u: 0 },
       },
       caption: 'The model is the brain. Everything else is the body.',
@@ -34,13 +43,13 @@ export function buildTour(data) {
     });
   }
   beats.push({
-    state: { harness: 'claude', vs: null, organ: null, explode: 1, sequence: null },
-    caption: 'Thirteen organ systems. Eight bodies. No single body plan.',
+    state: { harness: anchorHarness, vs: null, organ: null, explode: 1, sequence: null },
+    caption: `${organCount} organ systems. ${harnessCount} bodies. No single body plan.`,
     dur: 4,
   });
   beats.push({
     state: {
-      harness: 'claude', vs: null, organ: null, explode: 0,
+      harness: anchorHarness, vs: null, organ: null, explode: 0,
       sequence: { name: 'assemble', u: 1 },
     },
     caption: 'The model is the brain. The harness is the body.',
