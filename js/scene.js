@@ -289,6 +289,33 @@ export function createScene(canvas, data, opts = {}) {
   tetherLines.renderOrder = 4;
   bodyRoot.add(tetherLines);
 
+  // Fixed population, one draw: life.js supplies the deterministic rate/target/phase.
+  const pulseCount = 12;
+  const pulseGeometry = new THREE.OctahedronGeometry(0.034, 0);
+  const pulseMaterial = new THREE.MeshBasicMaterial({
+    color: 0x6ee7b7,
+    transparent: true,
+    opacity: 0.82,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const pulseMesh = new THREE.InstancedMesh(pulseGeometry, pulseMaterial, pulseCount);
+  const pulseMatrix = new THREE.Matrix4();
+  const pulsePosition = new THREE.Vector3();
+  const pulseRotation = new THREE.Quaternion();
+  const pulseScale = new THREE.Vector3();
+  const pulseSnapshot = new Float32Array(pulseCount * 4);
+  pulseMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  pulseMesh.name = 'neural-pulses';
+  pulseMesh.frustumCulled = false;
+  pulseMesh.raycast = () => {};
+  pulseMesh.renderOrder = 23;
+  pulseMatrix.makeScale(0, 0, 0);
+  for (let i = 0; i < pulseCount; i++) pulseMesh.setMatrixAt(i, pulseMatrix);
+  pulseMesh.instanceMatrix.needsUpdate = true;
+  bodyRoot.add(pulseMesh);
+
   let tier = opts.tier && TIERS[opts.tier] ? opts.tier : 'T1';
   let size = {
     w: Math.max(1, canvas.clientWidth || 1),
@@ -348,7 +375,7 @@ export function createScene(canvas, data, opts = {}) {
   const hoverEvent = new CustomEvent('organhover', { detail: hoverDetail });
   const pulseObjects = [];
   const coronaObjects = [];
-  group.traverse((object) => {
+  bodyRoot.traverse((object) => {
     const meta = object.userData || emptyBodyplan;
     const tag = `${object.name || ''} ${meta.role || ''} ${meta.kind || ''} ${meta.presentation || ''}`.toLowerCase();
     if (meta.pulse === true || tag.includes('pulse')) pulseObjects.push(object);
@@ -480,6 +507,7 @@ export function createScene(canvas, data, opts = {}) {
     seamMaterial.color.copy(visual.seam);
     seamMaterial.emissive.copy(visual.seam).multiplyScalar(0.24);
     brain.material.emissive.copy(visual.accent);
+    pulseMaterial.color.copy(visual.accent).multiplyScalar(1.25);
     let colorAt = 0;
     for (let i = 0; i < tetherEntries.length; i++) {
       for (let j = 0; j < tetherSegmentsPerOrgan; j++) {
@@ -535,6 +563,54 @@ export function createScene(canvas, data, opts = {}) {
       }
     }
     tetherPositionAttribute.needsUpdate = true;
+  }
+
+  function updatePulses(motionPose) {
+    const targetIndex = Number.isInteger(motionPose.neuralPulseTarget)
+      ? Math.min(registry.length - 1, Math.max(0, motionPose.neuralPulseTarget))
+      : ORGAN_INDEX.nervous;
+    const target = registry[targetIndex].mesh.position;
+    const nervous = registry[ORGAN_INDEX.nervous].mesh.position;
+    const phase = Number.isFinite(motionPose.neuralPulsePosition) ? motionPose.neuralPulsePosition : 0;
+    const strength = Number.isFinite(motionPose.neuralPulseStrength) ? motionPose.neuralPulseStrength : 0;
+    const startX = brain.position.x;
+    const startY = brain.position.y - 0.18;
+    const startZ = brain.position.z;
+    const controlX = nervous.x * 0.72 + target.x * 0.12;
+    const controlY = nervous.y * 0.72 + 0.45;
+    const controlZ = nervous.z * 0.72 + target.z * 0.12 + 0.12;
+    for (let i = 0; i < pulseCount; i++) {
+      const u = phase - i * 0.036;
+      const stateAt = i * 4;
+      if (u < 0 || u > 1 || strength <= 0) {
+        pulseScale.setScalar(0);
+        pulsePosition.set(startX, startY, startZ);
+        pulseSnapshot[stateAt] = startX;
+        pulseSnapshot[stateAt + 1] = startY;
+        pulseSnapshot[stateAt + 2] = startZ;
+        pulseSnapshot[stateAt + 3] = 0;
+      } else {
+        const eased = u * u * (3 - 2 * u);
+        const inverse = 1 - eased;
+        const a = inverse * inverse;
+        const b = 2 * inverse * eased;
+        const c = eased * eased;
+        const x = a * startX + b * controlX + c * target.x;
+        const y = a * startY + b * controlY + c * target.y;
+        const z = a * startZ + b * controlZ + c * target.z;
+        const trail = 1 - i / pulseCount;
+        const scale = strength * trail * (0.58 + Math.sin(Math.PI * u) * 0.42);
+        pulsePosition.set(x, y, z);
+        pulseScale.setScalar(scale);
+        pulseSnapshot[stateAt] = x;
+        pulseSnapshot[stateAt + 1] = y;
+        pulseSnapshot[stateAt + 2] = z;
+        pulseSnapshot[stateAt + 3] = scale;
+      }
+      pulseMatrix.compose(pulsePosition, pulseRotation, pulseScale);
+      pulseMesh.setMatrixAt(i, pulseMatrix);
+    }
+    pulseMesh.instanceMatrix.needsUpdate = true;
   }
 
   function setOrganEmissive(mesh, intensity) {
@@ -639,6 +715,7 @@ export function createScene(canvas, data, opts = {}) {
     }
     registry[ORGAN_INDEX.skin].parts.armor.visible = false;
     updateTethers(bodyplan, explode);
+    updatePulses(p);
     brain.material.emissiveIntensity = 1.7 + (seq ? seq.brainIgnition * 0.8 : 0);
 
     controls.enableDamping = !state.reducedMotion;
@@ -677,6 +754,10 @@ export function createScene(canvas, data, opts = {}) {
         id: r.id,
         pos: [r4(r.mesh.position.x), r4(r.mesh.position.y), r4(r.mesh.position.z)],
         scale: r4(pose[i * 3]), emissive: r4(pose[i * 3 + 1]), corona: r4(pose[i * 3 + 2]),
+      })),
+      pulses: Array.from({ length: pulseCount }, (_, i) => ({
+        pos: [r4(pulseSnapshot[i * 4]), r4(pulseSnapshot[i * 4 + 1]), r4(pulseSnapshot[i * 4 + 2])],
+        scale: r4(pulseSnapshot[i * 4 + 3]),
       })),
       camera: s && s.camera ? { ...s.camera } : null,
     };
