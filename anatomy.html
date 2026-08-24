@@ -48,6 +48,9 @@ nav a.back{color:var(--claude)}
 .hero h1 .it{font-style:italic;color:var(--claude)}
 .hero p{color:var(--muted);font-size:1.05rem;max-width:720px;margin-bottom:1rem}
 .hero .date{font-family:'DM Mono',monospace;font-size:0.75rem;color:var(--muted);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:0.8rem;display:inline-block;padding:0.25rem 0.65rem;border:1px solid var(--border);border-radius:20px}
+.hero-3d{display:flex;align-items:center;gap:.75rem;width:fit-content;max-width:720px;margin:1.35rem 0;padding:.65rem .85rem;border:1px solid rgba(110,231,183,.35);border-radius:10px;background:rgba(110,231,183,.06);color:var(--text);text-decoration:none;font-size:.86rem;transition:var(--transition)}
+.hero-3d:hover{border-color:var(--claude);background:rgba(110,231,183,.1);transform:translateY(-1px)}
+.hero-3d strong{color:var(--claude)}
 .pills{display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:1.2rem}
 .pill{padding:0.4rem 0.85rem;border-radius:20px;font-size:0.78rem;font-weight:600;border:1px solid;transition:var(--transition);cursor:default}
 .pill:hover{filter:brightness(1.2)}
@@ -147,6 +150,7 @@ code{font-family:'DM Mono',monospace;font-size:0.72rem;background:var(--surface2
     <a onclick="scrollTo_('#organs')">Organs</a>
     <a onclick="scrollTo_('#metrics')">Metrics</a>
     <a onclick="scrollTo_('#lineage')">Lineages</a>
+    <a href="anatomy3d.html" style="color:var(--claude)">🧬 3D Anatomy</a>
     <a class="back" href="index.html">← Full Comparison</a>
   </div>
   <a href="https://github.com/Avyukth/agent-arena" target="_blank" rel="noopener" class="gh-link" title="View on GitHub"><svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
@@ -158,6 +162,7 @@ code{font-family:'DM Mono',monospace;font-size:0.72rem;background:var(--surface2
   <h1>The <span class="it">anatomy</span> of a coding-agent harness</h1>
   <p>A coding agent is a symbiosis of two organisms: the <b>model is the brain</b>, and the <b>harness is the body</b> the brain lives in. Every act of perception and manipulation runs through the body's organs — the skeleton, the heart, the lungs, the liver, the hands. We dissected eight harnesses organ-by-organ, from source (and one from its extracted binary). The field has not converged on one body plan.</p>
   <p style="font-size:0.85rem">13 organ systems × 8 bodies · dissected by 8 parallel agents, adversarially verified against source, August 2026 snapshots.</p>
+  <a class="hero-3d" href="anatomy3d.html"><span aria-hidden="true">🧬</span><span><strong>Explore the body in 3D</strong> — morph, compare, and explode all thirteen organs.</span></a>
   <div class="pills">
     <span class="pill" style="border-color:var(--claude);color:var(--claude)">Claude Code</span>
     <span class="pill" style="border-color:var(--codex);color:var(--codex)">Codex CLI</span>
@@ -520,6 +525,14 @@ document.querySelectorAll('.tbtn').forEach(btn => {
     document.getElementById(btn.dataset.tab).classList.add('active');
   });
 });
+function openHashOrgan() {
+  const hash = location.hash.slice(1);
+  const tab = hash === 'o-reproductive' ? 'o-repro' : hash;
+  const button = [...document.querySelectorAll('.tbtn')].find(btn => btn.dataset.tab === tab);
+  button?.click();
+}
+addEventListener('hashchange', openHashOrgan);
+addEventListener('load', openHashOrgan);
 const obs = new IntersectionObserver(entries => {
   entries.forEach(e => {
     if (e.isIntersecting) {

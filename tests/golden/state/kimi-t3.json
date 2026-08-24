@@ -1,0 +1,158 @@
+{
+  "t": 3,
+  "state": {
+    "harness": "kimi",
+    "vs": null,
+    "organ": null,
+    "explode": 0,
+    "sequence": null,
+    "reducedMotion": false,
+    "seed": 1337
+  },
+  "organs": [
+    {
+      "id": "skeleton",
+      "pos": [
+        0,
+        0.0625,
+        -0.201
+      ],
+      "scale": 0.59,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "heart",
+      "pos": [
+        -0.0096,
+        0.4726,
+        0.3205
+      ],
+      "scale": 0.701,
+      "emissive": 1,
+      "corona": 1
+    },
+    {
+      "id": "lungs",
+      "pos": [
+        -0.0315,
+        0.5396,
+        0.1455
+      ],
+      "scale": 0.5984,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "liver",
+      "pos": [
+        0.3565,
+        0.0265,
+        0.2285
+      ],
+      "scale": 0.59,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "hands",
+      "pos": [
+        0,
+        0.1074,
+        0.1415
+      ],
+      "scale": 0.641,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "digestive",
+      "pos": [
+        0,
+        -0.3474,
+        0.2725
+      ],
+      "scale": 0.59,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "nervous",
+      "pos": [
+        -0.0546,
+        0.094,
+        0.104
+      ],
+      "scale": 0.59,
+      "emissive": 0.4108,
+      "corona": 0
+    },
+    {
+      "id": "immune",
+      "pos": [
+        0.0455,
+        0.371,
+        0.2915
+      ],
+      "scale": 0.4248,
+      "emissive": 0.224,
+      "corona": 0
+    },
+    {
+      "id": "memory",
+      "pos": [
+        -0.3665,
+        0.0314,
+        0.2406
+      ],
+      "scale": 0.59,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "reproductive",
+      "pos": [
+        0,
+        -0.75,
+        0.2185
+      ],
+      "scale": 0.59,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "endocrine",
+      "pos": [
+        -0.0434,
+        0.1364,
+        0.165
+      ],
+      "scale": 0.59,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "skin",
+      "pos": [
+        0,
+        0.08,
+        -0.0412
+      ],
+      "scale": 0.59,
+      "emissive": 0.0888,
+      "corona": 0
+    },
+    {
+      "id": "dna",
+      "pos": [
+        0.0168,
+        0.063,
+        -0.3495
+      ],
+      "scale": 0.59,
+      "emissive": 0.48,
+      "corona": 0
+    }
+  ],
+  "camera": null
+}

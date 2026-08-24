@@ -92,7 +92,7 @@ export function checkAnchors(data) {
   const organById = Object.fromEntries((data.organs ?? []).map((o) => [o.id, o]));
 
   // shape
-  check(data.harnesses?.length === 8, 'harnesses', `expected 8 harnesses, found ${data.harnesses?.length}`);
+  check(data.harnesses?.length === 9, 'harnesses', `expected 9 harnesses, found ${data.harnesses?.length}`);
   check(data.organs?.length === 13, 'organs', `expected 13 organs, found ${data.organs?.length}`);
   check(
     data.harnesses?.map((h) => h.id).join(',') === HARNESS_IDS.join(','),
@@ -105,7 +105,7 @@ export function checkAnchors(data) {
     `canonical organ order broken: ${data.organs?.map((o) => o.id).join(',')}`,
   );
 
-  // 104 grade cells, exactly one vestigial: reproductive/pi
+  // 117 grade cells, exactly one vestigial: reproductive/pi
   let cells = 0;
   const vestigial = [];
   for (const organ of ORGAN_IDS) {
@@ -120,7 +120,7 @@ export function checkAnchors(data) {
       if (g === 'vestigial') vestigial.push(`${organ}/${h}`);
     }
   }
-  check(cells === 104, 'grades', `expected 104 grade cells, found ${cells}`);
+  check(cells === 117, 'grades', `expected 117 grade cells, found ${cells}`);
   check(
     vestigial.join(',') === 'reproductive/pi',
     'grades[vestigial]',
@@ -134,6 +134,11 @@ export function checkAnchors(data) {
   check(byId.dsh?.metricsNum?.providers?.n === null, 'harnesses.dsh.metricsNum.providers.n', `expected null, found ${byId.dsh?.metricsNum?.providers?.n}`);
   check(byId.dsh?.metricsNum?.providers?.open === true, 'harnesses.dsh.metricsNum.providers.open', 'expected true (any OpenAI-compatible endpoint)');
   check(byId.hermes?.metricsNum?.locK === 2400, 'harnesses.hermes.metricsNum.locK', `expected 2400 (no double-count of the parenthesised split), found ${byId.hermes?.metricsNum?.locK}`);
+  check(byId.grok?.metricsNum?.tools === 50, 'harnesses.grok.metricsNum.tools', `expected 50 (registered identifiers, not the 18 served), found ${byId.grok?.metricsNum?.tools}`);
+  check(byId.grok?.metricsNum?.hooks === 15, 'harnesses.grok.metricsNum.hooks', `expected 15 (canonical events), found ${byId.grok?.metricsNum?.hooks}`);
+  check(byId.grok?.metricsNum?.providers?.n === 2, 'harnesses.grok.metricsNum.providers.n', `expected 2 (built-in models; wire-protocol names must not add integers), found ${byId.grok?.metricsNum?.providers?.n}`);
+  check(byId.grok?.metricsNum?.providers?.open === true, 'harnesses.grok.metricsNum.providers.open', 'expected true (any OpenAI-compatible endpoint)');
+  check(byId.grok?.metricsNum?.locK === 1690, 'harnesses.grok.metricsNum.locK', `expected 1690 (~1.69M LOC Rust), found ${byId.grok?.metricsNum?.locK}`);
 
   // divergences
   check(data.divergences?.length === 5, 'divergences', `expected 5, found ${data.divergences?.length}`);
@@ -217,7 +222,7 @@ export async function main() {
   if (drift.length || anchors.length) process.exit(1);
 
   console.log('verify-data: OK — js/data.js matches ANATOMY.md');
-  console.log('  8 harnesses · 13 organs · 104 grade cells · 5 divergences · 1 vestigial (reproductive/pi)');
+  console.log('  9 harnesses · 13 organs · 117 grade cells · 5 divergences · 1 vestigial (reproductive/pi)');
   console.log('  parsed: grades, standouts, analysis, metrics, metricsNum, divergences, provenance, identity, anchors');
   console.log('  curated (not diffed): harnesses[].bodyplan, turn — tools/curated.json');
 }
