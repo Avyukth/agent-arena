@@ -234,6 +234,8 @@ export function createScene(canvas, data, opts = {}) {
   let lastState = null;
   let lastT = 0;
   let hovered = null;
+  let dispatchedHover = null;
+  let hoverDispatchPending = false;
 
   const pose = new Array(ORGANS.length * 3).fill(1);
   const scratch = new Array(ORGANS.length * 3).fill(1);
@@ -255,6 +257,9 @@ export function createScene(canvas, data, opts = {}) {
   const _v = new THREE.Vector3();                       // preallocated: zero-allocation loop
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
+  const rayHits = [];
+  const hoverDetail = { id: null };
+  const hoverEvent = new CustomEvent('organhover', { detail: hoverDetail });
 
   function poseFor(state, t) {
     const target = targetPoses[state.harness] || targetPoses[HARNESSES[0]];
@@ -289,9 +294,56 @@ export function createScene(canvas, data, opts = {}) {
     brain.material.emissive.copy(visual.accent);
     for (let i = 0; i < registry.length; i++) {
       const material = registry[i].mesh.material;
-      if (!Array.isArray(material) && material?.emissive) material.emissive.copy(visual.accent);
+      if (Array.isArray(material)) {
+        for (let j = 0; j < material.length; j++) {
+          if (material[j].emissive) material[j].emissive.copy(visual.accent);
+        }
+      } else if (material?.emissive) {
+        material.emissive.copy(visual.accent);
+      }
     }
   }
+
+  function setOrganEmissive(mesh, intensity) {
+    const material = mesh.material;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        if (material[i].emissiveIntensity !== undefined) material[i].emissiveIntensity = intensity;
+      }
+    } else if (material?.emissiveIntensity !== undefined) {
+      material.emissiveIntensity = intensity;
+    }
+  }
+
+  function queueHover(id) {
+    if (id === hovered) return;
+    hovered = id;
+    hoverDispatchPending = true;
+    canvas.style.cursor = id ? 'pointer' : '';
+  }
+
+  function flushHover() {
+    if (!hoverDispatchPending) return;
+    hoverDispatchPending = false;
+    if (hovered === dispatchedHover) return;
+    dispatchedHover = hovered;
+    hoverDetail.id = hovered;
+    api.dispatchEvent(hoverEvent);
+  }
+
+  function organIdForObject(object) {
+    let current = object;
+    while (current && current !== group) {
+      if (current.userData?.organ) return current.userData.organ;
+      current = current.parent;
+    }
+    return null;
+  }
+
+  function onPointerLeave() {
+    queueHover(null);
+  }
+  canvas.addEventListener('pointerleave', onPointerLeave);
 
   api.render = function render(state, t) {
     if (!state || typeof t !== 'number') throw new TypeError('render(state, t) requires both');
@@ -315,7 +367,8 @@ export function createScene(canvas, data, opts = {}) {
         r.basePos[1] + r.explodeDir[1] * off,
         r.basePos[2] + r.explodeDir[2] * off,
       );
-      if (r.mesh.material.emissiveIntensity !== undefined) r.mesh.material.emissiveIntensity = pose[i * 3 + 1];
+      const emphasis = r.id === hovered ? 0.85 : r.id === state.organ ? 0.38 : 0;
+      setOrganEmissive(r.mesh, pose[i * 3 + 1] + emphasis);
     }
     brain.material.emissiveIntensity = 0.4 + (seq ? seq.brainIgnition * 0.8 : 0);
 
@@ -324,6 +377,7 @@ export function createScene(canvas, data, opts = {}) {
     scene.updateMatrixWorld();
     updateLabels();
     renderer.render(scene, camera);
+    flushHover();
   };
 
   function updateLabels() {
@@ -374,17 +428,24 @@ export function createScene(canvas, data, opts = {}) {
   };
 
   api.pick = function (clientX, clientY, rect, select) {
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      if (!select) queueHover(null);
+      return null;
+    }
     ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObjects(group.children, false)[0];
-    const id = hit ? hit.object.userData.organ : null;
+    rayHits.length = 0;
+    ray.intersectObjects(group.children, true, rayHits);
+    const id = rayHits.length ? organIdForObject(rayHits[0].object) : null;
     if (select) { if (id) api.dispatchEvent(new CustomEvent('organselect', { detail: { id } })); return id; }
-    if (id !== hovered) { hovered = id; api.dispatchEvent(new CustomEvent('organhover', { detail: { id } })); }
+    queueHover(id);
     return id;
   };
 
   api.dispose = function () {
+    canvas.removeEventListener('pointerleave', onPointerLeave);
+    canvas.style.cursor = '';
     controls.dispose();
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     renderer.dispose();
