@@ -28,7 +28,7 @@
         0.655,
         0.5
       ],
-      "scale": 0.9514,
+      "scale": 0.9063,
       "emissive": 0.5,
       "corona": 0
     },
@@ -39,7 +39,7 @@
         0.705,
         0
       ],
-      "scale": 0.864,
+      "scale": 0.9128,
       "emissive": 0.5,
       "corona": 0
     },
@@ -95,7 +95,7 @@
         0
       ],
       "scale": 0.72,
-      "emissive": 0.25,
+      "emissive": 0.2902,
       "corona": 0
     },
     {
