@@ -290,3 +290,47 @@ membranes. The per-harness `armor` shell behaviour is unchanged.
 `drawRange.count`, bake once), `vendor/addons/geometries/ConvexGeometry.js` +
 `vendor/addons/math/ConvexHull.js`. All resolve through the existing import map; digests in
 `vendor/SHA256SUMS`.
+
+### 12.11 PIPELINE CHANGE — organs are modelled in Blender, not hand-rolled in three.js
+
+Blender 5.2 LTS is installed at `/Applications/Blender.app/Contents/MacOS/Blender` and runs
+headless Python. That is a strictly better tool for this job than procedural three.js:
+metaball→mesh fusion, voxel remesh, exact decimation to a triangle budget, and glTF export.
+
+**The no-model-files rule is AMENDED, not broken.** Its purpose was self-containment — no
+runtime network dependency. A committed `.glb` served from our own origin satisfies that
+completely. What remains forbidden is fetching assets from third parties.
+
+**Pipeline** (all committed, all reproducible):
+```
+tools/blender/<organ>.py   →  Blender --background --python  →  assets/organs/<organ>.glb
+tools/blender/preview.py   →  headless turntable PNGs        →  LOOK AT IT
+```
+Draco compression is on: the heart went 279 KB → 21.9 KB (9.75:1). Thirteen organs land around
+380 KB total, plus one shared Draco decoder.
+
+**VISION IN THE LOOP IS MANDATORY.** Every organ must be rendered and *looked at* before it is
+called done — via `preview.py`, or in the page through Playwright MCP. Two proof iterations on
+the heart both failed the naming test (v1: a lumpy bean with the vessels swallowed by an
+over-coarse remesh; v2: vessels present but rendering as flat slabs, surface wrecked by
+decimating 122k→9k). Both failures were invisible in the build logs, which reported a
+successful export with the right triangle count. **A clean export log is not evidence.**
+
+**Known-bad settings to avoid** (learned from those iterations):
+- Voxel remesh coarser than the smallest feature erases it — vessels vanish at `voxel_size`
+  0.16 on a 10 cm heart. Remesh near the target density instead of remeshing fine and
+  decimating away 93% of it.
+- `bpy.ops.object.convert()` needs the object **selected**, not merely active, or it silently
+  no-ops and the part never joins.
+- Budget in **triangles**, not faces — the glTF exporter triangulates, so 7.7k quads ship as
+  15.5k triangles, double the stated budget.
+- Metaball radii large relative to their spacing fuse every chamber into one undifferentiated
+  mass. Tighter radii plus higher stiffness keep lobes readable.
+
+**Triangle budget is unchanged** (§12.5) but is now enforced at export time by decimation.
+Geometry determinism is *stronger* under this pipeline: the mesh is a fixed committed file, so
+two page loads are identical by construction.
+
+**Loading**: `GLTFLoader` + `DRACOLoader` must be vendored (orchestrator task) and the decoder
+served from our own origin. Organ load is async — the boot sequence must handle it without
+breaking the opening sequence or the `?test=1` determinism hook.
