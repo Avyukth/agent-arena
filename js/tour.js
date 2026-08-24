@@ -10,6 +10,8 @@
  * @typedef {{state: object, caption: string, dur: number}} TourBeat
  */
 
+import { DATA } from './data.js';
+
 /** @param {object} data DATA payload → @returns {TourBeat[]} */
 export function buildTour(data) {
   const beats = [
@@ -47,4 +49,14 @@ export function buildTour(data) {
   return beats;
 }
 
-export const TOUR = [];
+function freezeTour(beats) {
+  for (const beat of beats) {
+    if (beat.state.sequence) Object.freeze(beat.state.sequence);
+    Object.freeze(beat.state);
+    Object.freeze(beat);
+  }
+  return Object.freeze(beats);
+}
+
+/** Canonical immutable table for direct consumers; buildTour remains the testable data seam. */
+export const TOUR = freezeTour(buildTour(DATA));
