@@ -293,7 +293,7 @@ async function stageSmoke(br) {
     }
     if (bytes.total > 1_000_000) problems.push(`total ${(bytes.total / 1e6).toFixed(2)} MB > 1.0 MB budget`);
     if (bytes.js > 80_000) problems.push(`js/* ${(bytes.js / 1e3).toFixed(0)} KB > 80 KB budget`);
-    if (bytes.data > 40_000) problems.push(`data.js ${(bytes.data / 1e3).toFixed(0)} KB > 40 KB budget`);
+    if (bytes.data > 48_000) problems.push(`data.js ${(bytes.data / 1e3).toFixed(0)} KB > 48 KB budget`);
     const tier = await page.getAttribute('html', 'data-tier');
     if (!tier) problems.push('no data-tier attribute on <html>');
     await ctx.close();

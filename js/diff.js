@@ -24,7 +24,7 @@ export const GRADE_LEVEL = { vestigial: 0, basic: 1, developed: 2, exceptional: 
 /** Which organs carry a numeric metric, and which metric tells their story. */
 export const ORGAN_METRIC = {
   hands: 'tools',        // 7 (pi) .. 96 (hermes)
-  nervous: 'hookEvents', // 11 (codex) .. 59 (dsh)
+  nervous: 'hooks',      // 11 (codex) .. 59 (dsh)
   endocrine: 'providers',// 1 (claude) .. 109 (hermes); open-ended for dsh/kimi
   skeleton: 'locK',      // 52K (kimi) .. 2.4M (hermes)
 };
@@ -58,7 +58,9 @@ export function diffOrgans(data, a, b) {
     }
     return out;
   }
-  const hA = data.harnesses?.[a], hB = data.harnesses?.[b];
+  // NOTE: data.harnesses/organs are ARRAYS in canonical order (organ order is load-bearing
+  // for currentPose()); byHarness/byOrgan are the lookup maps built at import time in data.js.
+  const hA = data.byHarness?.[a], hB = data.byHarness?.[b];
 
   for (const [organ, row] of Object.entries(data.grades || {})) {
     const gradeA = row[a], gradeB = row[b];
@@ -70,7 +72,7 @@ export function diffOrgans(data, a, b) {
       const vA = metricValue(hA, metric), vB = metricValue(hB, metric);
       if (vA != null && vB != null && vA > 0 && vB > 0) {
         ratio = Math.max(vA, vB) / Math.min(vA, vB);
-        const name = data.organs?.[organ]?.name || organ;
+        const name = data.byOrgan?.[organ]?.name || organ;
         label = `${name} · ${vA} → ${vB}`;
       }
     }

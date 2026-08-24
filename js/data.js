@@ -763,3 +763,10 @@ export const DATA = {
 };
 
 export default DATA;
+
+// Lookup maps — built at import time (no duplication in the file). Arrays above stay the
+// canonical ORDER (organ order is load-bearing for currentPose()); these are for access.
+export const byHarness = Object.fromEntries(DATA.harnesses.map((h) => [h.id, h]));
+export const byOrgan = Object.fromEntries(DATA.organs.map((o) => [o.id, o]));
+DATA.byHarness = byHarness;
+DATA.byOrgan = byOrgan;

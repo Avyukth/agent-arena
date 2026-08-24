@@ -142,7 +142,7 @@ what lets five agents work at once without coupling.
   </script>
   ```
 - Ceilings (asserted by `check.mjs smoke`): total ≤ 1.0 MB raw / ≤ 320 KB gz; `js/*` ≤ 80 KB;
-  `js/data.js` ≤ 40 KB; first `render()` ≤ 1.5 s at 390 px with 4× CPU throttle.
+  `js/data.js` ≤ 48 KB (pretty-printed on purpose: a data file whose correctness is everything must diff reviewably; it gzips to ~10 KB); first `render()` ≤ 1.5 s at 390 px with 4× CPU throttle.
 - **No network at runtime** beyond the allow-list: `fonts.googleapis.com`,
   `fonts.gstatic.com`, `googletagmanager.com`. No CDN imports, ever.
 
