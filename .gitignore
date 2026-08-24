@@ -1,0 +1,5 @@
+# bv (beads viewer) local config and caches
+.bv/
+
+# NTM agent worktrees (nested checkouts — never commit these)
+.ntm/
