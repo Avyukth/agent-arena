@@ -12,9 +12,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>The Anatomy of a Harness — in 3D</title>
-<meta name="description" content="The model is the brain. Everything else is the body — eight coding-agent harnesses, thirteen organ systems, explorable in 3D.">
+<meta name="description" content="The model is the brain. Everything else is the body — coding-agent harnesses and their organ systems, explorable in 3D.">
 <meta property="og:title" content="The Anatomy of a Coding-Agent Harness">
-<meta property="og:description" content="The model is the brain. Everything else is the body — 8 harnesses, 13 organs.">
+<meta property="og:description" content="The model is the brain. Everything else is the body — harness bodies, organ by organ.">
 <meta property="og:image" content="og/claude.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M20 10c22 0 22 44 0 44M44 10c-22 0-22 44 0 44M18 18h28M16 32h32M18 46h28' fill='none' stroke='%236ee7b7' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -30,18 +30,17 @@
 :root{
   --bg:#0a0a0f;--surface:#12121a;--surface2:#1a1a26;--border:#2a2a3a;
   --text:#e8e8f0;--muted:#7a7a9a;--dim:#55556a;
-  --claude:#6ee7b7;--codex:#38bdf8;--dsh:#fb923c;--hermes:#f472b6;
-  --kimi:#fb7185;--omp:#fbbf24;--opencode:#818cf8;--pi:#a78bfa;
+  --accent:#6ee7b7;--danger:#fb7185;
   --transition:0.3s cubic-bezier(0.4,0,0.2,1);
 }
 html,body{height:100%}
 body{background:var(--bg);color:var(--text);font-family:'Outfit',sans-serif;line-height:1.6;overflow:hidden}
 nav{position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(10,10,15,0.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:0 1.2rem;height:52px;display:flex;align-items:center;gap:1rem}
-nav .logo{font-family:'Instrument Serif',serif;font-size:1.2rem;color:var(--claude);text-decoration:none;white-space:nowrap}
+nav .logo{font-family:'Instrument Serif',serif;font-size:1.2rem;color:var(--accent);text-decoration:none;white-space:nowrap}
 nav a{color:var(--muted);text-decoration:none;font-size:0.75rem;font-weight:500;padding:0.35rem 0.55rem;border-radius:6px;transition:var(--transition)}
 nav a:hover{color:var(--text);background:var(--surface2)}
 nav .spacer{margin-left:auto}
-nav a:focus-visible,.pill:focus-visible,.chrome-btn:focus-visible{outline:2px solid var(--claude);outline-offset:2px}
+nav a:focus-visible,.pill:focus-visible,.chrome-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 #stage{position:fixed;inset:52px 0 0 0;height:calc(100dvh - 52px);contain:layout paint;isolation:isolate}
 @supports not (height: 100dvh){#stage{height:calc(100vh - 52px)}}
@@ -60,8 +59,8 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y pinch-zoom}
 .pill[aria-pressed="true"]{box-shadow:0 0 0 2px currentColor inset}
 .chrome-btn{min-height:32px;padding:0.35rem 0.7rem;border:1px solid var(--border);border-radius:8px;background:rgba(18,18,26,.88);color:var(--muted);font:600 .7rem 'Outfit',sans-serif;cursor:pointer;transition:var(--transition);white-space:nowrap}
 .chrome-btn:hover{border-color:var(--muted);color:var(--text);background:var(--surface2)}
-.chrome-btn[data-result="ok"]{border-color:var(--claude);color:var(--claude)}
-.chrome-btn[data-result="error"]{border-color:var(--kimi);color:var(--kimi)}
+.chrome-btn[data-result="ok"]{border-color:var(--accent);color:var(--accent)}
+.chrome-btn[data-result="error"]{border-color:var(--danger);color:var(--danger)}
 #identity{position:absolute;left:1rem;top:1rem;z-index:4;max-width:min(46ch,60vw);font-family:'Instrument Serif',serif;font-style:italic;font-size:1rem;color:var(--text)}
 #prov{font-family:'DM Mono',monospace;font-size:0.64rem;color:var(--dim);font-style:normal;margin-top:.3rem}
 #opening-caption{position:absolute;left:50%;bottom:5.2rem;z-index:4;width:min(34rem,calc(100% - 2rem));transform:translateX(-50%);text-align:center;font-family:'Instrument Serif',serif;font-size:clamp(1.15rem,2.5vw,1.7rem);font-style:italic;line-height:1.25;color:var(--text);opacity:0;transition:opacity .35s ease;pointer-events:none;text-wrap:balance}
@@ -73,7 +72,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y pinch-zoom}
 #panel ul{list-style:none;display:grid;gap:.25rem}
 #fallback{position:absolute;inset:0;z-index:10;display:none;place-items:center;text-align:center;padding:2rem;background:var(--bg)}
 #fallback.on{display:grid}
-#fallback a{color:var(--claude)}
+#fallback a{color:var(--accent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:390px){.lbl .metaphor{display:none}}
 @media (max-width:600px){
@@ -136,7 +135,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y pinch-zoom}
 <noscript><div style="padding:6rem 2rem;text-align:center">This 3D page needs JavaScript. The full comparison is on the <a href="anatomy.html" style="color:#6ee7b7">2D anatomy page</a>.</div></noscript>
 
 <script type="module">
-import { createScene, initialState, ORGANS, HARNESSES, TIERS } from './js/scene.js';
+import { createScene, initialState, ORGANS, TIERS } from './js/scene.js';
 import { DATA } from './js/data.js';
 import { mountPanel } from './js/panel.js';
 
@@ -154,10 +153,14 @@ const STARTING_TIER = LOCKED_TIER ||
   (matchMedia('(pointer: coarse)').matches || innerWidth < 768 ? 'T2' : 'T1');
 document.documentElement.dataset.tier = STARTING_TIER;
 const reducedMotionMedia = matchMedia('(prefers-reduced-motion: reduce)');
+const HARNESS_IDS = DATA.harnesses.map((harness) => harness.id);
+const DEFAULT_HARNESS = HARNESS_IDS[0] || initialState().harness;
+const isHarnessId = (id) => typeof id === 'string' &&
+  Object.prototype.hasOwnProperty.call(DATA.byHarness, id);
 
 // ---------------------------------------------------------------- AppState + reducer
 // The shell is the ONLY reducer. The scene never mutates state (BUILD-NOTES §1).
-let state = initialState({ reducedMotion: reducedMotionMedia.matches });
+let state = initialState({ harness: DEFAULT_HARNESS, reducedMotion: reducedMotionMedia.matches });
 let scene = null;
 let panel = null;
 
@@ -182,10 +185,10 @@ function cameraParam(camera) {
 function fromHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   const patch = {
-    harness: HARNESSES[0], vs: null, organ: null, explode: 0, camera: null, morph: null,
+    harness: DEFAULT_HARNESS, vs: null, organ: null, explode: 0, camera: null, morph: null,
   };
-  if (h.get('h') && HARNESSES.includes(h.get('h'))) patch.harness = h.get('h');
-  if (h.has('vs')) patch.vs = HARNESSES.includes(h.get('vs')) ? h.get('vs') : null;
+  if (isHarnessId(h.get('h'))) patch.harness = h.get('h');
+  if (h.has('vs')) patch.vs = isHarnessId(h.get('vs')) ? h.get('vs') : null;
   if (h.has('o')) patch.organ = ORGANS.includes(h.get('o')) ? h.get('o') : null;
   if (h.has('x')) patch.explode = clamp01(Number(h.get('x')) || 0);
   if (h.has('c')) patch.camera = parseCamera(h.get('c'));
@@ -400,8 +403,9 @@ function updateAutomation() {
   }
 
   if (automation.phase === 'attract' && clock.t >= automation.nextHarnessAt) {
-    const index = HARNESSES.indexOf(state.harness);
-    const harness = HARNESSES[(index + 1) % HARNESSES.length];
+    if (!HARNESS_IDS.length) return;
+    const index = HARNESS_IDS.indexOf(state.harness);
+    const harness = HARNESS_IDS[(index + 1) % HARNESS_IDS.length];
     automation.nextHarnessAt += 2.5;
     dispatch({ harness }, { url: 'none' });
   }
