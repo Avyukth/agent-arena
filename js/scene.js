@@ -71,10 +71,34 @@ export const ORGAN_INDEX = Object.fromEntries(ORGANS.map((id, i) => [id, i]));
 
 /** Quality tiers. PRESENTATION ONLY — never state, never particle count (goldens stay stable). */
 export const TIERS = {
-  T0: { dpr: 2, bloom: 0.5, pulses: true, coronas: true, shadows: true },
-  T1: { dpr: 1.5, bloom: 0.5, pulses: true, coronas: true, shadows: true },
-  T2: { dpr: 1.25, bloom: 0.25, pulses: true, coronas: false, shadows: false },
-  T3: { dpr: 1, bloom: 0, pulses: false, coronas: false, shadows: false },
+  T0: {
+    dpr: 2, bloom: 0.5, pulses: true, coronas: true, shadows: true,
+    bloomStrength: 0.32, bloomRadius: 0.26, bloomThreshold: 0.98,
+    organGlow: 1.38, brainGlow: 1.3, brainLattice: 0.38,
+    pulseOpacity: 0.72, coronaOpacity: 0.42, shellRim: 0.24, organEdge: 0.1,
+    hemi: 0.38, key: 1.62, fill: 0.66, rim: 2.35, bounce: 0.28, core: 0.46,
+  },
+  T1: {
+    dpr: 1.5, bloom: 0.5, pulses: true, coronas: true, shadows: true,
+    bloomStrength: 0.3, bloomRadius: 0.24, bloomThreshold: 0.98,
+    organGlow: 1.38, brainGlow: 1.28, brainLattice: 0.36,
+    pulseOpacity: 0.7, coronaOpacity: 0.38, shellRim: 0.23, organEdge: 0.11,
+    hemi: 0.4, key: 1.58, fill: 0.68, rim: 2.28, bounce: 0.29, core: 0.48,
+  },
+  T2: {
+    dpr: 1.25, bloom: 0.25, pulses: true, coronas: false, shadows: false,
+    bloomStrength: 0.18, bloomRadius: 0.18, bloomThreshold: 1,
+    organGlow: 1.42, brainGlow: 1.2, brainLattice: 0.43,
+    pulseOpacity: 0.68, coronaOpacity: 0, shellRim: 0.27, organEdge: 0.15,
+    hemi: 0.46, key: 1.42, fill: 0.76, rim: 2.08, bounce: 0.34, core: 0.58,
+  },
+  T3: {
+    dpr: 1, bloom: 0, pulses: false, coronas: false, shadows: false,
+    bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1,
+    organGlow: 1.48, brainGlow: 1.14, brainLattice: 0.5,
+    pulseOpacity: 0, coronaOpacity: 0, shellRim: 0.31, organEdge: 0.18,
+    hemi: 0.5, key: 1.34, fill: 0.82, rim: 1.95, bounce: 0.38, core: 0.68,
+  },
 };
 
 /** The canonical starting state. The shell clones this, then applies any URL hash. */
@@ -147,7 +171,7 @@ export function createScene(canvas, data, opts = {}) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0a0f);
-  scene.fog = new THREE.FogExp2(0x0a0a0f, 0.045);
+  scene.fog = new THREE.FogExp2(0x0a0a0f, 0.052);
   const camera = new THREE.PerspectiveCamera(CAMERA_BASE_FOV, 1, 0.1, 100);
   camera.position.set(0, 0.3, 4.2);
   const previousTouchAction = canvas.style.touchAction;
@@ -201,6 +225,11 @@ export function createScene(canvas, data, opts = {}) {
   const bounce = new THREE.DirectionalLight(0xf472b6, 0.24);
   bounce.position.set(0, -3, 1.5);
   scene.add(bounce);
+  // A small light inside the volume separates overlapping organs without flattening their
+  // individual materials. Low tiers lean on this cue when bloom and shadows are absent.
+  const coreLight = new THREE.PointLight(0x6ee7b7, 0.48, 3.4, 1.55);
+  coreLight.position.set(0.12, 0.18, 0.42);
+  scene.add(coreLight);
 
   const { group, registry } = createOrgans(THREE);
   const bodyRoot = new THREE.Group();
@@ -211,15 +240,37 @@ export function createScene(canvas, data, opts = {}) {
     0xa8b2c8, 0xef637b, 0x63c5da, 0xc78f5f, 0x65d6b4, 0xe89b62, 0x7999e8,
     0x6ee7b7, 0xa985e8, 0xe983b4, 0xe8bf65, 0x70a8ba, 0x9b8af2,
   ];
+  const organBaseColors = [];
+  const organRoughness = [0.26, 0.38, 0.52, 0.46, 0.3, 0.48, 0.24, 0.35, 0.28, 0.42, 0.32, 0.58, 0.22];
+  const organMetalness = [0.42, 0.04, 0.02, 0.06, 0.18, 0.03, 0.24, 0.08, 0.16, 0.04, 0.12, 0.02, 0.28];
+  const organEdgeUniform = { value: TIERS.T1.organEdge };
+  function shadeOrganEdges(material) {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uOrganEdge = organEdgeUniform;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        '#include <common>\nuniform float uOrganEdge;',
+      ).replace(
+        '#include <opaque_fragment>',
+        `float organFresnel = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.6);
+outgoingLight += diffuseColor.rgb * organFresnel * uOrganEdge;
+#include <opaque_fragment>`,
+      );
+    };
+    material.customProgramCacheKey = () => 'organ-edge-separation-v1';
+  }
   for (let i = 0; i < registry.length; i++) {
     const mesh = registry[i].mesh;
     const material = mesh.material;
+    const baseColor = new THREE.Color(organColors[i % organColors.length]);
+    organBaseColors.push(baseColor);
     mesh.castShadow = registry[i].id === 'skeleton' || registry[i].id === 'hands';
     mesh.receiveShadow = true;
     if (!Array.isArray(material) && material?.isMeshStandardMaterial) {
-      material.color.setHex(organColors[i % organColors.length]).multiplyScalar(0.42);
-      material.roughness = 0.32 + (i % 4) * 0.07;
-      material.metalness = 0.08 + (i % 3) * 0.06;
+      material.color.copy(baseColor).multiplyScalar(0.48);
+      material.roughness = organRoughness[i];
+      material.metalness = organMetalness[i];
+      if (registry[i].id !== 'skin') shadeOrganEdges(material);
     }
   }
   // A shared torso shell keeps the body readable while armor controls membrane → plating.
@@ -256,6 +307,31 @@ export function createScene(canvas, data, opts = {}) {
     depthWrite: false,
     wireframe: true,
   });
+  const shellArmorUniform = { value: 0 };
+  const shellRimUniform = { value: TIERS.T1.shellRim };
+  const shellRimColorUniform = { value: new THREE.Color(0x6ee7b7) };
+  function shadeArmorShell(material) {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uShellArmor = shellArmorUniform;
+      shader.uniforms.uShellRim = shellRimUniform;
+      shader.uniforms.uShellRimColor = shellRimColorUniform;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        '#include <common>\nuniform float uShellArmor;\nuniform float uShellRim;\nuniform vec3 uShellRimColor;',
+      ).replace(
+        '#include <opaque_fragment>',
+        `float shellFacing = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+float shellFresnel = pow(1.0 - shellFacing, 2.25);
+float shellFrontAlpha = mix(0.14, 0.58, uShellArmor);
+float shellEdgeAlpha = mix(0.72, 1.0, uShellArmor);
+diffuseColor.a *= mix(shellFrontAlpha, shellEdgeAlpha, shellFresnel);
+outgoingLight += uShellRimColor * shellFresnel * uShellRim * (0.45 + uShellArmor * 0.55);
+outgoingLight = min(outgoingLight, vec3(0.820));
+#include <opaque_fragment>`,
+      );
+    };
+    material.customProgramCacheKey = () => 'armor-shell-fresnel-v1';
+  }
   function capMaterialBelowBloom(material, ceiling, cacheKey) {
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -265,8 +341,8 @@ export function createScene(canvas, data, opts = {}) {
     };
     material.customProgramCacheKey = () => cacheKey;
   }
-  capMaterialBelowBloom(skinMaterial, 0.82, 'skin-bloom-cap-082');
-  capMaterialBelowBloom(seamMaterial, 0.78, 'seam-bloom-cap-078');
+  shadeArmorShell(skinMaterial);
+  capMaterialBelowBloom(seamMaterial, 0.74, 'seam-bloom-cap-074');
   const organSkinMaterial = registry[ORGAN_INDEX.skin].mesh.material;
   organSkinMaterial.transmission = 0;
   organSkinMaterial.forceSinglePass = true;
@@ -286,11 +362,51 @@ export function createScene(canvas, data, opts = {}) {
   skinGroup.add(skinShell, seamLattice);
   bodyRoot.add(skinGroup);
 
-  // The brain: the model, deliberately OUTSIDE the body — the thesis of the whole page.
-  const brain = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.2, 2),
-    new THREE.MeshStandardMaterial({ color: 0x55606f, emissive: 0x6ee7b7, emissiveIntensity: 1.7, roughness: 0.3 }),
+  // The brain: a faceted, bilobed thought-core deliberately OUTSIDE the body. Two instanced
+  // lobes plus one shared lattice/orbit treatment keep the thesis legible for three draws.
+  const brain = new THREE.Group();
+  brain.name = 'external-model-brain';
+  const brainMaterial = new THREE.MeshStandardMaterial({
+    color: 0x26313f, emissive: 0x6ee7b7, emissiveIntensity: 1.28,
+    roughness: 0.33, metalness: 0.22, flatShading: true,
+  });
+  const brainLatticeMaterial = new THREE.MeshBasicMaterial({
+    color: 0xa7f3d0, transparent: true, opacity: TIERS.T1.brainLattice,
+    wireframe: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const brainLobeGeometry = new THREE.IcosahedronGeometry(0.165, 2);
+  const brainLatticeGeometry = new THREE.IcosahedronGeometry(0.177, 1);
+  const brainLobes = new THREE.InstancedMesh(brainLobeGeometry, brainMaterial, 2);
+  const brainLattice = new THREE.InstancedMesh(brainLatticeGeometry, brainLatticeMaterial, 2);
+  const brainLobeMatrix = new THREE.Matrix4();
+  const brainLobePosition = new THREE.Vector3();
+  const brainLobeRotation = new THREE.Quaternion();
+  const brainLobeScale = new THREE.Vector3(0.94, 1.08, 0.8);
+  const brainLatticeScale = new THREE.Vector3(0.99, 1.13, 0.85);
+  const brainAxis = new THREE.Vector3(0, 0, 1);
+  for (let i = 0; i < 2; i++) {
+    const side = i ? 1 : -1;
+    brainLobePosition.set(side * 0.122, 0, 0);
+    brainLobeRotation.setFromAxisAngle(brainAxis, side * 0.12);
+    brainLobeMatrix.compose(brainLobePosition, brainLobeRotation, brainLobeScale);
+    brainLobes.setMatrixAt(i, brainLobeMatrix);
+    brainLobeMatrix.compose(brainLobePosition, brainLobeRotation, brainLatticeScale);
+    brainLattice.setMatrixAt(i, brainLobeMatrix);
+  }
+  brainLobes.instanceMatrix.needsUpdate = true;
+  brainLattice.instanceMatrix.needsUpdate = true;
+  brainLobes.raycast = () => {};
+  brainLattice.raycast = () => {};
+  brainLattice.renderOrder = 22;
+  const brainOrbit = new THREE.Mesh(
+    new THREE.TorusGeometry(0.275, 0.006, 4, 40),
+    brainLatticeMaterial,
   );
+  brainOrbit.rotation.set(1.08, 0.24, 0);
+  brainOrbit.raycast = () => {};
+  brainOrbit.renderOrder = 22;
+  brain.add(brainLobes, brainLattice, brainOrbit);
   brain.position.set(0, 1.5, 0);
   bodyRoot.add(brain);
 
@@ -330,11 +446,11 @@ export function createScene(canvas, data, opts = {}) {
 
   // Fixed population, one draw: life.js supplies the deterministic rate/target/phase.
   const pulseCount = 12;
-  const pulseGeometry = new THREE.OctahedronGeometry(0.034, 0);
+  const pulseGeometry = new THREE.OctahedronGeometry(0.03, 0);
   const pulseMaterial = new THREE.MeshBasicMaterial({
     color: 0x6ee7b7,
     transparent: true,
-    opacity: 0.82,
+    opacity: TIERS.T1.pulseOpacity,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     toneMapped: false,
@@ -455,14 +571,17 @@ export function createScene(canvas, data, opts = {}) {
   }
   bodyRoot.updateMatrixWorld(true);
   const voidColor = new THREE.Color(0x0a0a0f);
+  const highlightColor = new THREE.Color(0xf4f7ff);
   const harnessVisuals = Object.create(null);
   for (const harness of harnessIds) {
     const accent = new THREE.Color(byHarness[harness]?.color || 0x6ee7b7);
     harnessVisuals[harness] = {
       accent,
-      shell: accent.clone().lerp(voidColor, 0.78),
-      seam: accent.clone().lerp(new THREE.Color(0xe8e8f0), 0.16),
+      shell: accent.clone().lerp(voidColor, 0.82),
+      seam: accent.clone().lerp(highlightColor, 0.16),
       tether: accent.clone().lerp(voidColor, 0.28),
+      brainCore: accent.clone().lerp(voidColor, 0.68),
+      organEmissive: organBaseColors.map((base) => base.clone().lerp(accent, 0.3).lerp(highlightColor, 0.035)),
     };
   }
   const ghost = createGhost(THREE);
@@ -547,7 +666,13 @@ export function createScene(canvas, data, opts = {}) {
     disposeComposer();
     composer = new EffectComposer(renderer); // Composer and bloom targets are HalfFloatType.
     const renderPass = new RenderPass(scene, camera);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.38, 0.22, 1.05);
+    const settings = TIERS[tier];
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(size.w, size.h),
+      settings.bloomStrength,
+      settings.bloomRadius,
+      settings.bloomThreshold,
+    );
     outputPass = new OutputPass();
     composer.addPass(renderPass);
     composer.addPass(bloomPass);
@@ -589,7 +714,26 @@ export function createScene(canvas, data, opts = {}) {
   function applyTierPresentation() {
     const settings = TIERS[tier];
     renderer.shadowMap.enabled = settings.shadows;
-    if (bloomPass) bloomPass.enabled = settings.bloom > 0;
+    hemi.intensity = settings.hemi;
+    key.intensity = settings.key;
+    fill.intensity = settings.fill;
+    rim.intensity = settings.rim;
+    bounce.intensity = settings.bounce;
+    coreLight.intensity = settings.core;
+    shellRimUniform.value = settings.shellRim;
+    organEdgeUniform.value = settings.organEdge;
+    pulseMaterial.opacity = settings.pulseOpacity;
+    brainLatticeMaterial.opacity = settings.brainLattice;
+    for (let i = 0; i < coronaObjects.length; i++) {
+      const material = coronaObjects[i].material;
+      if (material?.opacity !== undefined) material.opacity = settings.coronaOpacity;
+    }
+    if (bloomPass) {
+      bloomPass.enabled = settings.bloom > 0;
+      bloomPass.strength = settings.bloomStrength;
+      bloomPass.radius = settings.bloomRadius;
+      bloomPass.threshold = settings.bloomThreshold;
+    }
     setObjectsVisible(pulseObjects, settings.pulses);
     setObjectsVisible(coronaObjects, settings.coronas);
     document.documentElement.dataset.tier = tier;
@@ -719,17 +863,18 @@ export function createScene(canvas, data, opts = {}) {
   function updateBodyMaterials(state, bodyplan) {
     const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
     const plated = armor * armor * (3 - 2 * armor);
+    shellArmorUniform.value = plated;
     skinMaterial.opacity = 0.025 + plated * 0.95;
-    skinMaterial.roughness = 0.7 - plated * 0.43;
-    skinMaterial.metalness = 0.02 + plated * 0.62;
-    skinMaterial.clearcoat = 0.02 + plated * 0.7;
-    skinMaterial.clearcoatRoughness = 0.65 - plated * 0.46;
+    skinMaterial.roughness = 0.72 - plated * 0.47;
+    skinMaterial.metalness = 0.02 + plated * 0.58;
+    skinMaterial.clearcoat = 0.03 + plated * 0.74;
+    skinMaterial.clearcoatRoughness = 0.68 - plated * 0.48;
     skinMaterial.ior = 1.08 + plated * 0.72;
-    skinMaterial.reflectivity = 0.12 + plated * 0.78;
-    skinMaterial.sheen = 0.2 + plated * 0.38;
-    skinMaterial.emissiveIntensity = 0.025 + plated * 0.075;
-    seamMaterial.opacity = plated * 0.76;
-    seamMaterial.emissiveIntensity = 0.12 + plated * 0.3;
+    skinMaterial.reflectivity = 0.12 + plated * 0.74;
+    skinMaterial.sheen = 0.18 + plated * 0.42;
+    skinMaterial.emissiveIntensity = 0.018 + plated * 0.052;
+    seamMaterial.opacity = plated * 0.64;
+    seamMaterial.emissiveIntensity = 0.1 + plated * 0.22;
     seamLattice.visible = plated > 0.002;
     bodyRoot.scale.setScalar(bodyOuterScale(bodyplan));
     registry[ORGAN_INDEX.skin].mesh.userData.armor = armor;
@@ -746,7 +891,11 @@ export function createScene(canvas, data, opts = {}) {
     skinMaterial.sheenColor.copy(visual.seam);
     seamMaterial.color.copy(visual.seam);
     seamMaterial.emissive.copy(visual.seam).multiplyScalar(0.24);
-    brain.material.emissive.copy(visual.accent);
+    shellRimColorUniform.value.copy(visual.seam);
+    brainMaterial.color.copy(visual.brainCore);
+    brainMaterial.emissive.copy(visual.accent);
+    brainLatticeMaterial.color.copy(visual.seam);
+    coreLight.color.copy(visual.accent).lerp(highlightColor, 0.14);
     pulseMaterial.color.copy(visual.accent).multiplyScalar(1.25);
     let colorAt = 0;
     for (let i = 0; i < tetherEntries.length; i++) {
@@ -768,10 +917,10 @@ export function createScene(canvas, data, opts = {}) {
       const material = registry[i].mesh.material;
       if (Array.isArray(material)) {
         for (let j = 0; j < material.length; j++) {
-          if (material[j].emissive) material[j].emissive.copy(visual.accent);
+          if (material[j].emissive) material[j].emissive.copy(visual.organEmissive[i]);
         }
       } else if (material?.emissive) {
-        material.emissive.copy(visual.accent);
+        material.emissive.copy(visual.organEmissive[i]);
       }
     }
   }
@@ -1014,6 +1163,12 @@ export function createScene(canvas, data, opts = {}) {
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
     const bodyplan = byHarness[state.harness]?.bodyplan || emptyBodyplan;
     const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
+    const settings = TIERS[tier];
+    const comparing = !!state.vs && state.vs !== state.harness && !!targetPoses[state.vs];
+    // Compare already adds a complete wire ghost plus the diff outlines. Keeping that view
+    // bloom-free preserves line precision and holds the worst-case composed frame under 60
+    // calls; the tier's bloom setting is restored deterministically on the next solo frame.
+    if (bloomPass) bloomPass.enabled = settings.bloom > 0 && !comparing;
     updateBodyMaterials(state, bodyplan);
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
@@ -1030,17 +1185,27 @@ export function createScene(canvas, data, opts = {}) {
       const emphasis = r.id === hovered ? 0.75 : r.id === state.organ ? 0.35 : 0;
       const intensity = r.id === 'skin'
         ? 0.08 + armor * 0.16 + emphasis * 0.08
-        : pose[i * 3 + 1] * 1.7 + emphasis;
+        : pose[i * 3 + 1] * settings.organGlow + emphasis;
       setOrganEmissive(r.mesh, intensity);
     }
+    // The anatomical skin is a depth cue, not a second opaque shell. Its synchronous armor
+    // hook resets opacity above, so this multiplication is idempotent on every frame.
+    organSkinMaterial.opacity *= 0.28 + armor * 0.04;
+    seamMaterial.opacity *= 0.78;
     // The exposed model belongs just above the current torso, not at a fixed world gap.
     // Reading the interpolated skin scale also makes this offset morph with the body.
     brain.position.y = brainHeightForSkinScale(pose[ORGAN_INDEX.skin * 3]);
+    brain.rotation.y = state.reducedMotion ? 0.12 : 0.12 + Math.sin(t * 0.22) * 0.12;
+    brain.rotation.z = state.reducedMotion ? 0 : Math.sin(t * 0.32) * 0.055;
+    brainOrbit.rotation.z = state.reducedMotion ? 0 : t * 0.26;
     registry[ORGAN_INDEX.skin].parts.armor.visible = false;
     updateTethers(bodyplan, explode);
     updatePulses(p);
     updateGhost(state, t, explode);
-    brain.material.emissiveIntensity = 1.7 + (seq ? seq.brainIgnition * 0.8 : 0);
+    brainMaterial.emissiveIntensity = settings.brainGlow + (seq ? seq.brainIgnition * 0.72 : 0);
+    brainLatticeMaterial.opacity = settings.brainLattice * (
+      state.reducedMotion ? 1 : 0.94 + Math.sin(t * 1.4) * 0.06
+    );
 
     controls.enableDamping = !state.reducedMotion;
     updateAutomaticFraming(state, t);
