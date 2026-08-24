@@ -38,6 +38,12 @@ const MIN_PULSE_HZ = 0.35;
 const MAX_PULSE_HZ = 2;
 
 const phase01 = (n) => n - Math.floor(n);
+const clamp01 = (n) => Math.max(0, Math.min(1, n));
+
+function smoothstep(from, to, n) {
+  const u = clamp01((n - from) / (to - from));
+  return u * u * (3 - 2 * u);
+}
 
 /** A quick systolic contraction followed by a smaller, broader diastolic refill. */
 function cardiacPulse(phase) {
@@ -131,12 +137,21 @@ export function idle(pose, t, state, data, idx) {
  * 'assemble' — organs converge from explode 1 into the current pose; the brain ignites at u≈0.9.
  * 'turn'     — one tool call travels brain → nervous → immune → hands → liver → lungs → memory.
  *
+ * Assembly also exposes `colorProgress` (0 = neutral gray, 1 = harness color) and
+ * `labelOpacity`, allowing scene.js to keep the reverse-explode choreography in this module.
+ *
  * @returns {{explodeBias:number, brainIgnition:number, packet:null|{organ:string, u:number}}}
  */
 export function sequence(name, u, state, data) {
   if (name === 'assemble') {
-    const e = Math.max(0, 1 - u * 1.15);
-    return { explodeBias: e * e, brainIgnition: Math.max(0, (u - 0.85) / 0.15), packet: null };
+    const progress = clamp01(u);
+    return {
+      explodeBias: 1 - smoothstep(0, 0.8, progress),
+      brainIgnition: smoothstep(0.88, 1, progress),
+      colorProgress: smoothstep(0.32, 0.82, progress),
+      labelOpacity: smoothstep(0.68, 0.94, progress),
+      packet: null,
+    };
   }
   if (name === 'turn') {
     const stops = ['nervous', 'immune', 'hands', 'liver', 'lungs', 'memory'];
