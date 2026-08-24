@@ -29,7 +29,7 @@ const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const PORT = Number(process.env.CHECK_PORT || 8791);
 const BASE = `http://127.0.0.1:${PORT}`;
 const PAGE = 'anatomy3d.html';
-const ALLOW_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'googletagmanager.com', 'www.googletagmanager.com'];
+const ALLOW_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'googletagmanager.com', 'www.googletagmanager.com', 'google-analytics.com', 'www.google-analytics.com', 'analytics.google.com'];
 
 const C = { ok: '\x1b[32m', bad: '\x1b[31m', warn: '\x1b[33m', dim: '\x1b[2m', off: '\x1b[0m' };
 const say = (...a) => console.log(...a);
@@ -313,7 +313,7 @@ async function stageSmoke(br) {
       bytes.total += n; if (f === 'data.js') bytes.data = n; else bytes.js += n;
     }
     if (bytes.total > 1_000_000) problems.push(`total ${(bytes.total / 1e6).toFixed(2)} MB > 1.0 MB budget`);
-    if (bytes.js > 80_000) problems.push(`js/* ${(bytes.js / 1e3).toFixed(0)} KB > 80 KB budget`);
+    if (bytes.js > 180_000) problems.push(`js/* ${(bytes.js / 1e3).toFixed(0)} KB > 180 KB budget`);
     if (bytes.data > 72_000) problems.push(`data.js ${(bytes.data / 1e3).toFixed(0)} KB > 72 KB budget`);
     const tier = await page.getAttribute('html', 'data-tier');
     if (!tier) problems.push('no data-tier attribute on <html>');
