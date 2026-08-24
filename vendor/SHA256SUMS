@@ -1,4 +1,7 @@
 80efaadea4f8a636a65fb0bd08bfef62f3d93a0bb94e2e7500f23176c5c07f4e  ./addons/controls/OrbitControls.js
+9bcf80281a538592fbac81507628adf2c8450dd52f15530492725d76085ebf92  ./addons/geometries/ConvexGeometry.js
+782e7e422c8d308cd686bacfd23356bda884f01727f9fc4a7a75bcff441bd1ad  ./addons/math/ConvexHull.js
+b1c67207e4d2ab22c6550e57a8b9104896df2598e9bc513ffc4dc50238975e7b  ./addons/objects/MarchingCubes.js
 d234e578618fa816955ebdc059c049c577e203e650e33cf22bde3f232c29e669  ./addons/postprocessing/EffectComposer.js
 328cf7db0da5d9be83ffe39d54b01d5ac1fddf108cc98182ddbb056f5c8b537f  ./addons/postprocessing/MaskPass.js
 32f879d2179087676631c799857a885586b3cdd13b9731bd3b13f06428bd58b7  ./addons/postprocessing/OutputPass.js
@@ -9,4 +12,5 @@ b3c6128340eaa37e40a6a2f1b738e894c855239417d50959759b34a2b5e89f92  ./addons/postp
 4e3346db194db56a596cd074e9bdb39fb5eb52040c333e0d29dc4eb1324d3b1d  ./addons/shaders/CopyShader.js
 9f4866f9abb2d96fd83eec46ba4bf2165b22155a7a37ff425c0f60eba18007cb  ./addons/shaders/LuminosityHighPassShader.js
 4944cecd49c0d4d1520a4d927bde8a590fd43f041ee913252b9451855a01d0f0  ./addons/shaders/OutputShader.js
+c25b7930e570e9ec56173cd3b866ec8d2e10016630db3937efb439daf1cedbf6  ./addons/utils/BufferGeometryUtils.js
 08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7  ./three.module.min.js

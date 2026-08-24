@@ -181,3 +181,112 @@ three.js **0.170.0**, vendored by the orchestrator in Phase 0 (panes never fetch
 `vendor/three.module.min.js` (676 KB) has **zero** relative imports — verified, self-contained.
 The addons import only the bare specifier `three` (resolved by the import map) and sibling
 files inside `vendor/addons/`. SHA-256 digests: `vendor/SHA256SUMS`.
+
+---
+
+## 12. ANATOMICAL GEOMETRY (v2 — the recognizability rebuild)
+
+The first version of the body used primitives: a torus knot for the digestive tract, capsules
+for lungs, a squashed sphere for the liver. They read as coloured blobs. This section is the
+law for replacing them with geometry a viewer **recognizes as human anatomy**.
+
+**THE BAR — the naming test.** Hide the labels. Someone who has seen a biology textbook must
+be able to name each organ. Anything that fails that test is not done, however pretty it is.
+
+### 12.1 Reference documents (these are the spec — read before modelling)
+- `../harness-exploration/anatomy/ANATOMY-REFERENCE.md` — real dimensions and mass, position
+  and tilt in the body frame, silhouette descriptions, the 3–5 recognition features per organ,
+  medical-illustration colours, the contact map and the occlusion order.
+- `../harness-exploration/anatomy/ORGAN-MODELING-GUIDE.md` — the procedural technique per
+  organ with runnable r170 code, the triangle budget, and the pitfalls list.
+
+### 12.2 Coordinate frame and scale
+Origin = **sternal notch**. **+x = anatomical LEFT, +y = superior (up), +z = anterior (front)**,
+reference units centimetres. Scene conversion is fixed at **`CM = 0.01` scene units per cm**, so
+a 170 cm body is 1.7 units tall and the existing camera framing still works. Every organ's
+position and tilt comes from the reference table — never eyeballed.
+
+### 12.3 Facts the first version got wrong (do not repeat these)
+- **The heart is not a valentine.** It is a blunt cone whose apex points down-forward-**left at
+  ~45°**, sited at (+9, −16, +4) cm. The aortic arch candy-canes over the top with three
+  branches; the pulmonary trunk crosses **in front of** the aorta.
+- **Relative scale is sacred.** Liver 22×16×11 cm / 1.5 kg versus heart 12×8.5×6 / 300 g — and
+  each lung is ~24 cm tall, *taller than the liver*. Organs must not all be sphere-sized.
+- **Lungs are asymmetric**: right is shorter and wider with **3 lobes** (2 fissures); left is
+  taller and narrower with **2 lobes** and the **cardiac notch** bitten out of it.
+- **Digestive is a frame around coils**: a fat, haustra-lumped colon (Ø6 cm) surrounding thin
+  smooth small-bowel coils (Ø2.8 cm). Explicitly no torus knots.
+- **Kidneys are retroperitoneal** at z ≈ −8 cm, behind everything, hilum facing antero-medially,
+  the right one 2–3 cm lower because the liver pushes it down.
+- **Colour convention carries recognition**: nerves cream-yellow, lymphatics green, bone ivory.
+
+### 12.4 Two mapping corrections
+- The page's **“memory” organ becomes the HIPPOCAMPUS** — the actual memory structure, curved
+  like a seahorse in the medial temporal lobe. Anatomically correct and a better metaphor.
+- **“dna”** stays a double helix but is built properly: antiparallel backbones with correct
+  handedness, visible major and minor grooves, base-pair rungs.
+
+### 12.5 Triangle and draw-call budget (from the guide, §9)
+heart 9k · brain 12k · lungs + bronchial tree 8k · liver + gallbladder 5k · stomach 2k ·
+intestines 6.5k · kidneys + ureters 2.7k · remaining systems ≈13k → **≤60k triangles total,
+≤14 draw calls for the body.** Silhouette beats surface: 1k triangles with the right outline
+reads better than 10k of noise. Cut tube `sides` before `stations`. Count *indexed* triangles
+after welding.
+
+### 12.6 The geometry pipeline law (universal, from the guide)
+Delete `normal`/`uv` → `mergeVertices` → displace → **`computeVertexNormals` LAST**.
+Everything seeded; nothing built per frame.
+
+### 12.7 Determinism (unchanged, and it now covers geometry)
+Geometry is built **once at load** and never in `render`. No `Math.random` anywhere — use the
+shared seeded PRNG. Two fresh page loads must produce byte-identical `snapshot()` output, which
+`node tools/check.mjs determinism` enforces at every gate.
+
+### 12.8 THE ORGAN BUILDER CONTRACT (frozen — orchestrator change + re-ACK only)
+Each organ module lives in `js/organs/<group>.js` and exports pure builder functions:
+
+```js
+/**
+ * @param {object} THREE  the three.js namespace (passed in; modules do not import it)
+ * @param {OrganCtx} ctx  shared toolkit + constants
+ * @returns {OrganSpec}
+ */
+export function buildHeart(THREE, ctx) { /* ... */ }
+
+// OrganCtx = {
+//   geom,      // the js/geom.js toolkit: loft, deform, profileFromPoints, noise, finalize
+//   rng,       // seeded PRNG factory: rng('heart') -> () => [0,1)
+//   CM,        // 0.01 — scene units per centimetre
+//   colors,    // medical-illustration palette keyed by organ id
+//   budget,    // { tris } for this organ, from 12.5
+// }
+// OrganSpec = {
+//   geometry,            // BufferGeometry in the body frame, already positioned in cm*CM
+//   color,               // base colour (hex)
+//   parts?,              // optional named sub-geometries for a group (e.g. lungs: {left,right,tree})
+//   labelAnchor?,        // Vector3 in local space; defaults to the bounding-sphere centre
+//   material?,           // only if this organ genuinely needs its own archetype
+// }
+```
+
+`js/organs.js` remains the assembler and keeps the registry entry shape
+`{ id, mesh, basePos, explodeDir, labelAnchor }` **exactly**, so `scene.js`, `life.js`,
+`tour.js` and all three morph layers (grades, metrics, bodyplan) keep working untouched.
+
+Groups vs single meshes: lungs = 2 lobed sacs + bronchial tree; nervous = brain + cord + nerve
+tree; skeleton = ribcage + spine + pelvis + limbs; immune = spleen + thymus + node chains +
+vessels; endocrine = thyroid + adrenals + pancreas + pituitary.
+
+### 12.9 Materials
+One shared `MeshPhysicalMaterial` archetype for tissue — clearcoat ≈0.6 for the wet serous
+film, sheen for the rim, a faint red emissive as cheap fake-SSS, `vertexColors` on so organs
+can carry per-vertex shading (the dark-sulci trick that makes shallow brain folds read deep).
+**Avoid `transmission`** — it forces an extra full scene render per frame. Use opacity for
+membranes. The per-harness `armor` shell behaviour is unchanged.
+
+### 12.10 Vendored additions for this work
+`vendor/addons/utils/BufferGeometryUtils.js` (merge/weld — imports only from `three`),
+`vendor/addons/objects/MarchingCubes.js` (metaball organs; raise `maxPolyCount`, copy out via
+`drawRange.count`, bake once), `vendor/addons/geometries/ConvexGeometry.js` +
+`vendor/addons/math/ConvexHull.js`. All resolve through the existing import map; digests in
+`vendor/SHA256SUMS`.
