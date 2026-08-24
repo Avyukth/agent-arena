@@ -35,6 +35,7 @@ export const HARNESSES = [
   { id: 'claude', name: 'Claude Code', color: '#6ee7b7' },
   { id: 'codex', name: 'Codex', color: '#38bdf8' },
   { id: 'dsh', name: 'dsh', color: '#fb923c' },
+  { id: 'grok', name: 'Grok Build', color: '#94a3b8' },
   { id: 'hermes', name: 'Hermes', color: '#f472b6' },
   { id: 'kimi', name: 'Kimi CLI', color: '#fb7185' },
   { id: 'omp', name: 'Oh My Pi', color: '#fbbf24' },
@@ -53,6 +54,8 @@ const HARNESS_ALIASES = {
   'deepseek harness (dsh)': 'dsh',
   'deepseek harness': 'dsh',
   dsh: 'dsh',
+  'grok build': 'grok',
+  grok: 'grok',
   'hermes agent': 'hermes',
   hermes: 'hermes',
   'kimi cli': 'kimi',
@@ -185,7 +188,7 @@ function findLine(lines, predicate, what) {
 /** Map an 8-column table header (col 0 = row label) to canonical harness ids. */
 function headerIds(header, what) {
   const ids = header.slice(1).map(harnessId);
-  if (ids.length !== 8) fail(`${what}: expected 8 harness columns, got ${ids.length}`);
+  if (ids.length !== 9) fail(`${what}: expected 9 harness columns, got ${ids.length}`);
   const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
   if (dupes.length) fail(`${what}: duplicate harness columns ${dupes.join(',')}`);
   return ids;
@@ -507,7 +510,7 @@ export function main() {
   const exc = HARNESS_IDS.map(
     (id) => `${id} ${ORGAN_IDS.filter((o) => data.grades[o][id] === 'exceptional').length}`,
   ).join(' · ');
-  console.log(`gen-data: wrote js/data.js — 8 harnesses × 13 organs (104 grade cells)`);
+  console.log(`gen-data: wrote js/data.js — 9 harnesses × 13 organs (117 grade cells)`);
   console.log(`gen-data: exceptional organs — ${exc}`);
 }
 

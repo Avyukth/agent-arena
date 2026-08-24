@@ -9,7 +9,7 @@ export const DATA = {
       "b": "pi",
       "n": 1,
       "organ": "immune",
-      "text": "Codex, Claude Code, and dsh run OS-level sandboxes (Seatbelt/Landlock/seccomp, and for Codex and dsh even Windows restricted tokens); Hermes, Kimi, Oh My Pi, OpenCode, and Pi have none, defending instead with approval prompts, pattern analysis, backend choice, or — in Pi's case — a written argument that a partial sandbox is a misleading boundary.",
+      "text": "Codex, Claude Code, dsh, and Grok run OS-level sandboxes (Seatbelt/Landlock/seccomp, for Codex and dsh even Windows restricted tokens; Grok's startup fails closed); Hermes, Kimi, Oh My Pi, OpenCode, and Pi have none, defending instead with approval prompts, pattern analysis, backend choice, or — in Pi's case — a written argument that a partial sandbox is a misleading boundary.",
       "title": "Kernel immunity vs. social immunity"
     },
     {
@@ -17,7 +17,7 @@ export const DATA = {
       "b": "pi",
       "n": 2,
       "organ": "hands",
-      "text": "Codex ships zero read/grep/write tools and Pi ships exactly 7, betting on shell fluency; Hermes (96), dsh (59), Codex-by-identifier-count (34), Oh My Pi (32), and Claude Code (28) ship a dedicated organ for everything. The field disagrees by more than 10× on how many hands a body needs.",
+      "text": "Codex ships zero read/grep/write tools and Pi ships exactly 7, betting on shell fluency; Hermes (96), dsh (59), Grok (50), Codex-by-identifier-count (34), Oh My Pi (32), and Claude Code (28) ship a dedicated organ for everything. The field disagrees by more than 10× on how many hands a body needs.",
       "title": "Shell-first vs. tool-maximal hands"
     },
     {
@@ -25,7 +25,7 @@ export const DATA = {
       "b": "claude",
       "n": 3,
       "organ": "lungs",
-      "text": "Local-only summarizers (Claude Code, dsh, Kimi, OpenCode, Pi) vs. bodies that delegate breathing to the provider's servers with local fallback (Codex remote v1/v2, Hermes' clamped hybrid, Oh My Pi's provider-native rung) — plus mechanisms nobody shares: snapcompact's vision-model bitmaps, dsh's replayable surface-replace events, Codex handing the model its own breathing tools.",
+      "text": "Local-only summarizers (Claude Code, dsh, Grok, Kimi, OpenCode, Pi) vs. bodies that delegate breathing to the provider's servers with local fallback (Codex remote v1/v2, Hermes' clamped hybrid, Oh My Pi's provider-native rung) — plus mechanisms nobody shares: snapcompact's vision-model bitmaps, dsh's replayable surface-replace events, Grok's prefire pass and segment archive, Codex handing the model its own breathing tools.",
       "title": "Who owns compaction"
     },
     {
@@ -33,7 +33,7 @@ export const DATA = {
       "b": "codex",
       "n": 4,
       "organ": "skeleton",
-      "text": "Claude Code and Codex are sealed bodies with extension points at the edges; dsh's agent loop is itself a replaceable YAML row, and Pi ships plan mode, permissions, subagents, and MCP as user-space example extensions. The same features are core organs in one lineage and detachable limbs in the other.",
+      "text": "Claude Code, Codex, and Grok are sealed bodies with extension points at the edges; dsh's agent loop is itself a replaceable YAML row, and Pi ships plan mode, permissions, subagents, and MCP as user-space example extensions. The same features are core organs in one lineage and detachable limbs in the other.",
       "title": "Monolithic core vs. organism-as-plugins"
     },
     {
@@ -41,7 +41,7 @@ export const DATA = {
       "b": "opencode",
       "n": 5,
       "organ": "endocrine",
-      "text": "Claude Code speaks only to Claude models (across four transports) and Codex removed chat-completions support to be Responses-only, while Hermes, OpenCode, Oh My Pi, and Pi court 37–75+ providers — with Oh My Pi's dialect layer going furthest, granting the full tool-using body plan even to open models with no function calling at all.",
+      "text": "Claude Code speaks only to Claude models (across four transports) and Codex removed chat-completions support to be Responses-only, while Hermes, OpenCode, Oh My Pi, and Pi court 37–75+ providers — with Oh My Pi's dialect layer going furthest, granting the full tool-using body plan even to open models with no function calling at all. Grok sits between the camps: 2 built-in models but three wire protocols and any OpenAI-compatible endpoint.",
       "title": "Monogamous vs. omnivorous endocrine systems"
     }
   ],
@@ -50,6 +50,7 @@ export const DATA = {
       "claude": "developed",
       "codex": "basic",
       "dsh": "developed",
+      "grok": "developed",
       "hermes": "developed",
       "kimi": "developed",
       "omp": "developed",
@@ -60,6 +61,7 @@ export const DATA = {
       "claude": "exceptional",
       "codex": "developed",
       "dsh": "exceptional",
+      "grok": "developed",
       "hermes": "exceptional",
       "kimi": "developed",
       "omp": "exceptional",
@@ -70,6 +72,7 @@ export const DATA = {
       "claude": "developed",
       "codex": "developed",
       "dsh": "developed",
+      "grok": "exceptional",
       "hermes": "exceptional",
       "kimi": "developed",
       "omp": "exceptional",
@@ -80,6 +83,7 @@ export const DATA = {
       "claude": "exceptional",
       "codex": "developed",
       "dsh": "developed",
+      "grok": "exceptional",
       "hermes": "exceptional",
       "kimi": "developed",
       "omp": "exceptional",
@@ -90,6 +94,7 @@ export const DATA = {
       "claude": "developed",
       "codex": "developed",
       "dsh": "developed",
+      "grok": "exceptional",
       "hermes": "exceptional",
       "kimi": "exceptional",
       "omp": "exceptional",
@@ -100,6 +105,7 @@ export const DATA = {
       "claude": "developed",
       "codex": "exceptional",
       "dsh": "developed",
+      "grok": "developed",
       "hermes": "developed",
       "kimi": "basic",
       "omp": "developed",
@@ -110,6 +116,7 @@ export const DATA = {
       "claude": "developed",
       "codex": "developed",
       "dsh": "developed",
+      "grok": "developed",
       "hermes": "developed",
       "kimi": "developed",
       "omp": "developed",
@@ -120,6 +127,7 @@ export const DATA = {
       "claude": "exceptional",
       "codex": "exceptional",
       "dsh": "developed",
+      "grok": "exceptional",
       "hermes": "exceptional",
       "kimi": "developed",
       "omp": "exceptional",
@@ -130,6 +138,7 @@ export const DATA = {
       "claude": "exceptional",
       "codex": "exceptional",
       "dsh": "developed",
+      "grok": "exceptional",
       "hermes": "exceptional",
       "kimi": "developed",
       "omp": "exceptional",
@@ -140,6 +149,7 @@ export const DATA = {
       "claude": "exceptional",
       "codex": "developed",
       "dsh": "exceptional",
+      "grok": "developed",
       "hermes": "exceptional",
       "kimi": "developed",
       "omp": "developed",
@@ -150,6 +160,7 @@ export const DATA = {
       "claude": "exceptional",
       "codex": "developed",
       "dsh": "exceptional",
+      "grok": "exceptional",
       "hermes": "exceptional",
       "kimi": "developed",
       "omp": "developed",
@@ -160,6 +171,7 @@ export const DATA = {
       "claude": "developed",
       "codex": "exceptional",
       "dsh": "developed",
+      "grok": "exceptional",
       "hermes": "developed",
       "kimi": "developed",
       "omp": "exceptional",
@@ -170,6 +182,7 @@ export const DATA = {
       "claude": "developed",
       "codex": "developed",
       "dsh": "developed",
+      "grok": "developed",
       "hermes": "exceptional",
       "kimi": "developed",
       "omp": "exceptional",
@@ -284,6 +297,42 @@ export const DATA = {
         "date": "Aug 2026",
         "method": "source",
         "ref": "b150a55"
+      }
+    },
+    {
+      "bodyplan": {
+        "aperture": "normal",
+        "armor": 0.75,
+        "mass": 0.8,
+        "tether": 0
+      },
+      "color": "#94a3b8",
+      "id": "grok",
+      "identity": "A chimera in a lab coat: a 1.7M-line Rust body that stitched rivals' organs onto its own skeleton — verbatim Codex and OpenCode hands live inside its tool registry, Claude's and Cursor's config genomes are read natively — while underneath, one leader heart per machine multiplexes every surface over ACP through a Unix socket.",
+      "metrics": {
+        "hooks": "15 (command, http)",
+        "language": "Rust (93 crates)",
+        "providers": "2 built-in + any OpenAI-compatible endpoint",
+        "sandbox": "Seatbelt / Landlock+seccomp+bwrap, fail-closed, hook-write-deny; no Windows, no proxy",
+        "size": "~1.69M LOC Rust (incl. tests)",
+        "subagents": "depth-1, 32 concurrent, resumable, CoW-worktree pool; journal-replayed Rhai workflows",
+        "tools": "50 registered (18 served)",
+        "ui": "ratatui TUI (native scrollback), headless, ACP, leader socket, relay WS, serve WS, voice"
+      },
+      "metricsNum": {
+        "hooks": 15,
+        "locK": 1690,
+        "providers": {
+          "n": 2,
+          "open": true
+        },
+        "tools": 50
+      },
+      "name": "Grok Build",
+      "provenance": {
+        "date": "Aug 2026",
+        "method": "source",
+        "ref": "07b2f71"
       }
     },
     {
@@ -469,7 +518,7 @@ export const DATA = {
   ],
   "organs": [
     {
-      "analysis": "Codex has the strongest conventional skeleton — a 135-crate Rust workspace with an armored single binary that morphs personalities by arg0 — while OpenCode's Effect-TS service graph is the most *architecturally* rigorous. Three evolutionary strategies diverge here: monolith-in-a-binary (Claude Code, Codex), plugin-swarm with no privileged core (dsh, and Pi's runtime-loaded TS), and native-code-in-process (Oh My Pi's Rust organ bank, Claude Code's NAPI addons). Hermes takes the opposite bet from everyone: an enormous interpreted monolith whose skeleton is barely load-bearing, distributed as a managed Python environment.",
+      "analysis": "Codex has the strongest conventional skeleton — a 135-crate Rust workspace with an armored single binary that morphs personalities by arg0 — a trick Grok convergently reinvented (re-exec'd mermaid and voice children) while adding a shape nobody else has: one leader daemon per machine multiplexing every client over ACP. OpenCode's Effect-TS service graph remains the most *architecturally* rigorous. Three evolutionary strategies diverge here: monolith-in-a-binary (Claude Code, Codex, Grok), plugin-swarm with no privileged core (dsh, and Pi's runtime-loaded TS), and native-code-in-process (Oh My Pi's Rust organ bank, Claude Code's NAPI addons). Hermes takes the opposite bet from everyone: an enormous interpreted monolith whose skeleton is barely load-bearing, distributed as a managed Python environment.",
       "anchor2d": "o-skeleton",
       "anchorMd": "#31-skeleton--code-structure-and-packaging",
       "emoji": "🦴",
@@ -478,7 +527,7 @@ export const DATA = {
       "name": "Skeleton"
     },
     {
-      "analysis": "The three exceptional hearts earn it in different ways: Hermes on failover engineering (nine continue-paths, empirically A/B-tested interrupt handling), Oh My Pi on mid-stream reflexes (TTSR is the only mechanism anywhere that intervenes *during* token generation), and Kimi on the frankly unique D-Mail time machine. The divergence is between hearts that treat the loop as a resilience problem (Hermes, Codex retries) and hearts that treat it as a control-flow problem (dsh's interceptable waterfalls, Pi's steering queues). Doom-loop breakers appear independently in three bodies — OpenCode's permission escalation, Kimi's escalating reminders with force-stop at 12, and Oh My Pi's abort-reasons — suggesting convergent evolution against the same pathology.",
+      "analysis": "The four exceptional hearts earn it in different ways: Hermes on failover engineering (nine continue-paths, empirically A/B-tested interrupt handling), Oh My Pi on mid-stream reflexes, Kimi on the frankly unique D-Mail time machine, and Grok on steering discipline — four safe points where steering never cancels a turn. Mid-generation intervention is no longer Oh My Pi's alone: TTSR pattern-matches the stream client-side; Grok's doom-loop check arrives from the *provider* mid-SSE. The divergence is between hearts that treat the loop as a resilience problem (Hermes, Codex retries) and hearts that treat it as a control-flow problem (dsh's interceptable waterfalls, Pi's steering queues). Doom-loop breakers appear independently in four bodies — OpenCode's permission escalation, Kimi's escalating reminders with force-stop at 12, Oh My Pi's abort-reasons, and Grok's stationarity stops — suggesting convergent evolution against the same pathology.",
       "anchor2d": "o-heart",
       "anchorMd": "#32-heart--the-agent-loop",
       "emoji": "🫀",
@@ -487,7 +536,7 @@ export const DATA = {
       "name": "Heart"
     },
     {
-      "analysis": "This is the most competitive organ in the field — five of eight are exceptional. Claude Code's apparatus is the most *complete* (every threshold computed from the live model, plus invisible GC), but Oh My Pi's five-method ladder is the most *diverse*, and its snapcompact — archiving history as bitmaps for a vision model to re-read — is the strangest adaptation anywhere in these dissections. The clear evolutionary split is compaction ownership: local-only summarizers (Claude Code, dsh, Kimi, OpenCode, Pi) versus bodies that delegate breathing to the provider's server with a local fallback (Codex, Hermes, Oh My Pi). Codex is alone in giving the *model* breathing tools to check its own remaining context and roll over to a fresh window.",
+      "analysis": "This is the most competitive organ in the field — six of nine are exceptional. Claude Code's apparatus is the most *complete* (every threshold computed from the live model, plus invisible GC), but Oh My Pi's five-method ladder is the most *diverse*, and its snapcompact — archiving history as bitmaps for a vision model to re-read — is the strangest adaptation anywhere in these dissections. The clear evolutionary split is compaction ownership: local-only summarizers (Claude Code, dsh, Grok, Kimi, OpenCode, Pi) versus bodies that delegate breathing to the provider's server with a local fallback (Codex, Hermes, Oh My Pi). Speculation evolved twice — Oh My Pi pre-arms its ladder below threshold, Grok's prefire summarizes early in the background; it alone archives verbatim history to grep-able segments for the successor to search. Codex is still alone in giving the *model* breathing tools to check its own remaining context and roll over to a fresh window.",
       "anchor2d": "o-lungs",
       "anchorMd": "#33-lungs--context-management-and-compaction",
       "emoji": "🫁",
@@ -496,7 +545,7 @@ export const DATA = {
       "name": "Lungs"
     },
     {
-      "analysis": "The only organ where nobody is exceptional and nobody is weak — the field has converged on the same two reflexes: spill-don't-amputate (Claude Code, dsh, OpenCode, Pi all persist oversized output to disk with a locator) and bounded previews. Where they diverge sharply is secret hygiene: Oh My Pi's HMAC round-trip obfuscation and Codex's spawn-time env scrubbing are proactive, Hermes redacts at every egress boundary, while Claude Code and Pi explicitly have no content-level redaction and delegate the problem to other organs. Kimi is the only one whose liver doubles as an anti-repetition circuit breaker.",
+      "analysis": "The only organ where nobody is exceptional and nobody is weak — the field has converged on the same two reflexes: spill-don't-amputate (Claude Code, dsh, Grok, OpenCode, and Pi all persist oversized output to disk with a locator) and bounded previews. Where they diverge sharply is secret hygiene: Oh My Pi's HMAC round-trip obfuscation and Codex's spawn-time env scrubbing are proactive, Hermes redacts at every egress boundary, Claude Code and Pi explicitly have no content-level redaction and delegate the problem to other organs — and Grok's redaction engine guards only telemetry, leaving the model path bare. Kimi is the only one whose liver doubles as an anti-repetition circuit breaker.",
       "anchor2d": "o-liver",
       "anchorMd": "#34-liver--detoxifying-tool-output",
       "emoji": "🧪",
@@ -505,7 +554,7 @@ export const DATA = {
       "name": "Liver"
     },
     {
-      "analysis": "Tool counts span an order of magnitude — Pi's 7 to Hermes' 96 — and the count *is* the philosophy. Codex and Pi bet on shell fluency; Hermes and dsh bet on a tool for everything; Claude Code and Oh My Pi sit in a rich middle where the tools themselves are deep (Oh My Pi's DAP debugger and hashline patches make it the strongest single pair of hands for code surgery). The most significant convergence is code mode: four bodies (Codex, dsh, Hermes, OpenCode) independently evolved a way to collapse tool-call chains into model-written programs, each with a different containment strategy (V8 isolate, guarded re-entry, Unix-socket RPC, hand-written AST interpreter).",
+      "analysis": "Tool counts span an order of magnitude — Pi's 7 to Hermes' 96 — and the count *is* the philosophy. Codex and Pi bet on shell fluency; Hermes and dsh bet on a tool for everything; Claude Code and Oh My Pi sit in a rich middle where the tools themselves are deep (Oh My Pi's DAP debugger and hashline patches make it the strongest single pair of hands for code surgery — hashline now has a second body in Grok). Grok's registry even *contains* rivals: verbatim Codex and OpenCode tool source, selectable per config. The most significant convergence is code mode: four bodies (Codex, dsh, Hermes, OpenCode) independently evolved a way to collapse tool-call chains into model-written programs, each with a different containment strategy (V8 isolate, guarded re-entry, Unix-socket RPC, hand-written AST interpreter).",
       "anchor2d": "o-hands",
       "anchorMd": "#35-hands--the-tool-suite",
       "emoji": "✋",
@@ -514,7 +563,7 @@ export const DATA = {
       "name": "Hands"
     },
     {
-      "analysis": "No harness grades exceptional here, and none has a semantic/embedding index of the repo — every single body does code understanding grep-shaped, which is the field's most striking shared absence. Oh My Pi has the widest gullet (SQLite databases and tarballs through the same read tool), Hermes the most resilient web intake (seven-provider fallback), and Claude Code the most self-referential (grepping its own past transcripts as a food source). Codex and Pi are deliberately thin-mouthed by philosophy, which is why they hold the only \"basic\" grades: they eat through their hands.",
+      "analysis": "No harness grades exceptional here, and none feeds its model a semantic index of the repo — every brain still does code understanding grep-shaped, which remains the field's most striking shared absence. Grok is the near-miss proving the rule: its live tree-sitter symbol graph is IDE-only — no tool lets the model query it. Oh My Pi has the widest gullet (SQLite databases and tarballs through the same read tool), Hermes the most resilient web intake (seven-provider fallback), and Claude Code the most self-referential (grepping its own past transcripts as a food source). Codex and Pi are deliberately thin-mouthed by philosophy, which is why they hold the only \"basic\" grades: they eat through their hands.",
       "anchor2d": "o-digestive",
       "anchorMd": "#36-digestive--ingesting-files-repos-and-the-web",
       "emoji": "🍽️",
@@ -523,7 +572,7 @@ export const DATA = {
       "name": "Digestive"
     },
     {
-      "analysis": "The most philosophically divided organ. One camp treats hooks as external automation points for users (Claude Code, Codex, Kimi — shell commands with JSON stdin); the other makes the event system the harness's own internal skeleton (dsh's waterfalls, OpenCode's event-sourcing, Pi's interceptors). dsh's is the strongest as pure nervous tissue — 59 typed events with a CI-verified wiring diagram — but Claude Code and Codex pioneered the oddest adaptation: hooks whose *handler is itself an LLM or subagent*. A remarkable ecosystem signal: three independent bodies (dsh, Hermes, Codex-via-\"Claude-style\" naming) ship compatibility layers for Claude Code's hook format, making it the field's de facto reflex vocabulary.",
+      "analysis": "The most philosophically divided organ. One camp treats hooks as external automation points for users (Claude Code, Codex, Kimi — shell commands with JSON stdin); the other makes the event system the harness's own internal skeleton (dsh's waterfalls, OpenCode's event-sourcing, Pi's interceptors). dsh's is the strongest as pure nervous tissue — 59 typed events with a CI-verified wiring diagram — but Claude Code and Codex pioneered the oddest adaptation: hooks whose *handler is itself an LLM or subagent*. A remarkable ecosystem signal: four independent bodies (dsh, Hermes, Codex-via-\"Claude-style\" naming, and Grok — Claude and Cursor aliases baked into its event type) ship compatibility layers for Claude Code's hook format, making it the field's de facto reflex vocabulary.",
       "anchor2d": "o-nervous",
       "anchorMd": "#37-nervous--events-and-hooks",
       "emoji": "⚡",
@@ -532,7 +581,7 @@ export const DATA = {
       "name": "Nervous"
     },
     {
-      "analysis": "The starkest split in the entire dissection. Three bodies have real kernel-level immune systems (Codex on all three OSes plus a network MITM proxy — the deepest organ in any harness; Claude Code on two; dsh on three including a rare genuine Windows sandbox), while the other five have none at all and defend with approval prompts, pattern matching, and delegation to containers. The frontier adaptation is LLM-adjudicated immunity, evolved twice: Codex's fail-closed Guardian reviewer and Hermes' smart-approval auxiliary model. Kimi and Pi hold the honest low ground — both *document* their lack of containment rather than simulating one, with Pi arguing a partial sandbox is a misleading boundary.",
+      "analysis": "The starkest split in the entire dissection. Four bodies have real kernel-level immune systems (Codex on all three OSes plus a network MITM proxy — still the deepest organ in any harness; dsh on three including a rare genuine Windows sandbox; Claude Code and Grok on two, Grok alone refusing to start when protections fail), while the other five have none at all and defend with approval prompts, pattern matching, and delegation to containers. The frontier adaptation is LLM-adjudicated immunity, evolved three times: Codex's fail-closed Guardian reviewer, Hermes' smart-approval auxiliary model, and Grok's auto-mode classifier, fed only harness-owned enum strings so no attacker byte reaches the judge. Kimi and Pi hold the honest low ground — both *document* their lack of containment rather than simulating one, with Pi arguing a partial sandbox is a misleading boundary.",
       "anchor2d": "o-immune",
       "anchorMd": "#38-immune--permissions-and-sandboxing",
       "emoji": "🛡️",
@@ -541,7 +590,7 @@ export const DATA = {
       "name": "Immune"
     },
     {
-      "analysis": "Session persistence is universal; *learning* is the differentiator. Four bodies close the loop from experience to durable knowledge — Codex's leased-job pipeline is the most industrial, Hermes' skill-writing-plus-curator the most organism-like, Claude Code's curated MEMORY.md the most established, Oh My Pi's autolearn the most integrated with its skills DNA — while dsh, Kimi, Pi, and OpenCode deliberately stop at replayable transcripts. The second axis is time travel: checkpointed revert evolved independently in Claude Code (/rewind), Kimi (D-Mail), OpenCode (shadow-git snapshots), and Oh My Pi (checkpoint/rewind tools), each with a different substrate.",
+      "analysis": "Session persistence is universal; *learning* is the differentiator. Five bodies close the loop from experience to durable knowledge — Codex's leased-job pipeline is the most industrial, Hermes' skill-writing-plus-curator the most organism-like, Claude Code's curated MEMORY.md the most established, Oh My Pi's autolearn the most integrated with its skills DNA, and Grok's \"dream\" the most self-consuming: it rewrites MEMORY.md, then deletes the logs it fed on (off by default) — while dsh, Kimi, Pi, and OpenCode deliberately stop at replayable transcripts. The second axis is time travel: checkpointed revert evolved independently in Claude Code (/rewind), Kimi (D-Mail), OpenCode (shadow-git snapshots), Oh My Pi (checkpoint/rewind tools), and Grok (file snapshots), each with a different substrate. Oh My Pi is no longer alone in reading competitors' brains: Grok lists Claude's and Codex's session stores too, resuming via a bundled skill instead of a parser.",
       "anchor2d": "o-memory",
       "anchorMd": "#39-memory--persistence-and-learning",
       "emoji": "💾",
@@ -550,7 +599,7 @@ export const DATA = {
       "name": "Memory"
     },
     {
-      "analysis": "Three bodies have evolved past parent→child into genuine societies: Claude Code's native agent teams with peer messaging, Hermes' kanban swarm with heartbeats and crash-recovery accounting, and dsh's provider-seam approach whose most audacious move is mounting *competing products* as its own offspring. Codex reproduces mostly inward — its guardians, awaiters, and memory consolidators are internal organs implemented as agents. Pi's vestigial grade is a thesis, not a failure: keep the core single-agent, let orchestration live in user space. The common convergent trait among the middle tier is resumability — Kimi, OpenCode, and Oh My Pi all made children persistent conversations rather than fire-and-forget calls.",
+      "analysis": "Three bodies have evolved past parent→child into genuine societies: Claude Code's native agent teams with peer messaging, Hermes' kanban swarm with heartbeats and crash-recovery accounting, and dsh's provider-seam approach whose most audacious move is mounting *competing products* as its own offspring. Grok's grade comes a fourth way — choreography, not society: a flat depth-1 brood run by journal-replayed Rhai programs, deterministic and resumable. Codex reproduces mostly inward — its guardians, awaiters, and memory consolidators are internal organs implemented as agents. Pi's vestigial grade is a thesis, not a failure: keep the core single-agent, let orchestration live in user space. The common convergent trait everywhere else is resumability — Kimi, OpenCode, Oh My Pi, and Grok all made children persistent conversations, not fire-and-forget calls.",
       "anchor2d": "o-repro",
       "anchorMd": "#310-reproductive--subagents-and-swarms",
       "emoji": "🐣",
@@ -559,7 +608,7 @@ export const DATA = {
       "name": "Reproductive"
     },
     {
-      "analysis": "Provider strategy is the clearest fault line: Claude Code (Claude-only) and Codex (Responses-only) are monogamous by design, while Hermes, Oh My Pi, OpenCode, and Pi are radically polygamous (37–75+ providers), with two of them (Hermes, OpenCode) outsourcing the provider database itself to the community-run models.dev. Oh My Pi's dialect layer is the most consequential single adaptation — it extends the entire tool-using body plan to models that lack function calling. On the config side, dsh is the purest organism (config *is* the body plan), while Codex and Claude Code have grown the enterprise glands (MDM, managed policy, remote gates) the independents lack.",
+      "analysis": "Provider strategy is the clearest fault line: Claude Code (Claude-only) and Codex (Responses-only) are monogamous by design, while Hermes, Oh My Pi, OpenCode, and Pi are radically polygamous (37–75+ providers), with two of them (Hermes, OpenCode) outsourcing the provider database itself to the community-run models.dev. Grok splits the difference: 2 built-in models but three wire protocols (incl. Anthropic Messages) and any OpenAI-compatible endpoint. Oh My Pi's dialect layer is the most consequential single adaptation — it extends the entire tool-using body plan to models that lack function calling. On the config side, dsh is the purest organism (config *is* the body plan), and the enterprise glands Codex and Claude Code grew now have a deeper rival: Grok's Ed25519-signed, principal-bound, fail-closed policy plus MDM is the heaviest endocrine armor in the field.",
       "anchor2d": "o-endocrine",
       "anchorMd": "#311-endocrine--configuration-and-provider-abstraction",
       "emoji": "🎛️",
@@ -568,7 +617,7 @@ export const DATA = {
       "name": "Endocrine"
     },
     {
-      "analysis": "Hermes has the widest skin by an enormous margin — no other body lives in messaging apps at all, let alone ~30 of them — while OpenCode has the most *architecturally* coherent skin (every surface a client of one server API). Three harnesses (Pi, Oh My Pi, OpenCode) considered existing TUI frameworks inadequate and wrote their own renderers. The quiet convergence is ACP: five bodies (Hermes, Kimi, Oh My Pi, OpenCode, Pi via RPC-adjacent modes, dsh) expose editor-embeddable protocol surfaces, signaling that \"the terminal\" is no longer assumed to be the primary habitat.",
+      "analysis": "Hermes has the widest skin by an enormous margin — no other body lives in messaging apps at all, let alone ~30 of them — while OpenCode has the most *architecturally* coherent skin (every surface a client of one server API). Three harnesses (Pi, Oh My Pi, OpenCode) considered existing TUI frameworks inadequate and wrote their own renderers; Grok stopped halfway, forking ratatui so its TUI writes into the terminal's native scrollback. The quiet convergence is ACP: six bodies (Hermes, Kimi, Oh My Pi, OpenCode, dsh, Grok — plus Pi via RPC-adjacent modes) expose editor-embeddable protocol surfaces, signaling that \"the terminal\" is no longer assumed to be the primary habitat — and Grok makes ACP its *internal* leader-IPC protocol.",
       "anchor2d": "o-skin",
       "anchorMd": "#312-skin--ui-surfaces",
       "emoji": "🎨",
@@ -577,7 +626,7 @@ export const DATA = {
       "name": "Skin"
     },
     {
-      "analysis": "The most evolved organ across the field — six of eight exceptional — and the one where the ecosystem visibly interbreeds: SKILL.md/agentskills.io is now a cross-species genetic code (implemented by seven of eight; Kimi even reads skills out of rivals' home directories). The frontier is self-modification: dsh's cordis_* tools and Hermes' agent-authored skill lifecycle both let the organism rewrite its own genome mid-life, in sandboxed and audited ways. Pi is the lone MCP refusenik, with a written defense; Codex and Hermes alone run MCP in both directions. The deferred-tool-search pattern (Claude Code's ToolSearch, Codex's BM25 tool_search) is a shared answer to the same disease: tool-schema context bloat.",
+      "analysis": "Still among the most evolved organs across the field — six of nine exceptional, now tied with the lungs — and the one where the ecosystem visibly interbreeds: SKILL.md/agentskills.io is now a cross-species genetic code (implemented by eight of nine; Kimi and Grok even read skills out of rivals' home directories). The frontier is self-modification: dsh's cordis_* tools and Hermes' agent-authored skill lifecycle both let the organism rewrite its own genome mid-life, in sandboxed and audited ways. Pi is the lone MCP refusenik, with a written defense; Codex and Hermes alone run MCP in both directions (Grok is client-only). The deferred-tool-search pattern (Claude Code's ToolSearch, Codex's BM25 tool_search, Grok's search_tool/use_tool gateway) is a thrice-evolved answer to the same disease: tool-schema context bloat.",
       "anchor2d": "o-dna",
       "anchorMd": "#313-dna--extensibility",
       "emoji": "🧬",
@@ -591,6 +640,7 @@ export const DATA = {
       "claude": "The harness's own JSONL transcript archive is exposed as a searchable corpus — the agent can eat its own history",
       "codex": "The absence is the design: zero dedicated ingestion tools while competitors ship read/grep/glob suites",
       "dsh": "Pointing ctx.fs and ctx.subprocess at E2B moves read/write/grep/bash/LSP to a remote Linux world with zero tool forks",
+      "grok": "The harness indexes more than the brain may eat — a live symbol graph in memory the model cannot query; the model gets ripgrep and line-numbered reads",
       "hermes": "Graceful-degradation search: seven providers falling all the way to free DuckDuckGo, so web ingestion works with zero API keys",
       "kimi": "Self-provisioning ripgrep: Grep downloads and installs its own platform binary on demand",
       "omp": "Uniform ingestion: PDFs, SQLite files, tarballs, and arxiv URLs all flow through the same `read` tool with the same anchor semantics",
@@ -601,6 +651,7 @@ export const DATA = {
       "claude": "Deferred MCP tool loading with in-band ToolSearch — tool schemas become a searchable index instead of a context tax",
       "codex": "Deferred tools + BM25 tool_search keep the model-visible list small while the ecosystem stays large",
       "dsh": "The model can define and mount new plugins into the very runtime running it — sandboxed, audited self-modification",
+      "grok": "Cross-species gene reading as product strategy — a 12-cell config-compat matrix (claude/codex/cursor × surfaces) shipped as a first-class table",
       "hermes": "Skills as reproductive DNA: agent-authored, hub-syncable, audited on install, usage-tracked, curated by a background model",
       "kimi": "Flow skills: a mermaid/D2 flowchart in a skill file compiles into an executable control-flow graph the LLM walks",
       "omp": "Layered extensibility with a compatibility conscience: legacy pi plugins, Claude-style skills, and its own API load side by side",
@@ -611,6 +662,7 @@ export const DATA = {
       "claude": "Server-side endocrine control: dozens of tengu_* gates let Anthropic switch organs on or off remotely per org",
       "codex": "Enterprise glands most harnesses lack: MDM domains and cloud-delivered config bundles as first-class layers",
       "dsh": "There are no feature flags — every capability toggle is a patch row in the same YAML algebra",
+      "grok": "Cryptographically signed, principal-bound, fail-closed enterprise policy — config tampering becomes a signature failure, not a merge surprise",
       "hermes": "models.dev as the provider database — any new provider is mostly data, not code",
       "kimi": "Managed platform providers: OAuth login auto-populates and refreshes the models map",
       "omp": "The dialect system: in-band tool-calling prompts give open models without function-calling the same full tool surface",
@@ -621,6 +673,7 @@ export const DATA = {
       "claude": "28 built-in tools — the largest *native* suite of the binary-shipped harnesses — with feature-gated swap-ins rather than a static list",
       "codex": "Code Mode: the model restricted to exec + wait, writing JavaScript that calls every other tool inside a sandboxed V8 isolate",
       "dsh": "Code mode collapses the whole suite into one run_code transport plus a generated per-language SDK, sub-calls still guarded",
+      "grok": "A tool-design A/B harness in production — four implementations of \"edit a file\" in one registry, rivals' tools ported verbatim under Apache §4(b) notices",
       "hermes": "execute_code (Programmatic Tool Calling): a Python script calls Hermes tools over Unix-socket RPC — intermediate results never enter context, and those turns refund the iteration budget",
       "kimi": "An agent's hands are a declarative, subsettable YAML manifest rather than code",
       "omp": "Hashline: patches that fail loudly on stale context, wrapped in a grammar tolerant of LLM sloppiness",
@@ -631,6 +684,7 @@ export const DATA = {
       "claude": "Automatic max-output-tokens recovery: a truncated turn self-heals with a \"Continue from where you left off\" prompt",
       "codex": "Pre-warmed client sessions: the model connection opens during startup so the first turn's TTFT skips connection setup",
       "dsh": "Runtime invariant that anything model-visible is reconstructable from the append-only session log — asserted, not aspirational",
+      "grok": "The provider emits doom-loop signals mid-SSE; the harness kills the response *mid-generation* and resamples — the field's only server-driven reflex",
       "hermes": "Pluggable transform_api_error_classification hook: provider plugins own their error quirks before the built-in failover pipeline runs",
       "kimi": "BackToTheFuture/D-Mail: the agent time-travels — reverts context to checkpoint N and continues with a note from \"your future self\"",
       "omp": "TTSR: user rules pattern-match the live token stream, abort it, inject the rule as a reminder, and re-ask the model",
@@ -641,6 +695,7 @@ export const DATA = {
       "claude": "A 15-heuristic shell-injection analyzer (IFS abuse, /proc/environ reads, obfuscated flags) runs before any Bash permission decision",
       "codex": "Guardian: an LLM adjudicating another LLM's permission requests, returning strict JSON allow/deny, failing closed",
       "dsh": "A fail-closed native Landlock launcher and a genuine Windows restricted-token sandbox — Windows confinement most rivals lack",
+      "grok": "The harness sandboxes *itself* — hook-write-deny refuses to start if Grok's own hook files could be tampered with",
       "hermes": "Threat patterns anchor on C2-specific vocabulary rather than \"bossy English\", with blocking only where the user can intervene",
       "kimi": "The subagent rejection message instructs a denied subagent not to \"bypass this restriction through indirect means\" — social-contract defense",
       "omp": "Function-valued approval tiers: a tool's risk tier is computed from its actual arguments at call time",
@@ -651,6 +706,7 @@ export const DATA = {
       "claude": "Tool-result overflow spills to a file — detox by offloading to disk rather than amputation",
       "codex": "Env-var detox at spawn time: env_clear() plus allowlist before the model's shell ever runs",
       "dsh": "Spill-over-truncate: oversized output is never destroyed, and a spill failure can never convert a successful tool call into an error",
+      "grok": "Truncation is never a dead end — every spill names its file and tells the model which tool fits the payload's *shape*",
       "hermes": "The .env blocklist is imported by the redactor from file_safety so the two defenses cannot drift",
       "kimi": "Three-stage escalating repeat-call reminders ending in a hard turn force-stop — a mechanical anti-doom-loop circuit breaker",
       "omp": "Round-trip secret obfuscation: providers only ever see keyed HMAC placeholders for your credentials",
@@ -661,6 +717,7 @@ export const DATA = {
       "claude": "Dual-mode breathing: invisible microcompaction plus threshold-triggered full summarization",
       "codex": "Server-side compaction: the provider compacts the thread on its side — no other major harness offloads compaction to the API",
       "dsh": "Compaction is replayable history: the summary literally shadows its source nodes with recorded sourceEventSeqs",
+      "grok": "Prefire: a background pass pre-summarizes history at threshold−10%, so crossing the 85% line takes one short tail-prefill, not a full-history pass",
       "hermes": "Hybrid compaction ownership: server-side native compaction clamped to fire first, local LLM summarizer armed as fallback",
       "kimi": "The /btw side-channel advertises the full toolset (then denies every call) purely to keep the prompt cache warm",
       "omp": "Snapcompact: compressing text through the model's eyes instead of an LLM summarize call",
@@ -671,6 +728,7 @@ export const DATA = {
       "claude": "Three-layer persistence: checkpointed file rewind, autonomous curated MEMORY.md, and templated session-memory",
       "codex": "Memory as a leased distributed job system, consolidated by a sub-agent working over a git diff of the memory workspace",
       "dsh": "The invariant that model-visible equals logged makes any fork provably faithful",
+      "grok": "Cross-tool resume is delegated to the model as a skill, not an importer — no transcript parser to keep in sync with rivals, ever",
       "hermes": "The closed learning loop: the agent writes its own skills, a background curator maintains them, and FTS5 makes past conversations queryable memory",
       "kimi": "Checkpoint records embedded in the context JSONL make history revert a first-class primitive",
       "omp": "Reads competitors' brains: imports Claude Code and Codex session files directly",
@@ -681,6 +739,7 @@ export const DATA = {
       "claude": "Hooks are not just shell scripts: an LLM or a full subagent can adjudicate a lifecycle event",
       "codex": "A hook can be an MCP tool call, a prompt, or a whole sub-agent",
       "dsh": "Drop-in compatibility bridges run existing Claude Code and Codex hook configs on dsh's own waterfalls",
+      "grok": "One macro table is the sole source of truth for every hook event's name, aliases, and semantics — adding an event is one row",
       "hermes": "The shell-hook protocol accepts both Hermes-canonical and Claude-Code-style directive JSON — existing Claude Code and Cursor hooks are drop-in reusable",
       "kimi": "The internal event bus IS the external protocol: the same messages drive the TUI, disk replay, and embedders",
       "omp": "Hooks can return modified messages and modified tool results — a mutation pipeline, not just a listener",
@@ -691,6 +750,7 @@ export const DATA = {
       "claude": "Agent teams as a native organ: peer messaging and teammate-idle hooks, beyond every rival's parent→child-only model",
       "codex": "The \"awaiter\" role: a deterministic polling drone whose whole system prompt is rules for waiting — division of labor down to patience itself",
       "dsh": "Claude Code and Codex mounted as interchangeable subagent providers — the org chart can contain rival products",
+      "grok": "Orchestration is a deterministic, journal-replayed program, not a prompt — the model proposes work but the harness owns control flow",
       "hermes": "Two reproduction modes: in-process delegation and an out-of-process kanban swarm with crash-recovery accounting",
       "kimi": "Resumable persisted subagents: a parent can re-open a conversation with a previous child",
       "omp": "Worktree-isolated subagents hand back delta patches instead of mutating the shared checkout",
@@ -701,6 +761,7 @@ export const DATA = {
       "claude": "Ships ripgrep and a file-indexer as in-process NAPI modules — search never forks a process",
       "codex": "Busybox-style arg0 dispatch: one hardened binary re-execs itself as apply_patch or the Linux sandbox helper",
       "dsh": "Boot-time composition from patch layers: any shipped row, including the agent loop, is replaceable by a user YAML patch",
+      "grok": "ACP is not just an editor surface — it is the *internal* wire protocol, multiplexed by a per-machine leader daemon over a Unix socket",
       "hermes": "bash into ~/.hermes",
       "kimi": "kaos: every file/shell tool runs through an async VFS/process layer that is remotable by construction (local or SSH)",
       "omp": "The \"no fork-exec\" doctrine: bash, ripgrep, sed, jq, fd all statically linked into the agent process",
@@ -711,6 +772,7 @@ export const DATA = {
       "claude": "One control-plane protocol (control_request/response) serves SDK embedding, IDE surfaces, and cloud teleport alike",
       "codex": "One engine, five skins",
       "dsh": "The UI obeys the same ontology as the backend: a settings card is added exactly the way a tool is",
+      "grok": "The TUI lives in your terminal's real scrollback — history prints the way a shell does, no alternate screen",
       "hermes": "~30 platform surfaces from one gateway — genuinely messaging-native, not a chat bolt-on",
       "kimi": "A bundled self-hosted web app shipped inside a terminal CLI, sharing session storage with the shell",
       "omp": "Terminal images done natively — bitmaps, diagrams, screenshots render inline from the Rust addon",
@@ -723,6 +785,7 @@ export const DATA = {
       "claude": "kernel",
       "codex": "kernel",
       "dsh": "kernel",
+      "grok": "kernel",
       "hermes": "approval",
       "kimi": "approval",
       "omp": "approval",
@@ -733,6 +796,7 @@ export const DATA = {
       "claude": "spill",
       "codex": "redact",
       "dsh": "spill",
+      "grok": "spill",
       "hermes": "redact",
       "kimi": "breaker",
       "omp": "hmac",
@@ -743,6 +807,7 @@ export const DATA = {
       "claude": "local",
       "codex": "server",
       "dsh": "local",
+      "grok": "local",
       "hermes": "server",
       "kimi": "local",
       "omp": "snapcompact",
@@ -753,6 +818,7 @@ export const DATA = {
       "claude": "learning",
       "codex": "learning",
       "dsh": "transcript",
+      "grok": "learning",
       "hermes": "learning",
       "kimi": "transcript",
       "omp": "learning",
