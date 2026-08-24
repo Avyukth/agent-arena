@@ -138,7 +138,9 @@ export function createScene(canvas, data, opts = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0a0f);
   scene.fog = new THREE.FogExp2(0x0a0a0f, 0.045);
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  const BASE_CAMERA_FOV = 45;
+  const BASE_CAMERA_TAN = Math.tan(THREE.MathUtils.degToRad(BASE_CAMERA_FOV * 0.5));
+  const camera = new THREE.PerspectiveCamera(BASE_CAMERA_FOV, 1, 0.1, 100);
   camera.position.set(0, 0.3, 4.2);
   const previousTouchAction = canvas.style.touchAction;
   const previousUserSelect = canvas.style.userSelect;
@@ -534,6 +536,19 @@ export function createScene(canvas, data, opts = {}) {
     return scratch;
   }
 
+  function updateHarnessFraming(bodyplan) {
+    const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
+    const massFit = Math.min(1, Math.max(0, (mass - 0.8) / 0.2));
+    const easedFit = massFit * massFit * (3 - 2 * massFit);
+    const portraitFov = camera.aspect < 1
+      ? Math.min(82, THREE.MathUtils.radToDeg(2 * Math.atan(BASE_CAMERA_TAN / camera.aspect)))
+      : BASE_CAMERA_FOV;
+    const fov = BASE_CAMERA_FOV + (portraitFov - BASE_CAMERA_FOV) * easedFit;
+    if (Math.abs(camera.fov - fov) < 1e-6) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+
   function updateBodyMaterials(state, bodyplan) {
     const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
     const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
@@ -801,6 +816,7 @@ export function createScene(canvas, data, opts = {}) {
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
     const bodyplan = byHarness[state.harness]?.bodyplan || emptyBodyplan;
     const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
+    updateHarnessFraming(bodyplan);
     updateBodyMaterials(state, bodyplan);
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
@@ -876,6 +892,7 @@ export function createScene(canvas, data, opts = {}) {
   api.resize = function (w, h, dpr) {
     size = { w, h, dpr };
     camera.aspect = w / Math.max(1, h);
+    updateHarnessFraming(lastState ? byHarness[lastState.harness]?.bodyplan || emptyBodyplan : emptyBodyplan);
     camera.updateProjectionMatrix();
     if (contextLost || disposed) return;
     const pixelRatio = Math.min(dpr, TIERS[tier].dpr);
