@@ -260,9 +260,15 @@ function organMaterial(THREE, id) {
 }
 
 function addDigestiveAperture(THREE, mesh, material) {
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.024, 6, 20), material);
+  const mouth = new THREE.Mesh(merge(THREE, [
+    new THREE.TorusGeometry(0.11, 0.024, 6, 20),
+    place(
+      new THREE.CylinderGeometry(0.06, 0.105, 0.1, 12, 1, true),
+      [0, 0, 0.035], [1, 1, 0.82], [Math.PI / 2, 0, 0],
+    ),
+  ]), material);
   mouth.position.set(0, 0.35, 0);
-  mouth.scale.set(1, 0.72, 0.75);
+  mouth.scale.set(1, 0.78, 0.82);
   mouth.name = 'organ:digestive:aperture';
   mesh.add(mouth);
   return mouth;
@@ -270,9 +276,9 @@ function addDigestiveAperture(THREE, mesh, material) {
 
 function addSkinArmor(THREE, mesh) {
   const seamMaterial = new THREE.MeshStandardMaterial({
-    color: 0xbafcf0, emissive: 0x2dd4bf, emissiveIntensity: 0.28,
+    color: 0x8ff5e4, emissive: 0x0b5e53, emissiveIntensity: 0.12,
     roughness: 0.34, metalness: 0.35, wireframe: true, transparent: true,
-    opacity: 0, depthWrite: false,
+    opacity: 0, depthWrite: false, depthTest: false,
   });
   const seams = new THREE.Mesh(
     place(new THREE.CapsuleGeometry(0.565, 1.15, 4, 8), [0, 0, 0], [1, 1, 0.68]),
@@ -292,13 +298,13 @@ function addSkinArmor(THREE, mesh) {
       ? clamp01(explicit)
       // scene.js multiplies the pose channel by 1.7. Decode that deterministic fallback;
       // the small grade contribution is intentionally swallowed by the dead zone.
-      : clamp01((mesh.material.emissiveIntensity / 1.7 - 0.09) / 0.75);
+      : clamp01((mesh.material.emissiveIntensity / 1.7 - 0.035) / 0.34);
     const plating = Math.pow(armor, 1.15);
     mesh.material.opacity = 0.018 + plating * 0.7;
     mesh.material.roughness = 0.2 + armor * 0.46;
     mesh.material.metalness = 0.03 + armor * 0.5;
     mesh.material.transmission = (1 - armor) * 0.07;
-    mesh.material.depthWrite = armor > 0.88;
+    mesh.material.depthWrite = false;
     seams.material.opacity = Math.pow(armor, 1.25) * 0.88;
     seams.visible = armor > 0.04;
   };
@@ -307,16 +313,18 @@ function addSkinArmor(THREE, mesh) {
 
 function addTether(THREE, group, root, start) {
   const material = new THREE.MeshStandardMaterial({
-    color: 0x8de6d3, emissive: 0x2dd4bf, emissiveIntensity: 0.35,
-    roughness: 0.55, metalness: 0.08, transparent: true, opacity: 0.52,
+    color: 0x8de6d3, emissive: 0x2dd4bf, emissiveIntensity: 0.8,
+    roughness: 0.48, metalness: 0.08, transparent: true, opacity: 0.76,
+    depthWrite: false, depthTest: false,
   });
-  const tether = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 6, 1), material);
+  const tether = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 6, 1), material);
   const origin = new THREE.Vector3(...start);
   const delta = new THREE.Vector3();
   const midpoint = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   tether.frustumCulled = false;
   tether.raycast = () => {};
+  tether.renderOrder = 23;
   tether.name = `tether:${root.userData.organ}`;
   tether.userData.sync = () => {
     delta.copy(root.position).sub(origin);
@@ -560,7 +568,9 @@ export function targetPose(data, harness) {
       ? bodyScale
       : Math.min(maxScale, Math.max(0.24, metricScale * grade.scale));
     out[i * 3 + 1] = id === 'skin'
-      ? Math.min(0.9, 0.06 + armor * 0.76 + grade.emissive * 0.06)
+      // Keep even Codex below the bloom threshold: armor should read as a dark plated
+      // surface with crisp seams, not as a featureless glowing capsule.
+      ? Math.min(0.44, 0.02 + armor * 0.34 + grade.emissive * 0.03)
       : (id === 'nervous' ? Math.min(1, grade.emissive * (0.84 + hooksUnit * 0.16)) : grade.emissive);
     out[i * 3 + 2] = grade.corona;
   }
