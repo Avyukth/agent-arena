@@ -63,8 +63,10 @@ export const ORGAN_INDEX = Object.fromEntries(ORGANS.map((id, i) => [id, i]));
 
 /** Quality tiers. PRESENTATION ONLY — never state, never particle count (goldens stay stable). */
 export const TIERS = {
-  T0: { dpr: 2, bloom: 0.5 }, T1: { dpr: 1.5, bloom: 0.5 },
-  T2: { dpr: 1.25, bloom: 0.25 }, T3: { dpr: 1, bloom: 0 },
+  T0: { dpr: 2, bloom: 0.5, pulses: true, coronas: true, shadows: true },
+  T1: { dpr: 1.5, bloom: 0.5, pulses: true, coronas: true, shadows: true },
+  T2: { dpr: 1.25, bloom: 0.25, pulses: true, coronas: false, shadows: false },
+  T3: { dpr: 1, bloom: 0, pulses: false, coronas: false, shadows: false },
 };
 
 /** The canonical starting state. The shell clones this, then applies any URL hash. */
@@ -272,6 +274,14 @@ export function createScene(canvas, data, opts = {}) {
   const rayHits = [];
   const hoverDetail = { id: null };
   const hoverEvent = new CustomEvent('organhover', { detail: hoverDetail });
+  const pulseObjects = [];
+  const coronaObjects = [];
+  group.traverse((object) => {
+    const meta = object.userData || emptyBodyplan;
+    const tag = `${object.name || ''} ${meta.role || ''} ${meta.kind || ''} ${meta.presentation || ''}`.toLowerCase();
+    if (meta.pulse === true || tag.includes('pulse')) pulseObjects.push(object);
+    if (meta.corona === true || tag.includes('corona')) coronaObjects.push(object);
+  });
   let composer = null;
   let bloomPass = null;
   let outputPass = null;
@@ -296,6 +306,16 @@ export function createScene(canvas, data, opts = {}) {
     composer.addPass(renderPass);
     composer.addPass(bloomPass);
     composer.addPass(outputPass);             // Color transform is load-bearing and LAST.
+    bloomPass.enabled = TIERS[tier].bloom > 0;
+    resizeBloomTargets(renderer.getPixelRatio());
+  }
+
+  function resizeBloomTargets(pixelRatio) {
+    const bloomScale = TIERS[tier].bloom;
+    bloomPass.setSize(
+      Math.max(1, Math.round(size.w * pixelRatio * bloomScale)),
+      Math.max(1, Math.round(size.h * pixelRatio * bloomScale)),
+    );
   }
 
   function applyComposerSize() {
@@ -304,11 +324,7 @@ export function createScene(canvas, data, opts = {}) {
     const pixelRatio = Math.min(size.dpr, TIERS[tier].dpr);
     composer.setPixelRatio(pixelRatio);
     composer.setSize(size.w, size.h);
-    const bloomScale = TIERS[tier].bloom || 0.25;
-    bloomPass.setSize(
-      Math.max(1, Math.round(size.w * pixelRatio * bloomScale)),
-      Math.max(1, Math.round(size.h * pixelRatio * bloomScale)),
-    );
+    resizeBloomTargets(pixelRatio);
   }
 
   function scheduleComposerResize() {
@@ -316,7 +332,25 @@ export function createScene(canvas, data, opts = {}) {
     composerResizeTimer = setTimeout(applyComposerSize, 120);
   }
 
+  function setObjectsVisible(objects, visible) {
+    for (let i = 0; i < objects.length; i++) objects[i].visible = visible;
+  }
+
+  function applyTierPresentation() {
+    const settings = TIERS[tier];
+    renderer.shadowMap.enabled = settings.shadows;
+    bloomPass.enabled = settings.bloom > 0;
+    setObjectsVisible(pulseObjects, settings.pulses);
+    setObjectsVisible(coronaObjects, settings.coronas);
+    document.documentElement.dataset.tier = tier;
+  }
+
   buildComposer();
+  // Compile every presentation shader once; tiering only hides existing objects afterward.
+  setObjectsVisible(pulseObjects, true);
+  setObjectsVisible(coronaObjects, true);
+  renderer.compile(scene, camera);
+  applyTierPresentation();
 
   function poseFor(state, t) {
     const target = targetPoses[state.harness] || targetPoses[HARNESSES[0]];
@@ -483,6 +517,7 @@ export function createScene(canvas, data, opts = {}) {
     if (!TIERS[next]) return;
     tier = next;
     renderer.setPixelRatio(Math.min(size.dpr, TIERS[tier].dpr));
+    applyTierPresentation();
     scheduleComposerResize();
   };
 
