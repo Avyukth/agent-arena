@@ -45,6 +45,20 @@ const PANEL_CSS = `
 #panel .diff-labels{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.45rem}
 #panel .diff-label{padding:.24rem .44rem;border:1px solid var(--border);border-radius:6px;background:transparent;
   color:var(--text);font:400 .56rem 'DM Mono',monospace;cursor:pointer}
+#panel .fault-section{margin-top:.55rem;padding-top:.48rem;border-top:1px solid var(--border)}
+#panel .fault-heading{display:flex;align-items:baseline;gap:.45rem;margin-bottom:.35rem;color:var(--text);
+  font:600 .63rem 'Outfit',sans-serif}
+#panel .fault-heading span{color:var(--dim);font:400 .53rem 'DM Mono',monospace}
+#panel .fault-chips{display:flex;gap:.32rem;padding:2px;overflow-x:auto;scrollbar-width:thin}
+#panel .fault-chip{flex:0 0 auto;padding:.27rem .48rem;border:1px solid var(--chip-color,var(--border));border-radius:16px;
+  background:transparent;color:var(--muted);font:500 .57rem 'Outfit',sans-serif;cursor:pointer;white-space:nowrap}
+#panel .fault-chip:hover{color:var(--text)}
+#panel .fault-chip[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--chip-color) 15%,transparent);
+  box-shadow:0 0 0 1px var(--chip-color) inset}
+#panel .fault-caption{margin-top:.45rem;padding:.52rem .62rem;border-left:2px solid var(--caption-color,var(--claude));
+  border-radius:0 7px 7px 0;background:rgba(26,26,38,.82);color:#aaaabd;font-size:.65rem;line-height:1.45}
+#panel .fault-caption strong{display:block;margin-bottom:.15rem;color:var(--text);font-size:.67rem}
+#panel .drawer-fault{display:none;margin:0 0 .8rem}
 #panel .organ-drawer{position:absolute;z-index:8;inset:0 0 0 auto;width:min(430px,92vw);overflow:auto;
   padding:1rem 1rem 3rem;background:rgba(18,18,26,.97);border-left:1px solid var(--border);
   box-shadow:-20px 0 60px rgba(0,0,0,.32);pointer-events:auto;scrollbar-width:thin}
@@ -87,7 +101,7 @@ const PANEL_CSS = `
 #panel .g-bas{background:rgba(122,122,154,.1);color:#7a7a9a;border:1px solid rgba(122,122,154,.3)}
 #panel .g-ves{background:rgba(85,85,106,.12);color:#8a8aa5;border:1px dashed rgba(122,122,154,.4)}
 #panel button:focus-visible,#panel a:focus-visible,.pill:focus-visible{outline:2px solid var(--claude);outline-offset:3px}
-@media(max-width:900px){#panel.has-organ .compare-dock{visibility:hidden}#panel .compare-help{display:none}}
+@media(max-width:900px){#panel.has-organ .compare-dock{visibility:hidden}#panel .compare-help{display:none}#panel .drawer-fault{display:block}}
 @media(max-width:540px){#panel .compare-dock{top:auto;right:.55rem;bottom:4.1rem;width:calc(100vw - 1.1rem);max-height:43vh;overflow:auto}
   #panel .organ-drawer{width:100%;padding-bottom:5rem}#panel .harness-row{grid-template-columns:1fr}}
 `;
@@ -157,6 +171,38 @@ function gradeRow(data, harness, diffs) {
     ${escapeHtml(harness.name)}</th>${cells}</tr>`;
 }
 
+function activeDivergence(data, state) {
+  return (data.divergences || []).find((item) => state?.organ === item.organ && (
+    (state.harness === item.a && state.vs === item.b)
+    || (state.harness === item.b && state.vs === item.a)
+  ));
+}
+
+function divergenceCaption(data, item, extraClass = '') {
+  if (!item) return '';
+  const accent = color(data.byHarness?.[item.a]?.color);
+  return `<div class="fault-caption ${extraClass}" style="--caption-color:${accent}">
+    <strong>#${escapeHtml(item.n)} · ${escapeHtml(item.title)}</strong>${escapeHtml(item.text)}</div>`;
+}
+
+function faultLineMarkup(data, state) {
+  const active = activeDivergence(data, state);
+  const chips = (data.divergences || []).map((item) => {
+    const organ = data.byOrgan?.[item.organ];
+    const pressed = active?.n === item.n;
+    const accent = color(data.byHarness?.[item.a]?.color);
+    const a = data.byHarness?.[item.a]?.name || item.a;
+    const b = data.byHarness?.[item.b]?.name || item.b;
+    return `<button class="fault-chip" type="button" data-divergence="${escapeHtml(item.n)}"
+      style="--chip-color:${accent}" aria-pressed="${String(pressed)}"
+      aria-label="Fault line ${escapeHtml(item.n)}: ${escapeHtml(item.title)}. ${escapeHtml(a)} versus ${escapeHtml(b)}">
+      <span aria-hidden="true">${escapeHtml(organ?.emoji || '')}</span> #${escapeHtml(item.n)} ${escapeHtml(item.title)}</button>`;
+  }).join('');
+  return `<section class="fault-section" aria-labelledby="fault-lines-title"><div class="fault-heading" id="fault-lines-title">
+    Fault lines <span>five field-defining splits</span></div><div class="fault-chips">${chips}</div>
+    ${divergenceCaption(data, active)}</section>`;
+}
+
 function compareMarkup(data, state) {
   const primary = data.byHarness?.[state?.harness];
   if (!primary) return '';
@@ -188,7 +234,7 @@ function compareMarkup(data, state) {
     <button class="compare-toggle" type="button" data-compare-toggle aria-pressed="${String(Boolean(partner))}">
       <span aria-hidden="true">VS</span><span>${partner ? 'Exit compare' : 'Compare'}</span></button>
     <div class="compare-pair">${pair}</div><div class="compare-help">Shift-click pill · hold B</div></div>
-    <div class="vs-choices" aria-label="Comparison partner">${choices}</div>${strip}</section>`;
+    <div class="vs-choices" aria-label="Comparison partner">${choices}</div>${faultLineMarkup(data, state)}${strip}</section>`;
 }
 
 /**
@@ -240,6 +286,11 @@ export function mountPanel(root, data, api) {
       if (data.byHarness?.[partner] && partner !== state.harness) {
         api.dispatch({ vs: state.vs === partner ? null : partner });
       }
+      return;
+    }
+    if (target.matches('[data-divergence]')) {
+      const item = (data.divergences || []).find((entry) => String(entry.n) === target.dataset.divergence);
+      if (item) api.dispatch({ harness: item.a, vs: item.b, organ: item.organ });
       return;
     }
     if (target.matches('[data-organ]')) {
@@ -309,6 +360,7 @@ export function mountPanel(root, data, api) {
       <span aria-hidden="true">↗</span></a>
       <span class="organ-metaphor">${escapeHtml(organ.metaphor)}</span>`;
     body.innerHTML = `<section class="analysis-card" aria-labelledby="analysis-label">
+      ${divergenceCaption(data, activeDivergence(data, state), 'drawer-fault')}
       <span class="analysis-label" id="analysis-label">The so what · cross-harness analysis</span>
       <p class="analysis-copy">${analysisMarkup(organ.analysis)}</p></section>
       <div class="rows-label">Every harness · grade and standout adaptation</div>
