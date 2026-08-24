@@ -106,6 +106,12 @@ const stage = document.getElementById('stage');
 const labelLayer = document.getElementById('labels');
 const TEST = q.get('test') === '1';
 const HAS_INITIAL_HASH = location.hash.length > 1;
+const requestedTier = q.get('tier');
+const LOCKED_TIER = requestedTier && Object.prototype.hasOwnProperty.call(TIERS, requestedTier)
+  ? requestedTier : null;
+const STARTING_TIER = LOCKED_TIER ||
+  (matchMedia('(pointer: coarse)').matches || innerWidth < 768 ? 'T2' : 'T1');
+document.documentElement.dataset.tier = STARTING_TIER;
 
 // ---------------------------------------------------------------- AppState + reducer
 // The shell is the ONLY reducer. The scene never mutates state (BUILD-NOTES §1).
@@ -202,19 +208,85 @@ function dispatch(patch, { animate = true, url = 'auto' } = {}) {
   panel && panel.update(state);
 }
 
+// ---------------------------------------------------------------- quality governor (BUILD-NOTES §6)
+// Presentation quality samples its own wall clock and never changes animation time or state.
+const TIER_ORDER = ['T0', 'T1', 'T2', 'T3'];
+const quality = {
+  tier: STARTING_TIER,
+  locked: !!LOCKED_TIER,
+  ema: null,
+  frames: 0,
+  last: null,
+  ignoreUntil: Infinity,
+  slowSince: null,
+};
+
+function resetQualityWindow() {
+  if (quality.locked) return;
+  const now = performance.now();
+  quality.last = null;
+  quality.ema = null;
+  quality.frames = 0;
+  quality.slowSince = null;
+  quality.ignoreUntil = now + 2000;
+}
+
+function lowerQualityTier() {
+  const index = TIER_ORDER.indexOf(quality.tier);
+  if (index < 0 || index === TIER_ORDER.length - 1) return;
+  quality.tier = TIER_ORDER[index + 1];
+  document.documentElement.dataset.tier = quality.tier;
+  scene && scene.setTier(quality.tier);
+}
+
+function sampleQuality() {
+  if (quality.locked) return;
+  const now = performance.now();
+  if (now < quality.ignoreUntil) {
+    quality.last = null;
+    return;
+  }
+  if (quality.last === null) {
+    quality.last = now;
+    return;
+  }
+
+  const frameMs = now - quality.last;
+  quality.last = now;
+  quality.ema = quality.ema === null ? frameMs : quality.ema + (frameMs - quality.ema) * (2 / 61);
+  quality.frames += 1;
+  if (quality.frames < 60) return;
+
+  if (quality.ema > 20) {
+    if (quality.slowSince === null) quality.slowSince = now;
+    else if (now - quality.slowSince >= 2000) {
+      lowerQualityTier();
+      quality.slowSince = null;
+      quality.ema = null;
+      quality.frames = 0;
+    }
+  } else {
+    quality.slowSince = null;
+  }
+}
+
 // ---------------------------------------------------------------- the clock (BUILD-NOTES §3)
 // t advances by CLAMPED real deltas: a hidden tab pauses, it never jumps and never catches up.
 const clock = { t: 0, last: null, raf: 0 };
 function frame(now) {
   if (clock.last !== null) clock.t += Math.min((now - clock.last) / 1000, 1 / 30);
   clock.last = now;
+  sampleQuality();
   if (scene) { scene.render(state, clock.t); paintLabels(scene.getLabelPositions()); }
   clock.raf = requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', () => {
+  resetQualityWindow();
   if (document.hidden) { cancelAnimationFrame(clock.raf); clock.raf = 0; clock.last = null; }
   else if (!clock.raf && !TEST) clock.raf = requestAnimationFrame(frame);
 });
+if (document.readyState === 'complete') resetQualityWindow();
+else addEventListener('load', resetQualityWindow, { once: true });
 
 // ---------------------------------------------------------------- labels
 const labelEls = new Map();
@@ -258,7 +330,7 @@ for (const id of ORGANS) { const li = document.createElement('li'); li.textConte
 // ---------------------------------------------------------------- boot
 function boot() {
   const forceFail = q.get('nowebgl') === '1';
-  scene = createScene(canvas, DATA, { tier: q.get('tier') || undefined, forceFail });
+  scene = createScene(canvas, DATA, { tier: STARTING_TIER, forceFail });
   scene.addEventListener('webglfailed', (e) => {
     document.getElementById('fallback').classList.add('on');
     canvas.style.display = 'none';
@@ -282,7 +354,6 @@ function boot() {
   dispatch(fromHash(), { animate: false, url: 'none' });
   addEventListener('popstate', () => dispatch(fromHash(), { animate: false, url: 'none' }));
 
-  document.documentElement.dataset.tier = q.get('tier') || 'T1';
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => labelLayer.classList.add('on'));
 
   if (!TEST) clock.raf = requestAnimationFrame(frame);
