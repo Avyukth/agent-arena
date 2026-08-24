@@ -63,8 +63,8 @@ const PANEL_CSS = `
 #panel .compare-dock{position:absolute;z-index:6;top:1rem;right:1rem;width:min(660px,calc(100vw - 2rem));
   max-height:calc(100dvh - 5.5rem);overflow:auto;padding:.85rem;border:1px solid rgba(138,138,165,.26);border-radius:16px;
   background:linear-gradient(145deg,rgba(24,24,35,.96),rgba(14,14,22,.92));box-shadow:0 22px 70px rgba(0,0,0,.36),0 1px 0 rgba(255,255,255,.04) inset;
-  backdrop-filter:blur(22px) saturate(1.15);pointer-events:auto;scrollbar-width:thin;transition:right .2s ease,width .2s ease}
-#panel.has-organ .compare-dock{right:485px;width:min(610px,calc(100vw - 505px))}
+  backdrop-filter:blur(22px) saturate(1.15);pointer-events:auto;scrollbar-width:thin;transition:right .2s ease,width .2s ease,opacity .16s ease,visibility .16s ease}
+#panel.has-organ .compare-dock{opacity:0;visibility:hidden;pointer-events:none}
 #panel .compare-head{display:flex;align-items:center;justify-content:space-between;gap:.8rem;min-width:0}
 #panel .compare-heading{display:flex;align-items:center;gap:.7rem;min-width:0}
 #panel .vs-mark{display:grid;width:34px;height:34px;flex:0 0 auto;place-items:center;border:1px solid rgba(110,231,183,.38);
@@ -84,11 +84,11 @@ const PANEL_CSS = `
 #panel .blink-hint kbd{display:inline-grid;min-width:20px;height:20px;margin-right:.2rem;place-items:center;border:1px solid var(--border);
   border-bottom-color:#5c5c70;border-radius:5px;background:var(--surface2);color:var(--text);font:600 .52rem 'DM Mono',monospace}
 #panel .diff-stories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
-#panel .diff-story{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:.52rem;min-height:58px;padding:.52rem .58rem;
+#panel .diff-story{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:.52rem;min-height:64px;padding:.52rem .58rem;
   border:1px solid rgba(138,138,165,.23);border-radius:10px;background:rgba(255,255,255,.025);color:var(--text);text-align:left;cursor:pointer}
 #panel .diff-story:hover{border-color:rgba(232,232,240,.4);background:rgba(255,255,255,.055);transform:translateY(-1px)}
 #panel .diff-story-icon{display:grid;width:28px;height:28px;place-items:center;border-radius:8px;background:var(--surface2);font-size:.82rem}
-#panel .diff-story-copy{display:block;min-width:0}#panel .diff-story-copy strong{display:block;overflow:hidden;font:600 .6rem 'DM Mono',monospace;text-overflow:ellipsis;white-space:nowrap}
+#panel .diff-story-copy{display:block;min-width:0}#panel .diff-story-copy strong{display:-webkit-box;overflow:hidden;font:600 .6rem/1.35 'DM Mono',monospace;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 #panel .diff-story-copy small{display:block;margin-top:.22rem;overflow:hidden;color:var(--dim);font:400 .48rem 'Outfit',sans-serif;text-overflow:ellipsis;white-space:nowrap}
 #panel .diff-story-copy small span{color:var(--story-color,var(--muted))}
 #panel .diff-magnitude{padding:.2rem .35rem;border-radius:5px;background:rgba(255,255,255,.045);color:var(--muted);font:500 .46rem 'DM Mono',monospace;white-space:nowrap}
@@ -129,60 +129,87 @@ const PANEL_CSS = `
 #panel .fault-chip[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--chip-color) 15%,transparent);box-shadow:0 0 0 1px var(--chip-color) inset}
 #panel .fault-caption{margin-top:.48rem;padding:.62rem .7rem;border-left:2px solid var(--caption-color,var(--accent,#6ee7b7));border-radius:0 8px 8px 0;
   background:rgba(26,26,38,.76);color:#aaaabd;font-size:.64rem;line-height:1.5}#panel .fault-caption strong{display:block;margin-bottom:.18rem;color:var(--text);font-size:.65rem}
-#panel .drawer-fault{display:none;margin:0 0 .9rem}
-#panel .organ-drawer{position:absolute;z-index:8;inset:0 0 0 auto;width:min(430px,92vw);overflow:auto;
-  padding:1rem 1rem 3rem;background:rgba(18,18,26,.97);border-left:1px solid var(--border);
-  box-shadow:-20px 0 60px rgba(0,0,0,.32);pointer-events:auto;scrollbar-width:thin}
+#panel .drawer-fault{display:none;margin:1rem 0 0}
+#panel .drawer-scrim{display:none}
+#panel .organ-drawer{position:absolute;z-index:8;inset:0 0 0 auto;width:min(470px,94vw);overflow:auto;
+  padding:1.15rem 1.15rem 3.5rem;background:linear-gradient(160deg,rgba(22,22,32,.985),rgba(13,13,20,.985));border-left:1px solid rgba(138,138,165,.28);
+  box-shadow:-28px 0 90px rgba(0,0,0,.44),-1px 0 0 rgba(255,255,255,.025);pointer-events:auto;scrollbar-width:thin}
 #panel .organ-drawer[hidden]{display:none!important}
-#panel .panel-head{position:sticky;z-index:2;top:-1rem;display:grid;grid-template-columns:1fr auto;gap:.8rem;
-  margin:-1rem -1rem .9rem;padding:1rem;background:rgba(18,18,26,.96);border-bottom:1px solid var(--border);
-  backdrop-filter:blur(18px)}
-#panel .panel-kicker{font-family:'DM Mono',monospace;font-size:.6rem;letter-spacing:.13em;
-  text-transform:uppercase;color:var(--accent,#6ee7b7);margin-bottom:.25rem}
+#panel .panel-head{position:sticky;z-index:2;top:-1.15rem;display:grid;grid-template-columns:1fr auto;gap:1rem;
+  margin:-1.15rem -1.15rem 1.05rem;padding:1.15rem;background:rgba(18,18,27,.94);border-bottom:1px solid rgba(138,138,165,.2);backdrop-filter:blur(22px) saturate(1.1)}
+#panel .panel-kicker{margin-bottom:.35rem;color:var(--accent,#6ee7b7);font:500 .52rem 'DM Mono',monospace;letter-spacing:.15em;text-transform:uppercase}
 #panel .organ-title{display:inline-flex;gap:.4rem;align-items:baseline;color:var(--text);text-decoration:none;
-  font-family:'Instrument Serif',serif;font-size:1.35rem;line-height:1.1}
+  font-family:'Instrument Serif',serif;font-size:1.65rem;line-height:1.05}
 #panel .organ-title:hover{text-decoration:underline;text-decoration-color:var(--accent,#6ee7b7);text-underline-offset:4px}
-#panel .organ-metaphor{display:block;margin-top:.22rem;color:var(--muted);font-size:.72rem}
-#panel .panel-close{width:2rem;height:2rem;border:1px solid var(--border);border-radius:50%;background:var(--surface2);
+#panel .organ-metaphor{display:block;max-width:42ch;margin-top:.3rem;color:var(--muted);font-size:.72rem;line-height:1.35}
+#panel .panel-close{display:grid;width:38px;height:38px;place-items:center;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.035);
   color:var(--muted);font:1rem/1 'Outfit',sans-serif;cursor:pointer}
 #panel .panel-close:hover{color:var(--text);border-color:var(--muted)}
-#panel .analysis-card{padding:1rem;margin-bottom:1rem;border:1px solid var(--border);border-radius:12px;
-  background:linear-gradient(145deg,rgba(110,231,183,.07),rgba(18,18,26,.2))}
-#panel .analysis-label{display:block;margin-bottom:.5rem;color:var(--muted);font-family:'DM Mono',monospace;
-  font-size:.59rem;letter-spacing:.12em;text-transform:uppercase}
-#panel .analysis-copy{color:#b8b8c9;font-size:.82rem;line-height:1.62}
-#panel .analysis-copy strong{color:var(--text);font-weight:650}
+#panel .analysis-card{position:relative;padding:1.15rem 1.2rem 1.25rem;margin-bottom:1.35rem;border:1px solid rgba(138,138,165,.22);border-radius:14px;
+  background:linear-gradient(145deg,rgba(110,231,183,.075),rgba(22,22,32,.2) 55%);box-shadow:0 1px 0 rgba(255,255,255,.025) inset}
+#panel .analysis-card::before{content:'';position:absolute;inset:-1px auto -1px -1px;width:2px;border-radius:14px 0 0 14px;background:linear-gradient(var(--accent,#6ee7b7),transparent 82%)}
+#panel .analysis-label{display:block;margin-bottom:.72rem;color:var(--muted);font:500 .52rem 'DM Mono',monospace;letter-spacing:.14em;text-transform:uppercase}
+#panel .analysis-copy{max-width:48ch;color:#b7b7c8;font-size:.84rem;line-height:1.7}
+#panel .analysis-copy strong{display:block;margin-bottom:.58rem;color:var(--text);font:400 1.17rem/1.28 'Instrument Serif',serif;letter-spacing:.006em}
 #panel .analysis-copy em{color:#d1d1df}
-#panel .rows-label{margin:0 0 .55rem;color:var(--muted);font-family:'DM Mono',monospace;
-  font-size:.59rem;letter-spacing:.1em;text-transform:uppercase}
-#panel .harness-rows{list-style:none;display:grid;gap:.5rem}
-#panel .harness-row{display:grid;grid-template-columns:minmax(7.5rem,.8fr) minmax(0,1.4fr);gap:.45rem .7rem;
-  padding:.7rem;border:1px solid var(--border);border-left:2px solid var(--h-color,var(--border));
-  border-radius:9px;background:rgba(26,26,38,.62);color:var(--text);text-decoration:none;transition:.18s ease}
-#panel .harness-row:hover{border-color:var(--h-color);background:var(--surface2);transform:translateX(-2px)}
+#panel .rows-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;margin:0 .1rem .72rem}
+#panel .rows-label{display:block;color:var(--text);font:600 .65rem 'Outfit',sans-serif}
+#panel .rows-intro{margin:.18rem 0 0;color:var(--dim);font:400 .49rem 'DM Mono',monospace;letter-spacing:.02em}
+#panel .rows-count{flex:0 0 auto;color:var(--dim);font:400 .49rem 'DM Mono',monospace}
+#panel .harness-rows{list-style:none;display:grid;gap:.52rem}
+#panel .harness-row{display:grid;grid-template-columns:minmax(7.8rem,.72fr) minmax(0,1.45fr);gap:.5rem .8rem;min-height:76px;align-items:center;
+  padding:.72rem .78rem;border:1px solid rgba(138,138,165,.2);border-left:2px solid var(--h-color,var(--border));border-radius:10px;
+  background:rgba(255,255,255,.022);color:var(--text);text-decoration:none;transition:border-color .18s ease,background .18s ease,transform .18s ease}
+#panel .harness-row:hover{border-color:color-mix(in srgb,var(--h-color) 65%,var(--border));background:rgba(255,255,255,.045);transform:translateX(-2px)}
 #panel .harness-row.is-current{box-shadow:0 0 0 1px var(--h-color) inset}
 #panel .harness-row.is-compare{border-right:2px dashed var(--h-color)}
 #panel .row-lead{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem;min-width:0}
-#panel .harness-name{font-weight:650;color:var(--h-color)}
-#panel .standout{color:#aaaabd;font-size:.72rem;line-height:1.45}
+#panel .harness-line{display:flex;max-width:100%;align-items:center;gap:.38rem}#panel .harness-name{overflow:hidden;color:var(--h-color);font-weight:650;text-overflow:ellipsis;white-space:nowrap}
+#panel .row-role{padding:.12rem .27rem;border:1px solid color-mix(in srgb,var(--h-color) 42%,var(--border));border-radius:4px;color:var(--h-color);font:600 .43rem 'DM Mono',monospace;letter-spacing:.04em;text-transform:uppercase}
+#panel .standout{color:#aaaabd;font-size:.7rem;line-height:1.5}
 #panel .gb{display:inline-block;min-width:70px;padding:.18rem .45rem;border-radius:12px;
   font-family:'DM Mono',monospace;font-size:.56rem;font-weight:600;letter-spacing:.03em;text-align:center;text-transform:uppercase}
 #panel .g-exc{background:rgba(110,231,183,.14);color:#6ee7b7;border:1px solid rgba(110,231,183,.35)}
 #panel .g-dev{background:rgba(56,189,248,.1);color:#38bdf8;border:1px solid rgba(56,189,248,.25)}
 #panel .g-bas{background:rgba(122,122,154,.1);color:#7a7a9a;border:1px solid rgba(122,122,154,.3)}
 #panel .g-ves{background:rgba(85,85,106,.12);color:#8a8aa5;border:1px dashed rgba(122,122,154,.4)}
-#panel button:focus-visible,#panel a:focus-visible,.pill:focus-visible{outline:2px solid var(--accent,#6ee7b7);outline-offset:3px}
-@media(max-width:900px){#panel.has-organ .compare-dock{visibility:hidden}#panel.has-organ .organ-nav{visibility:hidden}
-  #panel .compare-help{display:none}#panel .drawer-fault{display:block}}
-@media(max-width:540px){#panel .compare-dock{top:auto;right:.55rem;bottom:calc(7.2rem + env(safe-area-inset-bottom));
-    width:calc(100vw - 1.1rem);max-height:43vh;overflow:auto}
-  #panel .organ-nav{left:.55rem;right:.55rem;bottom:calc(43vh + 7.7rem + env(safe-area-inset-bottom));
-    max-width:calc(100vw - 1.1rem);overflow-x:auto;overflow-y:visible}
-  #panel .metric-ruler{position:fixed;left:.55rem;bottom:calc(43vh + 10.9rem + env(safe-area-inset-bottom));
-    width:calc(100vw - 1.1rem)}
+#panel button:focus-visible,#panel a:focus-visible,#panel summary:focus-visible,.pill:focus-visible{outline:2px solid var(--accent,#6ee7b7);outline-offset:3px}
+#panel.panel-root.has-organ{z-index:7}
+@media(max-width:900px){#panel.has-organ .compare-dock,#panel.has-organ .organ-nav{visibility:hidden}
+  #panel .drawer-fault{display:block}}
+@media(max-width:540px){
+  #panel .compare-dock{top:auto;right:.55rem;bottom:calc(7.15rem + env(safe-area-inset-bottom));width:calc(100vw - 1.1rem);
+    max-height:39dvh;padding:.72rem;overflow:auto;border-radius:16px}
+  #panel .compare-head{gap:.55rem}#panel .compare-heading{gap:.55rem}#panel .vs-mark{width:34px;height:34px}
+  #panel .compare-pair{font-size:.72rem}#panel .compare-toggle{min-width:54px;justify-content:center}
+  #panel .diff-overview{margin-top:.68rem;padding-top:.65rem}#panel .diff-heading{align-items:center;margin-bottom:.5rem}
+  #panel .diff-heading h2{font-size:1rem}#panel .blink-hint{font-size:.46rem}
+  #panel .diff-stories{display:grid;grid-template-columns:none;grid-auto-columns:min(78vw,300px);grid-auto-flow:column;
+    gap:.45rem;overflow-x:auto;padding:3px 3px .42rem;scroll-snap-type:x proximity;scrollbar-width:thin}
+  #panel .diff-story{grid-template-columns:auto minmax(0,1fr) auto;min-height:70px;padding:.55rem;scroll-snap-align:start}
+  #panel .diff-story-copy strong{overflow:visible;font-size:.58rem;line-height:1.38;text-overflow:clip;white-space:normal}
+  #panel .diff-story-copy small{font-size:.48rem}#panel .diff-arrow{display:none}#panel .diff-magnitude{font-size:.44rem}
+  #panel .disclosure-summary{min-height:44px;padding:.48rem .08rem}#panel .compare-disclosure{margin-top:.38rem}
+  #panel .vs-choices{padding-bottom:.4rem}#panel .fault-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.42rem;scrollbar-width:thin}
+  #panel .organ-nav{left:.55rem;right:.55rem;bottom:calc(36dvh + 7.75rem + env(safe-area-inset-bottom));
+    max-width:calc(100vw - 1.1rem);overflow-x:auto;overflow-y:visible;scrollbar-width:none}
   #panel .organ-button{height:44px;max-width:44px}
   #panel .compare-toggle,#panel .vs-choice,#panel .fault-chip,#panel .diff-label,#panel .grade-cell{min-height:44px}
-  #panel .organ-drawer{width:100%;padding-bottom:5rem}#panel .harness-row{grid-template-columns:1fr}}
+  #panel .drawer-scrim{position:absolute;z-index:7;inset:0;display:block;border:0;background:rgba(2,2,7,.6);pointer-events:auto;cursor:default;
+    backdrop-filter:blur(3px)}
+  #panel:not(.has-organ) .drawer-scrim{display:none}
+  #panel .organ-drawer{inset:auto 0 0;width:100%;height:min(78dvh,720px);padding:0 1rem calc(1.5rem + env(safe-area-inset-bottom));
+    border:1px solid rgba(138,138,165,.3);border-bottom:0;border-radius:24px 24px 0 0;box-shadow:0 -22px 80px rgba(0,0,0,.58)}
+  #panel .panel-head{top:0;margin:0 -1rem 1rem;padding:1.35rem 1rem .9rem;border-radius:24px 24px 0 0}
+  #panel .panel-head::before{content:'';position:absolute;top:7px;left:50%;width:42px;height:4px;border-radius:4px;background:#55556a;transform:translateX(-50%)}
+  #panel .panel-kicker{font-size:.5rem}#panel .organ-title{font-size:1.48rem}#panel .panel-close{width:44px;height:44px}
+  #panel .analysis-card{padding:1rem;margin-bottom:1.1rem}#panel .analysis-copy{font-size:.88rem;line-height:1.66}
+  #panel .analysis-copy strong{font-size:1.14rem}#panel .rows-heading{align-items:center}
+  #panel .harness-row{grid-template-columns:1fr;min-height:88px;padding:.78rem}
+  #panel .row-lead{flex-direction:row;align-items:center;justify-content:space-between;gap:.6rem}
+  #panel .harness-line{min-width:0}#panel .standout{font-size:.77rem}
+}
+@media(prefers-reduced-motion:reduce){#panel .diff-story,#panel .harness-row,#panel .summary-arrow,#panel .organ-button,#panel .organ-name{transition:none}}
 `;
 
 function escapeHtml(value) {
@@ -308,10 +335,12 @@ function organRows(data, organ, state) {
     const gradeClass = GRADE_CLASS[grade] || '';
     const current = harness.id === state.harness ? ' is-current' : '';
     const compared = harness.id === state.vs ? ' is-compare' : '';
+    const role = harness.id === state.harness ? 'A · current' : (harness.id === state.vs ? 'B · compare' : '');
     const href = `anatomy.html#${organ.anchor2d || ''}`;
     return `<li><a class="harness-row${current}${compared}" data-row-harness="${escapeHtml(harness.id)}" style="--h-color:${color(harness.color)}"
       href="${escapeHtml(href)}" aria-label="${escapeHtml(`${harness.name}: ${grade}. ${standout}`)}">
-      <span class="row-lead"><span class="harness-name">${escapeHtml(harness.name)}</span>
+      <span class="row-lead"><span class="harness-line"><span class="harness-name">${escapeHtml(harness.name)}</span>
+      ${role ? `<span class="row-role">${escapeHtml(role)}</span>` : ''}</span>
       <span class="gb ${gradeClass}">${escapeHtml(grade)}</span></span>
       <span class="standout">${inlineMarkup(standout)} <span aria-hidden="true">→</span></span>
     </a></li>`;
@@ -452,6 +481,7 @@ export function mountPanel(root, data, api) {
     <div class="organ-nav" data-organ-nav role="navigation" aria-label="Organ systems"></div>
     <div class="compare-dock" data-compare></div>
     <div class="panel-sr" data-panel-live aria-live="polite" aria-atomic="true"></div>
+    <button class="drawer-scrim" type="button" tabindex="-1" data-sheet-dismiss aria-label="Close organ analysis"></button>
     <aside class="organ-drawer" role="dialog" aria-modal="false" aria-labelledby="panel-organ-title" hidden>
       <header class="panel-head">
         <div><div class="panel-kicker">Cross-harness anatomy</div><div data-panel-title></div></div>
@@ -591,7 +621,7 @@ export function mountPanel(root, data, api) {
   function onClick(event) {
     const target = event.target.closest('button,a');
     if (!target) return;
-    if (target.matches('[data-close]')) { close(); return; }
+    if (target.matches('[data-close],[data-sheet-dismiss]')) { close(); return; }
     if (target.matches('[data-compare-toggle]')) {
       const state = api.getState();
       if (state.vs) api.dispatch({ vs: null });
@@ -753,10 +783,12 @@ export function mountPanel(root, data, api) {
       <span aria-hidden="true">↗</span></a>
       <span class="organ-metaphor">${escapeHtml(organ.metaphor)}</span>`;
     body.innerHTML = `<section class="analysis-card" aria-labelledby="analysis-label">
-      ${divergenceCaption(data, activeDivergence(data, state), 'drawer-fault')}
       <span class="analysis-label" id="analysis-label">The so what · cross-harness analysis</span>
-      <p class="analysis-copy">${analysisMarkup(organ.analysis)}</p></section>
-      <div class="rows-label">Every harness · grade and standout adaptation</div>
+      <p class="analysis-copy">${analysisMarkup(organ.analysis)}</p>
+      ${divergenceCaption(data, activeDivergence(data, state), 'drawer-fault')}</section>
+      <div class="rows-heading"><div><span class="rows-label">Adaptations across the field</span>
+        <p class="rows-intro">Grade first · standout evidence second</p></div>
+        <span class="rows-count">${escapeHtml(`${(data.harnesses || []).length} harnesses`)}</span></div>
       <ul class="harness-rows">${organRows(data, organ, state)}</ul>`;
     lastState = { organ: organ.id, harness: state?.harness || null };
     if (pendingPanelFocus) {
