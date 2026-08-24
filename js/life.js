@@ -53,6 +53,16 @@ function smootherstep(from, to, n) {
   return u * u * u * (u * (u * 6 - 15) + 10);
 }
 
+function plateau(n, riseFrom, riseTo, fallFrom, fallTo) {
+  return smootherstep(riseFrom, riseTo, n) * (1 - smootherstep(fallFrom, fallTo, n));
+}
+
+function approvalPath(n) {
+  if (n < 0.34) return 0.58 * smootherstep(0, 0.34, n);
+  if (n < 0.68) return 0.58;
+  return 0.58 + 0.42 * smootherstep(0.68, 1, n);
+}
+
 /** A quick systolic contraction followed by a smaller, broader diastolic refill. */
 function cardiacPulse(phase) {
   let x;
@@ -214,9 +224,18 @@ export function idle(pose, t, state, data, idx) {
  *   assemblyProgress?:number,
  *   duration?:number,
  *   station?:string,
+ *   stationProgress?:number,
  *   progress?:number,
  *   variant?:string|null,
- *   packet:null|{organ:string, from:string, to:string, u:number, progress:number, variant:string|null}
+ *   caption?:string|null,
+ *   packet:null|{
+ *     organ:string, from:string, to:string, u:number, progress:number,
+ *     stationProgress:number, variant:string|null, intensity:number, scale:number,
+ *     opacity:number, gate:string|null, gateProgress:number, hold:number, stamp:number,
+ *     spill:number, redact:number, substitute:number, breakerCount:number,
+ *     breakerPulse:number, compression:number, outside:number, tile:number,
+ *     fade:number, persistentSeed:number
+ *   }
  * }}
  */
 export function sequence(name, u, state, data) {
@@ -244,22 +263,117 @@ export function sequence(name, u, state, data) {
     const to = TURN_ROUTE[leg + 1];
     const harness = typeof state?.harness === 'string' ? state.harness : '';
     const variant = data?.turn?.[to]?.[harness] ?? null;
+    const caption = data?.standouts?.[to]?.[harness] ?? null;
+    let packetPosition = smootherstep(0, 1, legProgress);
+    let packetIntensity = 1;
+    let packetScale = 1;
+    let packetOpacity = 1;
+    let gate = null;
+    let gateProgress = 0;
+    let hold = 0;
+    let stamp = 0;
+    let spill = 0;
+    let redact = 0;
+    let substitute = 0;
+    let breakerCount = 0;
+    let breakerPulse = 0;
+    let compression = 0;
+    let outside = 0;
+    let tile = 0;
+    let fade = 0;
+    let persistentSeed = 0;
+
+    if (to === 'immune') {
+      if (variant === 'kernel') {
+        gate = 'lattice';
+        gateProgress = smootherstep(0.24, 0.76, legProgress);
+        stamp = plateau(legProgress, 0.3, 0.44, 0.62, 0.78);
+        packetIntensity += 0.4 * stamp;
+      } else if (variant === 'approval') {
+        gate = 'membrane';
+        packetPosition = approvalPath(legProgress);
+        gateProgress = smootherstep(0.24, 0.8, legProgress);
+        hold = plateau(legProgress, 0.27, 0.36, 0.66, 0.75);
+        packetIntensity -= 0.28 * hold;
+      } else if (variant === 'trust') {
+        gate = 'none';
+      }
+    } else if (to === 'liver') {
+      if (variant === 'spill') {
+        spill = smootherstep(0.42, 0.88, legProgress);
+      } else if (variant === 'redact') {
+        redact = smootherstep(0.28, 0.78, legProgress);
+        packetScale -= 0.14 * redact;
+      } else if (variant === 'hmac') {
+        substitute = plateau(legProgress, 0.2, 0.34, 0.72, 0.88);
+        packetScale -= 0.08 * substitute;
+      } else if (variant === 'breaker') {
+        const ticks = legProgress * 5;
+        breakerCount = Math.min(4, Math.floor(ticks));
+        const tickPhase = ticks - Math.floor(ticks);
+        breakerPulse = Math.sin(Math.PI * tickPhase);
+        breakerPulse *= breakerPulse;
+      }
+    } else if (to === 'lungs') {
+      if (variant === 'local') {
+        compression = smootherstep(0.28, 0.84, legProgress);
+        packetScale -= 0.44 * compression;
+      } else if (variant === 'server') {
+        const excursion = smootherstep(0.08, 0.92, legProgress);
+        outside = 4 * excursion * (1 - excursion);
+        compression = smootherstep(0.55, 0.96, legProgress);
+        packetScale -= 0.55 * compression;
+      } else if (variant === 'snapcompact') {
+        tile = smootherstep(0.24, 0.72, legProgress);
+        packetScale -= 0.3 * tile;
+      }
+    } else if (to === 'memory') {
+      if (variant === 'transcript') {
+        fade = smootherstep(0.42, 0.96, legProgress);
+        packetOpacity -= 0.82 * fade;
+      } else if (variant === 'learning') {
+        persistentSeed = smootherstep(0.5, 0.9, legProgress);
+      }
+    }
+
     return {
       explodeBias: 0,
-      brainIgnition: 0,
+      brainIgnition: to === 'brain' ? smootherstep(0.72, 1, legProgress) : 0,
+      brainIntensity: 1,
+      organIntensity: 1,
       colorProgress: 1,
       labelOpacity: 1,
       duration: TURN_SECONDS,
       station: to,
+      stationProgress: legProgress,
       progress,
       variant,
+      caption,
       packet: {
         organ: to,
         from,
         to,
-        u: smoothstep(0, 1, legProgress),
+        u: packetPosition,
         progress,
+        stationProgress: legProgress,
         variant,
+        intensity: packetIntensity,
+        scale: packetScale,
+        opacity: packetOpacity,
+        gate,
+        gateProgress,
+        hold,
+        stamp,
+        spill,
+        redact,
+        substitute,
+        breakerCount,
+        breakerPulse,
+        compression,
+        outside,
+        tile,
+        fade,
+        persistentSeed,
       },
     };
   }
