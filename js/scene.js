@@ -323,10 +323,11 @@ export function createScene(canvas, data, opts = {}) {
   }
 
   function resizeBloomTargets(pixelRatio) {
-    const bloomScale = TIERS[tier].bloom;
+    // UnrealBloomPass creates its bright target at half the size passed to setSize().
+    const bloomInputScale = TIERS[tier].bloom * 2;
     bloomPass.setSize(
-      Math.max(1, Math.round(size.w * pixelRatio * bloomScale)),
-      Math.max(1, Math.round(size.h * pixelRatio * bloomScale)),
+      Math.max(1, Math.round(size.w * pixelRatio * bloomInputScale)),
+      Math.max(1, Math.round(size.h * pixelRatio * bloomInputScale)),
     );
   }
 
