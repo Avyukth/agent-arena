@@ -18,7 +18,8 @@ const RULER_METRIC = {
 };
 
 const PANEL_CSS = `
-#panel.panel-root{width:100%;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none}
+#panel.panel-root{width:100%;padding:0;border:0;background:transparent;overflow:visible;visibility:visible;
+  transform:none;transition:none;pointer-events:none}
 #panel .panel-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);
   white-space:nowrap;border:0}
 #panel .organ-nav{position:absolute;z-index:7;left:1rem;right:1rem;bottom:4.15rem;display:flex;align-items:flex-end;
@@ -147,9 +148,14 @@ const PANEL_CSS = `
 #panel button:focus-visible,#panel a:focus-visible,.pill:focus-visible{outline:2px solid var(--claude);outline-offset:3px}
 @media(max-width:900px){#panel.has-organ .compare-dock{visibility:hidden}#panel.has-organ .organ-nav{visibility:hidden}
   #panel .compare-help{display:none}#panel .drawer-fault{display:block}}
-@media(max-width:540px){#panel .compare-dock{top:auto;right:.55rem;bottom:4.1rem;width:calc(100vw - 1.1rem);max-height:43vh;overflow:auto}
-  #panel .organ-nav{left:.55rem;right:.55rem;bottom:48vh;max-width:calc(100vw - 1.1rem);overflow-x:auto;overflow-y:visible}
-  #panel .metric-ruler{position:fixed;left:.55rem;bottom:calc(48vh + 38px);width:calc(100vw - 1.1rem)}
+@media(max-width:540px){#panel .compare-dock{top:auto;right:.55rem;bottom:calc(7.2rem + env(safe-area-inset-bottom));
+    width:calc(100vw - 1.1rem);max-height:43vh;overflow:auto}
+  #panel .organ-nav{left:.55rem;right:.55rem;bottom:calc(43vh + 7.7rem + env(safe-area-inset-bottom));
+    max-width:calc(100vw - 1.1rem);overflow-x:auto;overflow-y:visible}
+  #panel .metric-ruler{position:fixed;left:.55rem;bottom:calc(43vh + 10.9rem + env(safe-area-inset-bottom));
+    width:calc(100vw - 1.1rem)}
+  #panel .organ-button{height:44px;max-width:44px}
+  #panel .compare-toggle,#panel .vs-choice,#panel .fault-chip,#panel .diff-label,#panel .grade-cell{min-height:44px}
   #panel .organ-drawer{width:100%;padding-bottom:5rem}#panel .harness-row{grid-template-columns:1fr}}
 `;
 
@@ -538,7 +544,7 @@ export function mountPanel(root, data, api) {
     if (!blinkPair) return;
     const pair = blinkPair;
     blinkPair = null;
-    api.dispatch(pair, { animate: false, push: false });
+    api.dispatch(pair, { animate: false, url: 'none' });
   }
 
   function onKeydown(event) {
@@ -567,7 +573,7 @@ export function mountPanel(root, data, api) {
       if (!state.vs || state.vs === state.harness || !data.byHarness?.[state.vs]) return;
       event.preventDefault();
       blinkPair = { harness: state.harness, vs: state.vs };
-      api.dispatch({ harness: state.vs, vs: state.harness }, { animate: false, push: false });
+      api.dispatch({ harness: state.vs, vs: state.harness }, { animate: false, url: 'none' });
     }
   }
 
