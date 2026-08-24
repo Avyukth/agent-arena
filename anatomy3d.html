@@ -55,6 +55,8 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 .pill[aria-pressed="true"]{box-shadow:0 0 0 2px currentColor inset}
 #identity{position:absolute;left:1rem;top:1rem;max-width:min(46ch,60vw);font-family:'Instrument Serif',serif;font-style:italic;font-size:1rem;color:var(--text)}
 #prov{font-family:'DM Mono',monospace;font-size:0.64rem;color:var(--dim);font-style:normal;margin-top:.3rem}
+#opening-caption{position:absolute;left:50%;bottom:5.2rem;width:min(34rem,calc(100% - 2rem));transform:translateX(-50%);text-align:center;font-family:'Instrument Serif',serif;font-size:clamp(1.15rem,2.5vw,1.7rem);font-style:italic;line-height:1.25;color:var(--text);opacity:0;transition:opacity .35s ease;pointer-events:none;text-wrap:balance}
+#opening-caption.on{opacity:1}
 #panel{position:absolute;right:0;top:0;bottom:0;width:min(380px,86vw);background:var(--surface);border-left:1px solid var(--border);padding:1rem;overflow:auto;font-size:0.8rem}
 #panel h3{font-size:0.95rem;margin-bottom:.4rem}
 #panel .analysis{color:var(--muted);margin-bottom:.6rem}
@@ -64,7 +66,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 #fallback a{color:var(--claude)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:390px){.lbl .metaphor{display:none}}
-@media (prefers-reduced-motion: reduce){#labels{transition:none}}
+@media (prefers-reduced-motion: reduce){#labels,#opening-caption{transition:none}}
 </style>
 </head>
 <body>
@@ -81,6 +83,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
   <canvas id="c"></canvas>
   <div id="labels" class="label-layer" data-labels aria-hidden="true"></div>
   <div id="identity"><span id="identity-text"></span><div id="prov"></div></div>
+  <div id="opening-caption" aria-hidden="true">The model is the brain. Everything else is the body.</div>
   <div id="hud"></div>
   <div id="panel"></div>
   <div id="fallback">
@@ -113,10 +116,11 @@ const LOCKED_TIER = requestedTier && Object.prototype.hasOwnProperty.call(TIERS,
 const STARTING_TIER = LOCKED_TIER ||
   (matchMedia('(pointer: coarse)').matches || innerWidth < 768 ? 'T2' : 'T1');
 document.documentElement.dataset.tier = STARTING_TIER;
+const reducedMotionMedia = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------------------------------------------------------------- AppState + reducer
 // The shell is the ONLY reducer. The scene never mutates state (BUILD-NOTES §1).
-let state = initialState({ reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches });
+let state = initialState({ reducedMotion: reducedMotionMedia.matches });
 let scene = null;
 let panel = null;
 
@@ -190,7 +194,7 @@ function urlModeFor(patch, previous, next) {
 }
 
 /** Apply a patch. `animate` decides whether a harness change morphs or snaps. */
-function dispatch(patch, { animate = true, url = 'auto' } = {}) {
+function dispatch(patch, { animate = true, url = 'auto', paint = true } = {}) {
   const previous = state;
   const next = { ...state, ...patch };
   const harnessChanged = patch.harness && patch.harness !== state.harness;
@@ -205,8 +209,10 @@ function dispatch(patch, { animate = true, url = 'auto' } = {}) {
   const mode = url === 'auto' ? urlModeFor(patch, previous, next) : url;
   if (!TEST && mode === 'push') pushHash(toHash(state));
   else if (!TEST && mode === 'replace') replaceHashThrottled(toHash(state));
-  paintHud();
-  panel && panel.update(state);
+  if (paint) {
+    paintHud();
+    panel && panel.update(state);
+  }
 }
 
 // ---------------------------------------------------------------- quality governor (BUILD-NOTES §6)
@@ -277,6 +283,7 @@ const clock = { t: 0, last: null, raf: 0 };
 function frame(now) {
   if (clock.last !== null) clock.t += Math.min((now - clock.last) / 1000, 1 / 30);
   clock.last = now;
+  updateAutomation();
   sampleQuality();
   if (scene) { scene.render(state, clock.t); paintLabels(scene.getLabelPositions()); }
   clock.raf = requestAnimationFrame(frame);
@@ -288,6 +295,76 @@ document.addEventListener('visibilitychange', () => {
 });
 if (document.readyState === 'complete') resetQualityWindow();
 else addEventListener('load', resetQualityWindow, { once: true });
+
+// ---------------------------------------------------------------- opening + attract
+const openingCaption = document.getElementById('opening-caption');
+const automation = {
+  active: false,
+  stopped: false,
+  phase: 'idle',
+  openingAt: 0,
+  nextHarnessAt: 0,
+};
+
+function disarmAutomationStop() {
+  removeEventListener('pointerdown', stopAutomation, true);
+  removeEventListener('keydown', stopAutomation, true);
+  removeEventListener('wheel', stopAutomation, true);
+}
+
+function stopAutomation() {
+  if (automation.stopped) return;
+  automation.stopped = true;
+  automation.active = false;
+  automation.phase = 'idle';
+  disarmAutomationStop();
+  openingCaption.classList.remove('on');
+  if (state.sequence?.name === 'assemble') {
+    dispatch({ sequence: null }, { url: 'none' });
+  }
+}
+
+function startOpening() {
+  if (TEST || HAS_INITIAL_HASH || state.reducedMotion || automation.stopped) return;
+  automation.active = true;
+  automation.phase = 'opening';
+  automation.openingAt = clock.t;
+  openingCaption.classList.add('on');
+  addEventListener('pointerdown', stopAutomation, { capture: true, passive: true });
+  addEventListener('keydown', stopAutomation, { capture: true });
+  addEventListener('wheel', stopAutomation, { capture: true, passive: true });
+  dispatch({ sequence: { name: 'assemble', u: 0 } }, { url: 'none' });
+}
+
+function updateAutomation() {
+  if (!automation.active || automation.stopped) return;
+  if (automation.phase === 'opening') {
+    const u = clamp01((clock.t - automation.openingAt) / 2.5);
+    dispatch({ sequence: { name: 'assemble', u } }, { url: 'none', paint: false });
+    if (u >= 1) {
+      automation.phase = 'attract';
+      automation.nextHarnessAt = automation.openingAt + 5;
+      openingCaption.classList.remove('on');
+      dispatch({ sequence: null }, { url: 'none', paint: false });
+    }
+    return;
+  }
+
+  if (automation.phase === 'attract' && clock.t >= automation.nextHarnessAt) {
+    const index = HARNESSES.indexOf(state.harness);
+    const harness = HARNESSES[(index + 1) % HARNESSES.length];
+    automation.nextHarnessAt += 2.5;
+    dispatch({ harness }, { url: 'none' });
+  }
+}
+
+reducedMotionMedia.addEventListener('change', (event) => {
+  dispatch({
+    reducedMotion: event.matches,
+    ...(event.matches ? { morph: null } : {}),
+  }, { url: 'none' });
+  if (event.matches) stopAutomation();
+});
 
 // ---------------------------------------------------------------- labels
 const labelEls = new Map();
@@ -420,6 +497,7 @@ function boot() {
   const forceFail = q.get('nowebgl') === '1';
   scene = createScene(canvas, DATA, { tier: STARTING_TIER, forceFail });
   scene.addEventListener('webglfailed', (e) => {
+    stopAutomation();
     document.getElementById('fallback').classList.add('on');
     canvas.style.display = 'none';
     console.warn('webglfailed:', e.detail && e.detail.reason);
@@ -449,6 +527,7 @@ function boot() {
     labelLayer.classList.add('on');
   });
 
+  startOpening();
   if (!TEST) clock.raf = requestAnimationFrame(frame);
   else scene.render(state, 0);
 }
