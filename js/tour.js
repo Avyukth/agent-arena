@@ -1,5 +1,5 @@
 /**
- * tour.js — OWNER: cod-D.  (Phase-0 walking-skeleton stub.)
+ * tour.js — OWNER: cod-D.
  *
  * The guided tour is DATA, not choreography: a list of AppState keyframes the shell plays on
  * the virtual clock. The five middle beats come straight from ANATOMY.md's five divergences
@@ -13,17 +13,37 @@
 /** @param {object} data DATA payload → @returns {TourBeat[]} */
 export function buildTour(data) {
   const beats = [
-    { state: { sequence: { name: 'assemble', u: 0 }, harness: 'claude' },
-      caption: 'The model is the brain. Everything else is the body.', dur: 3 },
+    {
+      state: {
+        harness: 'claude', vs: null, organ: null, explode: 0,
+        sequence: { name: 'assemble', u: 0 },
+      },
+      caption: 'The model is the brain. Everything else is the body.',
+      dur: 2.5,
+    },
   ];
-  for (const d of data?.divergences || []) {
+  const divergences = Array.isArray(data?.divergences) ? data.divergences : [];
+  for (let i = 0; i < Math.min(5, divergences.length); i++) {
+    const d = divergences[i];
     beats.push({
       state: { harness: d.a, vs: d.b, organ: d.organ, explode: 0, sequence: null },
-      caption: `${d.n}. ${d.title} — ${d.text}`.slice(0, 240),
+      caption: d.text,
       dur: 6,
     });
   }
-  beats.push({ state: { explode: 1, vs: null, organ: null }, caption: 'Thirteen organ systems.', dur: 4 });
+  beats.push({
+    state: { harness: 'claude', vs: null, organ: null, explode: 1, sequence: null },
+    caption: 'Thirteen organ systems. Eight bodies. No single body plan.',
+    dur: 4,
+  });
+  beats.push({
+    state: {
+      harness: 'claude', vs: null, organ: null, explode: 0,
+      sequence: { name: 'assemble', u: 1 },
+    },
+    caption: 'The model is the brain. The harness is the body.',
+    dur: 4,
+  });
   return beats;
 }
 
