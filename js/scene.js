@@ -247,6 +247,8 @@ export function createScene(canvas, data, opts = {}) {
   renderer.setSize(size.w, size.h, false);
   let lastState = null;
   let lastT = 0;
+  let contextLost = false;
+  let disposed = false;
   let hovered = null;
   let dispatchedHover = null;
   let hoverDispatchPending = false;
@@ -297,6 +299,14 @@ export function createScene(canvas, data, opts = {}) {
     outputPass = null;
   }
 
+  function abandonLostComposer() {
+    // A lost context already reclaimed these GPU objects; disposing them through the
+    // restored context would issue invalid cross-context deletes.
+    composer = null;
+    bloomPass = null;
+    outputPass = null;
+  }
+
   function buildComposer() {
     disposeComposer();
     composer = new EffectComposer(renderer); // Composer and bloom targets are HalfFloatType.
@@ -328,6 +338,7 @@ export function createScene(canvas, data, opts = {}) {
   }
 
   function scheduleComposerResize() {
+    if (contextLost || disposed) return;
     if (composerResizeTimer) clearTimeout(composerResizeTimer);
     composerResizeTimer = setTimeout(applyComposerSize, 120);
   }
@@ -339,7 +350,7 @@ export function createScene(canvas, data, opts = {}) {
   function applyTierPresentation() {
     const settings = TIERS[tier];
     renderer.shadowMap.enabled = settings.shadows;
-    bloomPass.enabled = settings.bloom > 0;
+    if (bloomPass) bloomPass.enabled = settings.bloom > 0;
     setObjectsVisible(pulseObjects, settings.pulses);
     setObjectsVisible(coronaObjects, settings.coronas);
     document.documentElement.dataset.tier = tier;
@@ -434,10 +445,32 @@ export function createScene(canvas, data, opts = {}) {
   function onPointerLeave() {
     queueHover(null);
   }
+
+  function onContextLost(event) {
+    event.preventDefault();
+    contextLost = true;
+    if (composerResizeTimer) clearTimeout(composerResizeTimer);
+    composerResizeTimer = 0;
+    abandonLostComposer();
+  }
+
+  function onContextRestored() {
+    if (disposed) return;
+    contextLost = false;
+    const pixelRatio = Math.min(size.dpr, TIERS[tier].dpr);
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(size.w, size.h, false);
+    buildComposer();
+    applyTierPresentation();
+    if (lastState) api.render(lastState, lastT);
+  }
   canvas.addEventListener('pointerleave', onPointerLeave);
+  canvas.addEventListener('webglcontextlost', onContextLost, false);
+  canvas.addEventListener('webglcontextrestored', onContextRestored, false);
 
   api.render = function render(state, t) {
     if (!state || typeof t !== 'number') throw new TypeError('render(state, t) requires both');
+    if (disposed) return;
     lastState = state;
     lastT = t;
     const p = poseFor(state, t);
@@ -467,7 +500,7 @@ export function createScene(canvas, data, opts = {}) {
     camera.updateMatrixWorld();
     scene.updateMatrixWorld();
     updateLabels();
-    composer.render(0); // Supplying delta keeps EffectComposer's private wall clock unused.
+    if (!contextLost) composer.render(0); // Explicit delta keeps the private wall clock unused.
     flushHover();
   };
 
@@ -508,16 +541,18 @@ export function createScene(canvas, data, opts = {}) {
     size = { w, h, dpr };
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
+    if (contextLost || disposed) return;
     renderer.setPixelRatio(Math.min(dpr, TIERS[tier].dpr));
     renderer.setSize(w, h, false);   // `false` is LOAD-BEARING: CSS owns layout size
     scheduleComposerResize();
   };
 
   api.setTier = function (next) {
-    if (!TIERS[next]) return;
+    if (!TIERS[next] || disposed) return;
     tier = next;
-    renderer.setPixelRatio(Math.min(size.dpr, TIERS[tier].dpr));
     applyTierPresentation();
+    if (contextLost) return;
+    renderer.setPixelRatio(Math.min(size.dpr, TIERS[tier].dpr));
     scheduleComposerResize();
   };
 
@@ -538,14 +573,27 @@ export function createScene(canvas, data, opts = {}) {
   };
 
   api.dispose = function () {
+    if (disposed) return;
+    disposed = true;
     canvas.removeEventListener('pointerleave', onPointerLeave);
+    canvas.removeEventListener('webglcontextlost', onContextLost, false);
+    canvas.removeEventListener('webglcontextrestored', onContextRestored, false);
     canvas.style.cursor = '';
     if (composerResizeTimer) clearTimeout(composerResizeTimer);
     composerResizeTimer = 0;
     disposeComposer();
     controls.dispose();
-    scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (Array.isArray(o.material)) {
+        for (let i = 0; i < o.material.length; i++) o.material[i].dispose();
+      } else if (o.material) {
+        o.material.dispose();
+      }
+    });
     renderer.dispose();
+    renderer.forceContextLoss();
+    scene.clear();
   };
 
   queueMicrotask(() => api.dispatchEvent(new CustomEvent('ready')));
