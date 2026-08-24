@@ -49,8 +49,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { createOrgans, targetPose } from './organs.js';
+import { createGhost, createOrgans, targetPose } from './organs.js';
 import { idle as idleLife, sequence as seqLife } from './life.js';
+import { diffOrgans } from './diff.js';
 
 /**
  * Canonical harness order. **`data.harnesses` (generated from ANATOMY.md) is AUTHORITATIVE** —
@@ -364,6 +365,30 @@ export function createScene(canvas, data, opts = {}) {
       tether: accent.clone().lerp(voidColor, 0.28),
     };
   }
+  const ghost = createGhost(THREE);
+  const ghostRoot = new THREE.Group();
+  ghostRoot.name = 'compare-ghost-root';
+  ghost.group.visible = true;
+  ghostRoot.add(ghost.group);
+  scene.add(ghostRoot);
+  for (let i = 0; i < ghost.registry.length; i++) {
+    const entry = ghost.registry[i];
+    entry.mesh.material.depthTest = false;
+  }
+  const ghostDiffFlags = Object.create(null);
+  for (let a = 0; a < harnessIds.length; a++) {
+    const harnessA = harnessIds[a];
+    const byPartner = Object.create(null);
+    ghostDiffFlags[harnessA] = byPartner;
+    for (let b = 0; b < harnessIds.length; b++) {
+      const harnessB = harnessIds[b];
+      const differences = diffOrgans(data, harnessA, harnessB);
+      const flags = new Uint8Array(ORGANS.length);
+      for (let i = 0; i < ORGANS.length; i++) flags[i] = differences[ORGANS[i]]?.differs ? 1 : 0;
+      byPartner[harnessB] = flags;
+    }
+  }
+  let ghostMaterialHarness = '';
   let materialHarness = '';
   const labels = ORGANS.map((id) => ({ id, x: 0, y: 0, visible: false }));
   const _v = new THREE.Vector3();                       // preallocated: zero-allocation loop
@@ -613,6 +638,46 @@ export function createScene(canvas, data, opts = {}) {
     pulseMesh.instanceMatrix.needsUpdate = true;
   }
 
+  function updateGhost(state, t, explode) {
+    const partner = state.vs;
+    const visible = !!targetPoses[partner] && partner !== state.harness;
+    ghostRoot.visible = visible;
+    if (!visible) return;
+
+    const ghostPose = targetPoses[partner];
+    const bodyplan = byHarness[partner]?.bodyplan || emptyBodyplan;
+    const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
+    const tether = Math.min(1, Math.max(0, Number(bodyplan.tether) || 0));
+    const offset = tether * 0.62 + explode * 1.1;
+    const flags = ghostDiffFlags[state.harness]?.[partner];
+    ghostRoot.scale.setScalar(0.78 + mass * 0.34);
+
+    if (ghostMaterialHarness !== partner) {
+      ghostMaterialHarness = partner;
+      const visual = harnessVisuals[partner] || harnessVisuals[fallbackHarness];
+      for (let i = 0; i < ghost.registry.length; i++) {
+        ghost.registry[i].mesh.material.color.copy(visual.accent);
+        ghost.registry[i].mesh.material.emissive.copy(visual.accent);
+      }
+    }
+    for (let i = 0; i < ghost.registry.length; i++) {
+      const entry = ghost.registry[i];
+      const differs = !!flags?.[i];
+      const pulse = differs && !state.reducedMotion
+        ? 0.88 + Math.sin(t * 4.8 + i * 0.37) * 0.12
+        : (differs ? 1 : 0.4);
+      entry.mesh.scale.setScalar(ghostPose[i * 3]);
+      entry.mesh.position.set(
+        entry.basePos[0] + entry.explodeDir[0] * offset,
+        entry.basePos[1] + entry.explodeDir[1] * offset,
+        entry.basePos[2] + entry.explodeDir[2] * offset,
+      );
+      entry.mesh.userData.differs = differs;
+      entry.mesh.material.opacity = 0.72 * pulse;
+      entry.mesh.material.emissiveIntensity = differs ? 0.42 : 0.08;
+    }
+  }
+
   function setOrganEmissive(mesh, intensity) {
     const material = mesh.material;
     if (Array.isArray(material)) {
@@ -716,6 +781,7 @@ export function createScene(canvas, data, opts = {}) {
     registry[ORGAN_INDEX.skin].parts.armor.visible = false;
     updateTethers(bodyplan, explode);
     updatePulses(p);
+    updateGhost(state, t, explode);
     brain.material.emissiveIntensity = 1.7 + (seq ? seq.brainIgnition * 0.8 : 0);
 
     controls.enableDamping = !state.reducedMotion;
