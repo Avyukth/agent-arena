@@ -418,8 +418,9 @@ reducedMotionMedia.addEventListener('change', (event) => {
 // ---------------------------------------------------------------- labels
 const labelEls = new Map();
 const labelOffsets = new Map();
-const DEFAULT_LABEL_OFFSET = { x: 10, fixedY: null, width: 0 };
+const DEFAULT_LABEL_OFFSET = { x: 10, y: -8, width: 0, height: 0 };
 let labelLayoutWidth = 0;
+let labelLayoutBottom = 0;
 let labelsReady = false;
 let labelLayoutTimer = 0;
 for (const id of ORGANS) {
@@ -460,6 +461,7 @@ function layoutLabels(positions) {
   const hudHeight = document.getElementById('hud').offsetHeight;
   const safeHeight = Math.max(120, height - hudHeight - 16);
   labelLayoutWidth = width;
+  labelLayoutBottom = safeHeight;
   labelOffsets.clear();
   const lanes = { left: [], right: [] };
 
@@ -489,7 +491,12 @@ function layoutLabels(positions) {
         : item.anchorX + 12;
       const x = Math.min(width - item.width - 6, Math.max(6, preferredX));
       const y = Math.min(safeHeight - item.height - 6, Math.max(6, item.y));
-      labelOffsets.set(item.id, { x: x - item.anchorX, fixedY: y, width: item.width });
+      labelOffsets.set(item.id, {
+        x: x - item.anchorX,
+        y: y - item.anchorY,
+        width: item.width,
+        height: item.height,
+      });
     }
   }
 }
@@ -505,7 +512,10 @@ function paintLabels(positions) {
       const x = Math.round(offset.width
         ? Math.min(labelLayoutWidth - offset.width - 6, Math.max(6, rawX))
         : rawX);
-      const y = Math.round(offset.fixedY === null ? p.y - 8 : offset.fixedY);
+      const rawY = p.y + offset.y;
+      const y = Math.round(offset.height
+        ? Math.min(labelLayoutBottom - offset.height - 6, Math.max(6, rawY))
+        : rawY);
       el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     }
   }
