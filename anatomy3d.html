@@ -47,7 +47,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 
 #labels{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s ease}
 #labels.on{opacity:1}
-.lbl{position:absolute;transform:translate3d(0,0,0);font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--muted);white-space:nowrap;will-change:transform;text-shadow:0 1px 3px #000}
+.lbl{position:absolute;top:0;left:0;transform:translate3d(0,0,0);font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--muted);white-space:nowrap;will-change:transform;text-shadow:0 1px 3px #000}
 .lbl b{color:var(--text);font-weight:500}
 
 #hud{position:absolute;left:1rem;bottom:1rem;right:1rem;display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center}
@@ -63,6 +63,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 #fallback.on{display:grid}
 #fallback a{color:var(--claude)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:390px){.lbl .metaphor{display:none}}
 @media (prefers-reduced-motion: reduce){#labels{transition:none}}
 </style>
 </head>
@@ -78,7 +79,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 
 <div id="stage">
   <canvas id="c"></canvas>
-  <div id="labels" aria-hidden="true"></div>
+  <div id="labels" class="label-layer" data-labels aria-hidden="true"></div>
   <div id="identity"><span id="identity-text"></span><div id="prov"></div></div>
   <div id="hud"></div>
   <div id="panel"></div>
@@ -290,21 +291,108 @@ else addEventListener('load', resetQualityWindow, { once: true });
 
 // ---------------------------------------------------------------- labels
 const labelEls = new Map();
+const labelOffsets = new Map();
+const DEFAULT_LABEL_OFFSET = { x: 10, y: -8 };
+let labelsReady = false;
+let labelLayoutTimer = 0;
 for (const id of ORGANS) {
   const o = DATA.byOrgan[id];
   const el = document.createElement('div');
   el.className = 'lbl';
-  el.innerHTML = `<b>${o ? o.name : id}</b> — ${o ? o.metaphor : ''}`;
+  const name = document.createElement('b');
+  name.textContent = o ? o.name : id;
+  const metaphor = document.createElement('span');
+  metaphor.className = 'metaphor';
+  metaphor.textContent = ` — ${o ? o.metaphor : ''}`;
+  el.append(name, metaphor);
   labelLayer.appendChild(el);
   labelEls.set(id, el);
 }
+
+function placeLabelLane(items, height) {
+  const GAP = 4;
+  const EDGE = 6;
+  items.sort((a, b) => a.preferredY - b.preferredY);
+  let cursor = EDGE;
+  for (const item of items) {
+    item.y = Math.max(item.preferredY, cursor);
+    cursor = item.y + item.height + GAP;
+  }
+  cursor = height - EDGE;
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i];
+    item.y = Math.min(item.y, cursor - item.height);
+    cursor = item.y - GAP;
+  }
+}
+
+function layoutLabels(positions) {
+  const width = labelLayer.clientWidth;
+  const height = labelLayer.clientHeight;
+  if (!width || !height) return;
+  labelOffsets.clear();
+  const lanes = { left: [], right: [] };
+
+  for (const p of positions) {
+    if (!p.visible) continue;
+    const el = labelEls.get(p.id);
+    if (!el) continue;
+    const side = p.x < width / 2 ? 'left' : 'right';
+    const item = {
+      id: p.id,
+      anchorX: p.x,
+      anchorY: p.y,
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+      preferredY: p.y - el.offsetHeight / 2,
+      side,
+      y: 0,
+    };
+    lanes[side].push(item);
+  }
+
+  for (const items of Object.values(lanes)) {
+    placeLabelLane(items, height);
+    for (const item of items) {
+      const preferredX = item.side === 'left'
+        ? item.anchorX - item.width - 12
+        : item.anchorX + 12;
+      const x = Math.min(width - item.width - 6, Math.max(6, preferredX));
+      const y = Math.min(height - item.height - 6, Math.max(6, item.y));
+      labelOffsets.set(item.id, { x: x - item.anchorX, y: y - item.anchorY });
+    }
+  }
+}
+
 function paintLabels(positions) {
   for (const p of positions) {
     const el = labelEls.get(p.id);
     if (!el) continue;
     el.style.visibility = p.visible ? 'visible' : 'hidden';
-    if (p.visible) el.style.transform = `translate3d(${p.x + 10}px, ${p.y - 8}px, 0)`;
+    if (p.visible) {
+      const offset = labelOffsets.get(p.id) || DEFAULT_LABEL_OFFSET;
+      const x = Math.round(p.x + offset.x);
+      const y = Math.round(p.y + offset.y);
+      el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    }
   }
+}
+
+function runLabelLayout() {
+  if (!labelsReady || !scene) return;
+  scene.render(state, clock.t);
+  const positions = scene.getLabelPositions();
+  layoutLabels(positions);
+  paintLabels(positions);
+}
+
+function scheduleLabelLayout() {
+  if (!labelsReady) return;
+  if (labelLayoutTimer) clearTimeout(labelLayoutTimer);
+  labelLayoutTimer = setTimeout(() => {
+    labelLayoutTimer = 0;
+    runLabelLayout();
+  }, 120);
 }
 
 // ---------------------------------------------------------------- HUD
@@ -344,6 +432,7 @@ function boot() {
     if (Math.abs(w - (ro._w || 0)) < 2 && Math.abs(h - (ro._h || 0)) < 2) return;
     ro._w = w; ro._h = h;
     scene.resize(w, h, window.devicePixelRatio || 1);
+    scheduleLabelLayout();
   });
   ro.observe(stage);
   scene.resize(stage.clientWidth, stage.clientHeight, window.devicePixelRatio || 1);
@@ -354,7 +443,11 @@ function boot() {
   dispatch(fromHash(), { animate: false, url: 'none' });
   addEventListener('popstate', () => dispatch(fromHash(), { animate: false, url: 'none' }));
 
-  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => labelLayer.classList.add('on'));
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+    labelsReady = true;
+    runLabelLayout();
+    labelLayer.classList.add('on');
+  });
 
   if (!TEST) clock.raf = requestAnimationFrame(frame);
   else scene.render(state, 0);
