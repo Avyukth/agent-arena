@@ -138,9 +138,23 @@ export function createScene(canvas, data, opts = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0a0f);
   scene.fog = new THREE.FogExp2(0x0a0a0f, 0.045);
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  const BASE_CAMERA_FOV = 45;
+  const BASE_CAMERA_TAN = Math.tan(THREE.MathUtils.degToRad(BASE_CAMERA_FOV * 0.5));
+  const camera = new THREE.PerspectiveCamera(BASE_CAMERA_FOV, 1, 0.1, 100);
   camera.position.set(0, 0.3, 4.2);
+  const previousTouchAction = canvas.style.touchAction;
+  const previousUserSelect = canvas.style.userSelect;
+  const previousWebkitUserSelect = canvas.style.webkitUserSelect;
   const controls = new OrbitControls(camera, canvas);
+  // OrbitControls installs `touch-action:none`. Let vertical gestures remain native page
+  // scroll while horizontal gestures that BEGIN on this canvas are captured for orbit.
+  // The controls bind pointerdown only to their domElement, so a gesture that starts in the
+  // surrounding page can never be promoted into an orbit after it crosses the canvas.
+  canvas.style.touchAction = 'pan-y pinch-zoom';
+  canvas.style.userSelect = 'none';
+  canvas.style.webkitUserSelect = 'none';
+  controls.touches.ONE = THREE.TOUCH.ROTATE;
+  controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
   controls.enableDamping = true;
   controls.dampingFactor = 0.075;
   controls.enablePan = true;
@@ -346,6 +360,7 @@ export function createScene(canvas, data, opts = {}) {
   let lastState = null;
   let lastT = 0;
   let contextLost = false;
+  let controlsEnabledBeforeLoss = true;
   let disposed = false;
   let hovered = null;
   let dispatchedHover = null;
@@ -497,12 +512,16 @@ export function createScene(canvas, data, opts = {}) {
     document.documentElement.dataset.tier = tier;
   }
 
+  function warmPresentationShaders() {
+    // Hidden tier features still need their programs ready before the first harness switch.
+    setObjectsVisible(pulseObjects, true);
+    setObjectsVisible(coronaObjects, true);
+    renderer.compile(scene, camera);
+    applyTierPresentation();
+  }
+
   buildComposer();
-  // Compile every presentation shader once; tiering only hides existing objects afterward.
-  setObjectsVisible(pulseObjects, true);
-  setObjectsVisible(coronaObjects, true);
-  renderer.compile(scene, camera);
-  applyTierPresentation();
+  warmPresentationShaders();
 
   function poseFor(state, t) {
     const target = targetPoses[state.harness] || targetPoses[fallbackHarness];
@@ -515,6 +534,19 @@ export function createScene(canvas, data, opts = {}) {
     }
     idleLife(scratch, t, state, data, ORGAN_INDEX);
     return scratch;
+  }
+
+  function updateHarnessFraming(bodyplan) {
+    const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
+    const massFit = Math.min(1, Math.max(0, (mass - 0.8) / 0.2));
+    const easedFit = massFit * massFit * (3 - 2 * massFit);
+    const portraitFov = camera.aspect < 1
+      ? Math.min(82, THREE.MathUtils.radToDeg(2 * Math.atan(BASE_CAMERA_TAN / camera.aspect)))
+      : BASE_CAMERA_FOV;
+    const fov = BASE_CAMERA_FOV + (portraitFov - BASE_CAMERA_FOV) * easedFit;
+    if (Math.abs(camera.fov - fov) < 1e-6) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
   }
 
   function updateBodyMaterials(state, bodyplan) {
@@ -673,8 +705,9 @@ export function createScene(canvas, data, opts = {}) {
       ghostMaterialHarness = partner;
       const visual = harnessVisuals[partner] || harnessVisuals[fallbackHarness];
       for (let i = 0; i < ghost.registry.length; i++) {
-        ghost.registry[i].mesh.material.color.copy(visual.accent);
-        ghost.registry[i].mesh.material.emissive.copy(visual.accent);
+        const material = ghost.registry[i].mesh.material;
+        material.color.copy(visual.accent);
+        if (material.emissive) material.emissive.copy(visual.accent);
       }
     }
     for (let i = 0; i < ghost.registry.length; i++) {
@@ -749,7 +782,9 @@ export function createScene(canvas, data, opts = {}) {
 
   function onContextLost(event) {
     event.preventDefault();
+    if (!contextLost) controlsEnabledBeforeLoss = controls.enabled;
     contextLost = true;
+    controls.enabled = false;
     if (composerResizeTimer) clearTimeout(composerResizeTimer);
     composerResizeTimer = 0;
     abandonLostComposer();
@@ -758,11 +793,12 @@ export function createScene(canvas, data, opts = {}) {
   function onContextRestored() {
     if (disposed) return;
     contextLost = false;
+    controls.enabled = controlsEnabledBeforeLoss;
     const pixelRatio = Math.min(size.dpr, TIERS[tier].dpr);
-    renderer.setPixelRatio(pixelRatio);
+    if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     renderer.setSize(size.w, size.h, false);
     buildComposer();
-    applyTierPresentation();
+    warmPresentationShaders();
     if (lastState) api.render(lastState, lastT);
   }
   canvas.addEventListener('pointerleave', onPointerLeave);
@@ -780,6 +816,7 @@ export function createScene(canvas, data, opts = {}) {
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
     const bodyplan = byHarness[state.harness]?.bodyplan || emptyBodyplan;
     const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
+    updateHarnessFraming(bodyplan);
     updateBodyMaterials(state, bodyplan);
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
@@ -855,9 +892,11 @@ export function createScene(canvas, data, opts = {}) {
   api.resize = function (w, h, dpr) {
     size = { w, h, dpr };
     camera.aspect = w / Math.max(1, h);
+    updateHarnessFraming(lastState ? byHarness[lastState.harness]?.bodyplan || emptyBodyplan : emptyBodyplan);
     camera.updateProjectionMatrix();
     if (contextLost || disposed) return;
-    renderer.setPixelRatio(Math.min(dpr, TIERS[tier].dpr));
+    const pixelRatio = Math.min(dpr, TIERS[tier].dpr);
+    if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     renderer.setSize(w, h, false);   // `false` is LOAD-BEARING: CSS owns layout size
     scheduleComposerResize();
   };
@@ -867,7 +906,8 @@ export function createScene(canvas, data, opts = {}) {
     tier = next;
     applyTierPresentation();
     if (contextLost) return;
-    renderer.setPixelRatio(Math.min(size.dpr, TIERS[tier].dpr));
+    const pixelRatio = Math.min(size.dpr, TIERS[tier].dpr);
+    if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     scheduleComposerResize();
   };
 
@@ -898,6 +938,9 @@ export function createScene(canvas, data, opts = {}) {
     composerResizeTimer = 0;
     disposeComposer();
     controls.dispose();
+    canvas.style.touchAction = previousTouchAction;
+    canvas.style.userSelect = previousUserSelect;
+    canvas.style.webkitUserSelect = previousWebkitUserSelect;
     scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       if (Array.isArray(o.material)) {
