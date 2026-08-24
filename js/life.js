@@ -223,6 +223,8 @@ export function idle(pose, t, state, data, idx) {
  *   organIntensity?:number,
  *   brainIntensity?:number,
  *   assemblyProgress?:number,
+ *   convergenceProgress?:number,
+ *   neutralMix?:number,
  *   duration?:number,
  *   station?:string,
  *   stationProgress?:number,
@@ -242,15 +244,19 @@ export function idle(pose, t, state, data, idx) {
 export function sequence(name, u, state, data) {
   if (name === 'assemble') {
     const progress = clamp01(u);
+    const convergenceProgress = smootherstep(0, 0.8, progress);
+    const colorProgress = smootherstep(0.24, 0.84, progress);
     const brainIgnition = smootherstep(0.87, 1, progress);
     return {
-      explodeBias: 1 - smootherstep(0, 0.78, progress),
+      explodeBias: 1 - convergenceProgress,
       brainIgnition,
-      brainIntensity: 0.08 + 0.92 * brainIgnition,
-      organIntensity: 0.14 + 0.86 * smootherstep(0.08, 0.76, progress),
-      colorProgress: smootherstep(0.22, 0.82, progress),
+      brainIntensity: 0.05 + 0.95 * brainIgnition,
+      organIntensity: 0.1 + 0.9 * smootherstep(0.06, 0.78, progress),
+      colorProgress,
       labelOpacity: smootherstep(0.72, 0.95, progress),
       assemblyProgress: progress,
+      convergenceProgress,
+      neutralMix: 1 - colorProgress,
       packet: null,
     };
   }
