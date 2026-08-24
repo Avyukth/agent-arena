@@ -39,6 +39,9 @@ const MAX_PULSE_HZ = 2.4;          // dsh: rapid fire, one spawn about every 0.4
 const NEURAL_PULSE_CAPACITY = 4;   // fixed InstancedMesh capacity; inactive slots have intensity 0
 const TURN_SECONDS = 5;
 const TURN_ROUTE = ['brain', 'nervous', 'immune', 'hands', 'liver', 'lungs', 'memory', 'brain'];
+// Unequal legs keep the whole trip at five seconds while giving the signature lungs beat
+// 1.1 seconds to leave the body, compact, and visibly return smaller.
+const TURN_LEG_END = [0.09, 0.24, 0.35, 0.5, 0.72, 0.87, 1];
 
 const phase01 = (n) => n - Math.floor(n);
 const clamp01 = (n) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
@@ -228,6 +231,8 @@ export function idle(pose, t, state, data, idx) {
  *   duration?:number,
  *   station?:string,
  *   stationProgress?:number,
+ *   stationDuration?:number,
+ *   stationIndex?:number,
  *   progress?:number,
  *   variant?:string|null,
  *   caption?:string|null,
@@ -237,7 +242,8 @@ export function idle(pose, t, state, data, idx) {
  *     opacity:number, gate:string|null, gateProgress:number, hold:number, stamp:number,
  *     spill:number, redact:number, substitute:number, breakerCount:number,
  *     breakerPulse:number, compression:number, outside:number, tile:number,
- *     fade:number, persistentSeed:number
+ *     fade:number, persistentSeed:number, externalPhase:string, serverNode:number,
+ *     serverCompaction:number, returnedSmaller:number
  *   }
  * }}
  */
@@ -263,14 +269,19 @@ export function sequence(name, u, state, data) {
   if (name === 'turn') {
     const progress = clamp01(u);
     const legCount = TURN_ROUTE.length - 1;
-    const routeProgress = progress * legCount;
-    const leg = Math.min(legCount - 1, Math.floor(routeProgress));
-    const legProgress = routeProgress - leg;
+    let leg = 0;
+    while (leg < legCount - 1 && progress >= TURN_LEG_END[leg]) leg += 1;
+    const legStart = leg === 0 ? 0 : TURN_LEG_END[leg - 1];
+    const legEnd = TURN_LEG_END[leg];
+    const legProgress = clamp01((progress - legStart) / (legEnd - legStart));
     const from = TURN_ROUTE[leg];
     const to = TURN_ROUTE[leg + 1];
     const harness = typeof state?.harness === 'string' ? state.harness : '';
     const variant = data?.turn?.[to]?.[harness] ?? null;
     const caption = data?.standouts?.[to]?.[harness] ?? null;
+    const liverVariant = data?.turn?.liver?.[harness] ?? null;
+    const lungsVariant = data?.turn?.lungs?.[harness] ?? null;
+    const memoryVariant = data?.turn?.memory?.[harness] ?? null;
     let packetPosition = smootherstep(0, 1, legProgress);
     let packetIntensity = 1;
     let packetScale = 1;
@@ -289,6 +300,46 @@ export function sequence(name, u, state, data) {
     let tile = 0;
     let fade = 0;
     let persistentSeed = 0;
+    let externalPhase = 'none';
+    let serverNode = 0;
+    let serverCompaction = 0;
+    let returnedSmaller = 0;
+
+    // Changes to the packet are cumulative: a redacted or compacted packet must not spring
+    // back to full size at the next organ, and a learned seed remains after memory.
+    if (leg > 3) {
+      if (liverVariant === 'spill') {
+        spill = 1;
+      } else if (liverVariant === 'redact') {
+        redact = 1;
+        packetScale *= 0.86;
+      } else if (liverVariant === 'breaker') {
+        breakerCount = 4;
+      }
+    }
+    if (leg > 4) {
+      if (lungsVariant === 'local') {
+        compression = 1;
+        packetScale *= 0.56;
+      } else if (lungsVariant === 'server') {
+        compression = 1;
+        serverCompaction = 1;
+        returnedSmaller = 1;
+        externalPhase = 'complete';
+        packetScale *= 0.45;
+      } else if (lungsVariant === 'snapcompact') {
+        tile = 1;
+        packetScale *= 0.7;
+      }
+    }
+    if (leg > 5) {
+      if (memoryVariant === 'transcript') {
+        fade = 1;
+        packetOpacity = 0.18;
+      } else if (memoryVariant === 'learning') {
+        persistentSeed = 1;
+      }
+    }
 
     if (to === 'immune') {
       if (variant === 'kernel') {
@@ -310,10 +361,10 @@ export function sequence(name, u, state, data) {
         spill = smootherstep(0.42, 0.88, legProgress);
       } else if (variant === 'redact') {
         redact = smootherstep(0.28, 0.78, legProgress);
-        packetScale -= 0.14 * redact;
+        packetScale *= 1 - 0.14 * redact;
       } else if (variant === 'hmac') {
         substitute = plateau(legProgress, 0.2, 0.34, 0.72, 0.88);
-        packetScale -= 0.08 * substitute;
+        packetScale *= 1 - 0.08 * substitute;
       } else if (variant === 'breaker') {
         const ticks = legProgress * 5;
         breakerCount = Math.min(4, Math.floor(ticks));
@@ -324,15 +375,22 @@ export function sequence(name, u, state, data) {
     } else if (to === 'lungs') {
       if (variant === 'local') {
         compression = smootherstep(0.28, 0.84, legProgress);
-        packetScale -= 0.44 * compression;
+        packetScale *= 1 - 0.44 * compression;
       } else if (variant === 'server') {
-        const excursion = smootherstep(0.08, 0.92, legProgress);
-        outside = 4 * excursion * (1 - excursion);
-        compression = smootherstep(0.55, 0.96, legProgress);
-        packetScale -= 0.55 * compression;
+        const outbound = smootherstep(0.04, 0.3, legProgress);
+        const returning = smootherstep(0.68, 0.96, legProgress);
+        outside = outbound * (1 - returning);
+        serverNode = plateau(legProgress, 0.06, 0.18, 0.88, 0.98);
+        serverCompaction = smootherstep(0.36, 0.62, legProgress);
+        compression = serverCompaction;
+        returnedSmaller = returning;
+        packetScale *= 1 - 0.55 * compression;
+        externalPhase = legProgress < 0.3
+          ? 'outbound'
+          : legProgress < 0.68 ? 'compacting' : legProgress < 0.96 ? 'returning' : 'complete';
       } else if (variant === 'snapcompact') {
         tile = smootherstep(0.24, 0.72, legProgress);
-        packetScale -= 0.3 * tile;
+        packetScale *= 1 - 0.3 * tile;
       }
     } else if (to === 'memory') {
       if (variant === 'transcript') {
@@ -353,6 +411,8 @@ export function sequence(name, u, state, data) {
       duration: TURN_SECONDS,
       station: to,
       stationProgress: legProgress,
+      stationDuration: TURN_SECONDS * (legEnd - legStart),
+      stationIndex: leg,
       progress,
       variant,
       caption,
@@ -381,6 +441,10 @@ export function sequence(name, u, state, data) {
         tile,
         fade,
         persistentSeed,
+        externalPhase,
+        serverNode,
+        serverCompaction,
+        returnedSmaller,
       },
     };
   }
