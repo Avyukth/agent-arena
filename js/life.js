@@ -1,6 +1,6 @@
 /**
- * life.js — OWNER: cod-D.  (Phase-0 walking-skeleton stub: replace the BODIES, never the
- * exported SIGNATURES.)
+ * life.js — OWNER: cod-D. Exported signatures are frozen; motion metadata rides on the
+ * reusable pose array or the sequence frame returned by the existing contract.
  *
  * Responsibility: everything that MOVES — idle life (heartbeat, breathing, neural pulses,
  * helix rotation, immune shimmer) and the scripted sequences ('assemble', 'turn').
@@ -140,7 +140,8 @@ function writeNeuralPulse(pose, slot, pulseIndex, age, travelSeconds, organCount
  * `lungRightInflation`, `dnaRotation`, `immuneShimmer`, and the `neuralPulse*` descriptor
  * without allocating a side structure. Four fixed `neuralPulse{0..3}*` slots expose each
  * pulse's seeded target organ index, raw phase, eased brain-to-organ position, and intensity.
- * Legacy unnumbered `neuralPulse*` properties alias slot 0.
+ * `neuralPulseCount`/`Capacity` stay fixed at four; `neuralPulseActiveCount` carries the
+ * metric-driven visible count. Legacy unnumbered `neuralPulse*` properties alias slot 0.
  *
  * @returns {number[]}      the same `pose` array (identity and numeric length are unchanged)
  */
@@ -191,7 +192,7 @@ export function idle(pose, t, state, data, idx) {
 
   pose.neuralPulseCapacity = NEURAL_PULSE_CAPACITY;
   pose.neuralPulseActiveCount = activeCount;
-  pose.neuralPulseCount = activeCount;
+  pose.neuralPulseCount = NEURAL_PULSE_CAPACITY;
   pose.neuralPulseRate = pulseRate;
   pose.neuralPulseTravelSeconds = travelSeconds;
   pose.neuralPulseSpawnPhase = spawnPhase;
@@ -206,7 +207,7 @@ export function idle(pose, t, state, data, idx) {
 }
 
 /**
- * Scripted sequences, evaluated at progress u ∈ [0,1]. Pure: (name, u) fully determines output.
+ * Scripted sequences, evaluated at progress u ∈ [0,1]. Pure: arguments fully determine output.
  * 'assemble' — organs converge from explode 1 into the current pose; the brain ignites at u≈0.9.
  * 'turn'     — one tool call travels brain → nervous → immune → hands → liver → lungs → memory.
  *
