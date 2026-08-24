@@ -234,6 +234,18 @@ export function createScene(canvas, data, opts = {}) {
     depthWrite: false,
     wireframe: true,
   });
+  function capMaterialBelowBloom(material, ceiling, cacheKey) {
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `outgoingLight = min(outgoingLight, vec3(${ceiling.toFixed(3)}));\n#include <opaque_fragment>`,
+      );
+    };
+    material.customProgramCacheKey = () => cacheKey;
+  }
+  capMaterialBelowBloom(skinMaterial, 0.82, 'skin-bloom-cap-082');
+  capMaterialBelowBloom(seamMaterial, 0.78, 'seam-bloom-cap-078');
+  capMaterialBelowBloom(registry[ORGAN_INDEX.skin].mesh.material, 0.74, 'organ-skin-bloom-cap-074');
   const skinShell = new THREE.Mesh(skinGeometry, skinMaterial);
   const seamLattice = new THREE.Mesh(seamGeometry, seamMaterial);
   skinShell.name = 'armor-shell';
@@ -433,7 +445,7 @@ export function createScene(canvas, data, opts = {}) {
     disposeComposer();
     composer = new EffectComposer(renderer); // Composer and bloom targets are HalfFloatType.
     const renderPass = new RenderPass(scene, camera);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.44, 0.28, 0.98);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.38, 0.22, 1.05);
     outputPass = new OutputPass();
     composer.addPass(renderPass);
     composer.addPass(bloomPass);
@@ -455,7 +467,9 @@ export function createScene(canvas, data, opts = {}) {
     composerResizeTimer = 0;
     if (!composer) return;
     const pixelRatio = Math.min(size.dpr, TIERS[tier].dpr);
-    composer.setPixelRatio(pixelRatio);
+    // Pinned EffectComposer r170 exposes this scalar; setPixelRatio() itself calls
+    // setSize(), so using both public methods would reallocate the entire chain twice.
+    composer._pixelRatio = pixelRatio;
     composer.setSize(size.w, size.h);
     resizeBloomTargets(pixelRatio);
   }
@@ -762,6 +776,7 @@ export function createScene(canvas, data, opts = {}) {
 
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
     const bodyplan = byHarness[state.harness]?.bodyplan || emptyBodyplan;
+    const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
     updateBodyMaterials(state, bodyplan);
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
@@ -776,7 +791,10 @@ export function createScene(canvas, data, opts = {}) {
         r.basePos[2] + r.explodeDir[2] * off,
       );
       const emphasis = r.id === hovered ? 0.75 : r.id === state.organ ? 0.35 : 0;
-      setOrganEmissive(r.mesh, pose[i * 3 + 1] * 1.7 + emphasis);
+      const intensity = r.id === 'skin'
+        ? 0.08 + armor * 0.16 + emphasis * 0.08
+        : pose[i * 3 + 1] * 1.7 + emphasis;
+      setOrganEmissive(r.mesh, intensity);
     }
     registry[ORGAN_INDEX.skin].parts.armor.visible = false;
     updateTethers(bodyplan, explode);
