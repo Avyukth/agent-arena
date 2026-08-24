@@ -48,6 +48,11 @@ function smoothstep(from, to, n) {
   return u * u * (3 - 2 * u);
 }
 
+function smootherstep(from, to, n) {
+  const u = clamp01((n - from) / (to - from));
+  return u * u * u * (u * (u * 6 - 15) + 10);
+}
+
 /** A quick systolic contraction followed by a smaller, broader diastolic refill. */
 function cardiacPulse(phase) {
   let x;
@@ -197,12 +202,16 @@ export function idle(pose, t, state, data, idx) {
  *
  * Assembly also exposes `colorProgress` (0 = neutral gray, 1 = harness color) and
  * `labelOpacity`, allowing scene.js to keep the reverse-explode choreography in this module.
+ * `organIntensity` and `brainIntensity` are absolute 0..1 presentation ramps, not offsets.
  *
  * @returns {{
  *   explodeBias:number,
  *   brainIgnition:number,
  *   colorProgress?:number,
  *   labelOpacity?:number,
+ *   organIntensity?:number,
+ *   brainIntensity?:number,
+ *   assemblyProgress?:number,
  *   duration?:number,
  *   station?:string,
  *   progress?:number,
@@ -213,11 +222,15 @@ export function idle(pose, t, state, data, idx) {
 export function sequence(name, u, state, data) {
   if (name === 'assemble') {
     const progress = clamp01(u);
+    const brainIgnition = smootherstep(0.87, 1, progress);
     return {
-      explodeBias: 1 - smoothstep(0, 0.8, progress),
-      brainIgnition: smoothstep(0.88, 1, progress),
-      colorProgress: smoothstep(0.32, 0.82, progress),
-      labelOpacity: smoothstep(0.68, 0.94, progress),
+      explodeBias: 1 - smootherstep(0, 0.78, progress),
+      brainIgnition,
+      brainIntensity: 0.08 + 0.92 * brainIgnition,
+      organIntensity: 0.14 + 0.86 * smootherstep(0.08, 0.76, progress),
+      colorProgress: smootherstep(0.22, 0.82, progress),
+      labelOpacity: smootherstep(0.72, 0.95, progress),
+      assemblyProgress: progress,
       packet: null,
     };
   }
