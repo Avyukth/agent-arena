@@ -19,6 +19,8 @@ const RULER_METRIC = {
 
 const PANEL_CSS = `
 #panel.panel-root{width:100%;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none}
+#panel .panel-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);
+  white-space:nowrap;border:0}
 #panel .organ-nav{position:absolute;z-index:7;left:1rem;right:1rem;bottom:4.15rem;display:flex;align-items:flex-end;
   gap:.24rem;max-width:max-content;padding:3px;pointer-events:auto}
 #panel.has-organ .organ-nav{right:445px}
@@ -246,9 +248,10 @@ function metricRulerMarkup(data, organ, state) {
       <span>${escapeHtml(metricAxisLabel(metric.key, max))}</span></div></div><div class="ruler-key">${selected}</div></div>`;
 }
 
-function organNavMarkup(data, state) {
+function organNavMarkup(data, state, cursorId) {
   return (data.organs || []).map((organ) => `<div class="organ-entry ${RULER_METRIC[organ.id] ? 'has-ruler' : ''}">
     <button class="organ-button" type="button" data-organ="${escapeHtml(organ.id)}"
+      tabindex="${organ.id === cursorId ? '0' : '-1'}"
       aria-pressed="${String(state.organ === organ.id)}" aria-label="${escapeHtml(`${organ.name} — ${organ.metaphor}`)}"
       title="${escapeHtml(`${organ.name} — ${organ.metaphor}`)}"><span aria-hidden="true">${escapeHtml(organ.emoji)}</span>
       <span class="organ-name">${escapeHtml(organ.name)}</span></button>${metricRulerMarkup(data, organ, state)}</div>`).join('');
@@ -262,7 +265,7 @@ function organRows(data, organ, state) {
     const current = harness.id === state.harness ? ' is-current' : '';
     const compared = harness.id === state.vs ? ' is-compare' : '';
     const href = `anatomy.html#${organ.anchor2d || ''}`;
-    return `<li><a class="harness-row${current}${compared}" style="--h-color:${color(harness.color)}"
+    return `<li><a class="harness-row${current}${compared}" data-row-harness="${escapeHtml(harness.id)}" style="--h-color:${color(harness.color)}"
       href="${escapeHtml(href)}" aria-label="${escapeHtml(`${harness.name}: ${grade}. ${standout}`)}">
       <span class="row-lead"><span class="harness-name">${escapeHtml(harness.name)}</span>
       <span class="gb ${gradeClass}">${escapeHtml(grade)}</span></span>
@@ -361,6 +364,7 @@ export function mountPanel(root, data, api) {
   root.innerHTML = `<style>${PANEL_CSS}</style>
     <div class="organ-nav" data-organ-nav role="navigation" aria-label="Organ systems"></div>
     <div class="compare-dock" data-compare></div>
+    <div class="panel-sr" data-panel-live aria-live="polite" aria-atomic="true"></div>
     <aside class="organ-drawer" role="dialog" aria-modal="false" aria-labelledby="panel-organ-title" hidden>
       <header class="panel-head">
         <div><div class="panel-kicker">Cross-harness anatomy</div><div data-panel-title></div></div>
@@ -371,13 +375,91 @@ export function mountPanel(root, data, api) {
 
   const organNav = root.querySelector('[data-organ-nav]');
   const compare = root.querySelector('[data-compare]');
+  const panelLive = root.querySelector('[data-panel-live]');
   const drawer = root.querySelector('.organ-drawer');
   const title = root.querySelector('[data-panel-title]');
   const body = root.querySelector('[data-panel-body]');
+  const shellLive = document.getElementById('live');
+  const shellLiveMode = shellLive?.getAttribute('aria-live') ?? null;
+  if (shellLive) { shellLive.setAttribute('aria-live', 'off'); shellLive.textContent = ''; }
   let blinkPair = null;
+  let focusReturn = null;
+  let pendingPanelFocus = false;
+  let liveTimer = 0;
+  let pendingIdentity = '';
+  let lastHarness = null;
+  let lastState = null;
+  let organCursor = 0;
+
+  function controlToken(element) {
+    const control = element?.closest?.('button,a');
+    if (!control || !root.contains(control)) return element?.focus ? { kind: 'element', element } : null;
+    if (control.matches('.organ-button')) return { kind: 'organ-button', value: control.dataset.organ };
+    if (control.matches('.grade-cell')) return { kind: 'grade-cell', value: control.dataset.organ };
+    if (control.matches('.diff-label')) return { kind: 'diff-label', value: control.dataset.organ };
+    if (control.matches('[data-divergence]')) return { kind: 'divergence', value: control.dataset.divergence };
+    if (control.matches('[data-vs]')) return { kind: 'vs', value: control.dataset.vs };
+    if (control.matches('[data-row-harness]')) return { kind: 'row', value: control.dataset.rowHarness };
+    if (control.matches('[data-compare-toggle]')) return { kind: 'compare-toggle' };
+    if (control.matches('[data-panel-md-link]')) return { kind: 'md-link' };
+    if (control.matches('[data-close]')) return { kind: 'close' };
+    return { kind: 'element', element: control };
+  }
+
+  function matchingControl(selector, datasetKey, value) {
+    return [...root.querySelectorAll(selector)].find((element) => element.dataset[datasetKey] === value);
+  }
+
+  function controlForToken(token) {
+    if (!token) return null;
+    if (token.kind === 'element') return token.element;
+    if (token.kind === 'organ-button') return matchingControl('.organ-button', 'organ', token.value);
+    if (token.kind === 'grade-cell') return matchingControl('.grade-cell', 'organ', token.value);
+    if (token.kind === 'diff-label') return matchingControl('.diff-label', 'organ', token.value);
+    if (token.kind === 'divergence') return matchingControl('[data-divergence]', 'divergence', token.value);
+    if (token.kind === 'vs') return matchingControl('[data-vs]', 'vs', token.value);
+    if (token.kind === 'row') return matchingControl('[data-row-harness]', 'rowHarness', token.value);
+    if (token.kind === 'compare-toggle') return root.querySelector('[data-compare-toggle]');
+    if (token.kind === 'md-link') return root.querySelector('[data-panel-md-link]');
+    if (token.kind === 'close') return root.querySelector('[data-close]');
+    return null;
+  }
+
+  function focusToken(token, preventScroll = true) {
+    const control = controlForToken(token);
+    if (!control?.isConnected || control.closest?.('[hidden]')) return false;
+    control.focus(preventScroll ? { preventScroll: true } : undefined);
+    return document.activeElement === control;
+  }
+
+  function rememberReturn(element) {
+    if (!focusReturn) focusReturn = controlToken(element);
+  }
+
+  function announceHarness(harness) {
+    pendingIdentity = harness ? `${harness.name}. ${harness.identity}` : '';
+    if (liveTimer) return;
+    liveTimer = window.setTimeout(() => {
+      liveTimer = 0;
+      panelLive.textContent = '';
+      const message = pendingIdentity;
+      queueMicrotask(() => { panelLive.textContent = message; });
+    }, 220);
+  }
+
+  function openOrgan(organ, trigger) {
+    if (!data.byOrgan?.[organ]) return;
+    if (!api.getState()?.organ) rememberReturn(trigger);
+    pendingPanelFocus = true;
+    api.dispatch({ organ });
+  }
 
   function close() {
+    const target = focusReturn;
+    focusReturn = null;
+    pendingPanelFocus = false;
     if (api.getState()?.organ) api.dispatch({ organ: null });
+    if (target) queueMicrotask(() => focusToken(target));
   }
 
   function onClick(event) {
@@ -405,12 +487,15 @@ export function mountPanel(root, data, api) {
     }
     if (target.matches('[data-divergence]')) {
       const item = (data.divergences || []).find((entry) => String(entry.n) === target.dataset.divergence);
-      if (item) api.dispatch({ harness: item.a, vs: item.b, organ: item.organ });
+      if (item) {
+        if (!api.getState()?.organ) rememberReturn(target);
+        pendingPanelFocus = true;
+        api.dispatch({ harness: item.a, vs: item.b, organ: item.organ });
+      }
       return;
     }
     if (target.matches('[data-organ]')) {
-      const organ = target.dataset.organ;
-      if (data.byOrgan?.[organ]) api.dispatch({ organ });
+      openOrgan(target.dataset.organ, target);
     }
   }
 
@@ -423,6 +508,26 @@ export function mountPanel(root, data, api) {
     event.stopPropagation();
     const state = api.getState();
     api.dispatch({ vs: partner === state.harness || partner === state.vs ? null : partner });
+  }
+
+  function focusOrganAt(index) {
+    const organs = data.organs || [];
+    if (!organs.length) return;
+    organCursor = (index + organs.length) % organs.length;
+    const id = organs[organCursor].id;
+    for (const button of organNav.querySelectorAll('.organ-button')) {
+      button.tabIndex = button.dataset.organ === id ? 0 : -1;
+    }
+    matchingControl('.organ-button', 'organ', id)?.focus();
+  }
+
+  function cycleOrgan(delta) {
+    const focused = document.activeElement?.closest?.('.organ-button');
+    if (focused && organNav.contains(focused)) {
+      const at = (data.organs || []).findIndex((organ) => organ.id === focused.dataset.organ);
+      if (at >= 0) organCursor = at;
+    }
+    focusOrganAt(organCursor + delta);
   }
 
   function editableTarget(target) {
@@ -442,7 +547,22 @@ export function mountPanel(root, data, api) {
       close();
       return;
     }
-    if (event.key.toLowerCase() === 'b' && !event.repeat && !blinkPair && !editableTarget(event.target)) {
+    const modified = event.altKey || event.ctrlKey || event.metaKey;
+    if (!modified && !editableTarget(event.target) && !api.getState()?.tour
+      && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      cycleOrgan(event.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    if (!modified && event.key === 'Enter' && !editableTarget(event.target)) {
+      const organButton = document.activeElement?.closest?.('.organ-button');
+      if (organButton && organNav.contains(organButton)) {
+        event.preventDefault();
+        openOrgan(organButton.dataset.organ, organButton);
+        return;
+      }
+    }
+    if (!modified && event.key.toLowerCase() === 'b' && !event.repeat && !blinkPair && !editableTarget(event.target)) {
       const state = api.getState();
       if (!state.vs || state.vs === state.harness || !data.byHarness?.[state.vs]) return;
       event.preventDefault();
@@ -460,17 +580,38 @@ export function mountPanel(root, data, api) {
   }
 
   function update(state) {
-    organNav.innerHTML = organNavMarkup(data, state);
+    const activeToken = root.contains(document.activeElement) ? controlToken(document.activeElement) : null;
+    const previousOrgan = lastState?.organ || null;
+    if (state?.organ && state.organ !== previousOrgan) {
+      const at = (data.organs || []).findIndex((organ) => organ.id === state.organ);
+      if (at >= 0) organCursor = at;
+    }
+    if (organCursor >= (data.organs || []).length) organCursor = 0;
+    const cursorId = data.organs?.[organCursor]?.id;
+    if (state?.harness !== lastHarness) {
+      lastHarness = state?.harness || null;
+      announceHarness(data.byHarness?.[lastHarness]);
+    }
+
+    organNav.innerHTML = organNavMarkup(data, state, cursorId);
     compare.innerHTML = compareMarkup(data, state);
     const organ = state?.organ && data.byOrgan?.[state.organ];
     root.classList.toggle('has-organ', Boolean(organ));
     if (!organ) {
       drawer.hidden = true;
+      lastState = { organ: null, harness: state?.harness || null };
+      if (previousOrgan && focusReturn) {
+        const target = focusReturn;
+        focusReturn = null;
+        queueMicrotask(() => focusToken(target));
+      } else if (!previousOrgan && activeToken) {
+        focusToken(activeToken);
+      }
       return;
     }
 
     drawer.hidden = false;
-    title.innerHTML = `<a class="organ-title" id="panel-organ-title"
+    title.innerHTML = `<a class="organ-title" id="panel-organ-title" data-panel-md-link
       href="${escapeHtml(`ANATOMY.md${organ.anchorMd || ''}`)}">
       <span aria-hidden="true">${escapeHtml(organ.emoji)}</span> ${escapeHtml(organ.name)}
       <span aria-hidden="true">↗</span></a>
@@ -481,6 +622,13 @@ export function mountPanel(root, data, api) {
       <p class="analysis-copy">${analysisMarkup(organ.analysis)}</p></section>
       <div class="rows-label">Every harness · grade and standout adaptation</div>
       <ul class="harness-rows">${organRows(data, organ, state)}</ul>`;
+    lastState = { organ: organ.id, harness: state?.harness || null };
+    if (pendingPanelFocus) {
+      pendingPanelFocus = false;
+      root.querySelector('[data-close]')?.focus({ preventScroll: true });
+    } else if (activeToken) {
+      focusToken(activeToken);
+    }
   }
 
   root.addEventListener('click', onClick);
@@ -493,16 +641,23 @@ export function mountPanel(root, data, api) {
   return {
     update,
     destroy() {
+      if (blinkPair) restoreBlink();
       root.removeEventListener('click', onClick);
       document.removeEventListener('click', onShellPillClick, true);
       document.removeEventListener('keydown', onKeydown);
       document.removeEventListener('keyup', onKeyup);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', restoreBlink);
-      root.classList.remove('panel-root');
-      root.classList.remove('has-organ');
+      if (liveTimer) window.clearTimeout(liveTimer);
+      if (shellLive) {
+        if (shellLiveMode == null) shellLive.removeAttribute('aria-live');
+        else shellLive.setAttribute('aria-live', shellLiveMode);
+      }
+      root.classList.remove('panel-root', 'has-organ');
       root.innerHTML = '';
       blinkPair = null;
+      focusReturn = null;
+      lastState = null;
     },
   };
 }
