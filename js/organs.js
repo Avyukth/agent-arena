@@ -469,6 +469,20 @@ function logUnit(value, lo, hi) {
   return Math.log(safe / lo) / Math.log(hi / lo);
 }
 
+/** Log-normalize a numeric metric against every harness present in the payload. */
+function metricUnit(data, key, value) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const candidate of data?.harnesses || []) {
+    const metric = candidate?.metricsNum?.[key];
+    if (typeof metric !== 'number' || !Number.isFinite(metric) || metric <= 0) continue;
+    lo = Math.min(lo, metric);
+    hi = Math.max(hi, metric);
+  }
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return 0.5;
+  return logUnit(value, lo, hi);
+}
+
 /**
  * The per-harness target pose: grades + metrics + bodyplan, combined.
  * @param {object} data     the DATA payload (arrays + byHarness/byOrgan maps)
@@ -484,16 +498,16 @@ export function targetPose(data, harness) {
   // Layer 1 — BODYPLAN. The deliberately wide 0.59..1.10 range makes Kimi read small
   // before any organ-level grade is considered. `mass` is the curated log-LOC measure;
   // raw locK is only a safe fallback for older generated payloads.
-  const fallbackMass = 0.15 + logUnit(metrics.locK, 52, 2400) * 0.85;
+  const fallbackMass = 0.15 + metricUnit(data, 'locK', metrics.locK) * 0.85;
   const mass = clamp01(finite(bodyplan.mass, fallbackMass));
   const bodyScale = 0.5 + mass * 0.6;
   const armor = clamp01(finite(bodyplan.armor, 0.3));
 
-  // Layer 2 — METRICS. Tool count spans 7..96 but logarithmic normalization keeps the
-  // resulting 0.4x..2.2x hands in frame. Hooks modulate neural brightness; life.js reads
-  // the same metric directly for pulse cadence.
-  const handsScale = 0.4 + logUnit(metrics.tools, 7, 96) * 1.8;
-  const hooksUnit = logUnit(metrics.hooks, 11, 59);
+  // Layer 2 — METRICS. Extrema come from the complete payload so newly dissected harnesses
+  // automatically participate. Log normalization keeps the resulting 0.4x..2.2x hands in
+  // frame. Hooks modulate neural brightness; life.js reads the same metric for pulse cadence.
+  const handsScale = 0.4 + metricUnit(data, 'tools', metrics.tools) * 1.8;
+  const hooksUnit = metricUnit(data, 'hooks', metrics.hooks);
   const smallAperture = bodyplan.aperture === 'small';
 
   for (let i = 0; i < ORGANS.length; i++) {
