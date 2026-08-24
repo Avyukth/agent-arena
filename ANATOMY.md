@@ -281,4 +281,23 @@ Notably, **no organ is absent in any body**, and only one is vestigial (Pi's rep
 
 ---
 
-*Every claim above is drawn from the eight dissection JSONs in this directory (claude-code.json, codex.json, deepseek-harness.json, hermes-agent.json, kimi-cli.json, oh-my-pi.json, opencode.json, pi.json), each dated August 2026.*
+## 6. Provenance
+
+Exactly what was dissected, and how. Claude Code is the one caveat row: no public source, so its organs were read out of an extracted release bundle six months older than the rest of the field — treat its grades as the least fresh in the matrix.
+
+| Harness | Ref | Snapshot | Method |
+|---|---|---|---|
+| **Claude Code** | ~v2.1.47 | Feb 2026 | extracted bundle |
+| **Codex** | e21bc76 | Aug 2026 | source |
+| **dsh** | b150a55 | Aug 2026 | source |
+| **Hermes** | 2eaa863 | Aug 2026 | source |
+| **Kimi CLI** | cbc15c0 | Aug 2026 | source |
+| **Oh My Pi** | 160ed43 | Aug 2026 | source |
+| **OpenCode** | 03bba46 | Aug 2026 | source |
+| **Pi** | 460191c | Aug 2026 | source |
+
+Method for every "source" row: the upstream repository at the listed commit, read by eight parallel dissection agents and then adversarially re-verified against that same source.
+
+---
+
+*Every claim above is drawn from eight dissection JSONs — claude-code.json, codex.json, deepseek-harness.json, hermes-agent.json, kimi-cli.json, oh-my-pi.json, opencode.json, pi.json — each dated August 2026. Those JSONs are **not** in this repository; they live alongside it in `harness-exploration/anatomy/`. The tables in this file are the only in-repo record of the dissection; see §6 for the exact ref behind each one.*

@@ -1,0 +1,113 @@
+{
+  "_comment": [
+    "INTERPRETIVE — hand-curated, NOT parsed and NOT covered by verify-diff.",
+    "",
+    "These two tables are editorial derivations from ANATOMY.md §5 (the five divergences)",
+    "and §4 (Key Metrics). A parser cannot produce 'Pi reads as an octopus' — bodyplan and",
+    "turn are readings of the source, not extractions from it. They live here, in one place,",
+    "so the 3D scene stays purely data-driven and every editorial choice is reviewable in a",
+    "single diff.",
+    "",
+    "Edit this file like prose; review it like an editorial decision. tools/gen-data.mjs",
+    "merges it VERBATIM into js/data.js under harnesses[].bodyplan and DATA.turn, and",
+    "tools/verify-data.mjs deliberately excludes both keys from its deep-diff — nothing here",
+    "is checkable against ANATOMY.md, which is exactly why it is quarantined.",
+    "",
+    "bodyplan — how a body is shaped in 3D:",
+    "  mass     0..1  log-LOC normalized (§4 Size). Overall organism volume.",
+    "  armor    0..1  divergence #1, kernel sandbox depth. Shell thickness/plating.",
+    "  tether   0..1  divergence #4, organs-as-plugins. How far organs detach from the core.",
+    "  aperture enum  'small' | 'normal'. §4/§3.6: Codex and Pi eat through their hands",
+    "                 (digestive graded basic) — the 'surprisingly small mouth'.",
+    "",
+    "turn — the one-turn sequence's per-organ behaviour enum, four organs only:",
+    "  immune  kernel | approval | trust        (divergence #1)",
+    "  liver   spill | redact | hmac | breaker  (§3.4 Analysis)",
+    "  lungs   local | server | snapcompact     (divergence #3)",
+    "  memory  transcript | learning            (§3.9 Analysis)"
+  ],
+  "bodyplan": {
+    "mass": {
+      "claude": 0.65,
+      "codex": 0.72,
+      "dsh": 0.38,
+      "hermes": 1.0,
+      "kimi": 0.15,
+      "omp": 0.62,
+      "opencode": 0.55,
+      "pi": 0.3
+    },
+    "armor": {
+      "claude": 0.7,
+      "codex": 1.0,
+      "dsh": 0.8,
+      "hermes": 0.3,
+      "kimi": 0.0,
+      "omp": 0.2,
+      "opencode": 0.3,
+      "pi": 0.0
+    },
+    "tether": {
+      "claude": 0.0,
+      "codex": 0.0,
+      "dsh": 1.0,
+      "hermes": 0.3,
+      "kimi": 0.2,
+      "omp": 0.4,
+      "opencode": 0.3,
+      "pi": 1.0
+    },
+    "aperture": {
+      "claude": "normal",
+      "codex": "small",
+      "dsh": "normal",
+      "hermes": "normal",
+      "kimi": "normal",
+      "omp": "normal",
+      "opencode": "normal",
+      "pi": "small"
+    }
+  },
+  "turn": {
+    "immune": {
+      "claude": "kernel",
+      "codex": "kernel",
+      "dsh": "kernel",
+      "hermes": "approval",
+      "kimi": "approval",
+      "omp": "approval",
+      "opencode": "approval",
+      "pi": "trust"
+    },
+    "liver": {
+      "claude": "spill",
+      "codex": "redact",
+      "dsh": "spill",
+      "hermes": "redact",
+      "kimi": "breaker",
+      "omp": "hmac",
+      "opencode": "spill",
+      "pi": "spill"
+    },
+    "lungs": {
+      "claude": "local",
+      "codex": "server",
+      "dsh": "local",
+      "hermes": "server",
+      "kimi": "local",
+      "omp": "snapcompact",
+      "opencode": "local",
+      "pi": "local"
+    },
+    "memory": {
+      "claude": "learning",
+      "codex": "learning",
+      "dsh": "transcript",
+      "hermes": "learning",
+      "kimi": "transcript",
+      "omp": "learning",
+      "opencode": "transcript",
+      "pi": "transcript"
+    }
+  }
+}
