@@ -89,6 +89,16 @@ export function initialState(overrides = {}) {
 const r4 = (n) => Math.round(n * 1e4) / 1e4;
 const easeInOut = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
 const MORPH_SECONDS = 0.8;
+const CAMERA_BASE_FOV = 45;
+const CAMERA_BASE_TAN = Math.tan(THREE.MathUtils.degToRad(CAMERA_BASE_FOV * 0.5));
+const CAMERA_NOMINAL_RADIUS = 5;
+const CAMERA_LOG_GAIN = 3;
+const CAMERA_TETHER_PADDING = 0.6;
+const CAMERA_MIN_RADIUS = 2.7;
+const CAMERA_MAX_RADIUS = 6.8;
+const CAMERA_DRAG_THRESHOLD_SQ = 16;
+const BRAIN_BODY_TOP = 1.215;
+const BRAIN_CLEARANCE = 0.3;
 
 /**
  * Construct the scene.
@@ -138,9 +148,7 @@ export function createScene(canvas, data, opts = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0a0f);
   scene.fog = new THREE.FogExp2(0x0a0a0f, 0.045);
-  const BASE_CAMERA_FOV = 45;
-  const BASE_CAMERA_TAN = Math.tan(THREE.MathUtils.degToRad(BASE_CAMERA_FOV * 0.5));
-  const camera = new THREE.PerspectiveCamera(BASE_CAMERA_FOV, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(CAMERA_BASE_FOV, 1, 0.1, 100);
   camera.position.set(0, 0.3, 4.2);
   const previousTouchAction = canvas.style.touchAction;
   const previousUserSelect = canvas.style.userSelect;
@@ -353,8 +361,14 @@ export function createScene(canvas, data, opts = {}) {
     h: Math.max(1, canvas.clientHeight || 1),
     dpr: window.devicePixelRatio || 1,
   };
-  camera.aspect = size.w / size.h;
-  camera.updateProjectionMatrix();
+  function updateCameraProjection(w, h) {
+    camera.aspect = w / Math.max(1, h);
+    camera.fov = camera.aspect < 1
+      ? Math.min(82, THREE.MathUtils.radToDeg(2 * Math.atan(CAMERA_BASE_TAN / camera.aspect)))
+      : CAMERA_BASE_FOV;
+    camera.updateProjectionMatrix();
+  }
+  updateCameraProjection(size.w, size.h);
   renderer.setPixelRatio(Math.min(size.dpr, TIERS[tier].dpr));
   renderer.setSize(size.w, size.h, false);
   let lastState = null;
@@ -385,6 +399,61 @@ export function createScene(canvas, data, opts = {}) {
   const targetPoses = Object.create(null);
   for (const harness of harnessIds) targetPoses[harness] = targetPose(data, harness);
   const emptyBodyplan = Object.freeze({ mass: 0.5, armor: 0.3, tether: 0 });
+  function bodyOuterScale(bodyplan) {
+    const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
+    return 0.78 + mass * 0.34;
+  }
+  function brainHeightForSkinScale(skinScale) {
+    return (BRAIN_BODY_TOP + BRAIN_CLEARANCE) * skinScale;
+  }
+  // Distance follows log(body scale), rather than body scale itself. That preserves a
+  // visible whale→minnow difference while compressing the nearly 3× raw mass span into a
+  // camera range where both extremes remain legible. Tether padding keeps octopi in frame.
+  const cameraRadiusByHarness = Object.create(null);
+  const cameraMinXByHarness = Object.create(null);
+  const cameraMaxXByHarness = Object.create(null);
+  const cameraMinYByHarness = Object.create(null);
+  const cameraMaxYByHarness = Object.create(null);
+  const framingBounds = new THREE.Box3();
+  for (const harness of harnessIds) {
+    const bodyplan = byHarness[harness]?.bodyplan || emptyBodyplan;
+    const harnessPose = targetPoses[harness];
+    const poseScale = harnessPose?.[ORGAN_INDEX.skin * 3] || 1;
+    const effectiveScale = Math.max(0.2, poseScale * bodyOuterScale(bodyplan));
+    const tether = Math.min(1, Math.max(0, Number(bodyplan.tether) || 0));
+    cameraRadiusByHarness[harness] = Math.min(CAMERA_MAX_RADIUS, Math.max(
+      CAMERA_MIN_RADIUS,
+      CAMERA_NOMINAL_RADIUS + CAMERA_LOG_GAIN * Math.log(effectiveScale) + CAMERA_TETHER_PADDING * tether,
+    ));
+
+    // Centre each data-driven silhouette as well as dollying it. This is computed once,
+    // outside render(), from the actual shared anatomy rather than a harness-name table.
+    bodyRoot.scale.setScalar(bodyOuterScale(bodyplan));
+    for (let i = 0; i < registry.length; i++) {
+      const entry = registry[i];
+      entry.mesh.scale.setScalar(harnessPose[i * 3]);
+      const offset = tether * 0.62;
+      entry.mesh.position.set(
+        entry.basePos[0] + entry.explodeDir[0] * offset,
+        entry.basePos[1] + entry.explodeDir[1] * offset,
+        entry.basePos[2] + entry.explodeDir[2] * offset,
+      );
+    }
+    brain.position.y = brainHeightForSkinScale(poseScale);
+    bodyRoot.updateMatrixWorld(true);
+    framingBounds.setFromObject(bodyRoot, true);
+    cameraMinXByHarness[harness] = framingBounds.min.x;
+    cameraMaxXByHarness[harness] = framingBounds.max.x;
+    cameraMinYByHarness[harness] = framingBounds.min.y;
+    cameraMaxYByHarness[harness] = framingBounds.max.y;
+  }
+  bodyRoot.scale.setScalar(1);
+  brain.position.set(0, 1.5, 0);
+  for (let i = 0; i < registry.length; i++) {
+    registry[i].mesh.scale.setScalar(1);
+    registry[i].mesh.position.set(...registry[i].basePos);
+  }
+  bodyRoot.updateMatrixWorld(true);
   const voidColor = new THREE.Color(0x0a0a0f);
   const harnessVisuals = Object.create(null);
   for (const harness of harnessIds) {
@@ -424,6 +493,20 @@ export function createScene(canvas, data, opts = {}) {
   const labels = ORGANS.map((id) => ({ id, x: 0, y: 0, visible: false }));
   const _v = new THREE.Vector3();                       // preallocated: zero-allocation loop
   const authoredSpherical = new THREE.Spherical();
+  const cameraOffset = new THREE.Vector3();
+  const cameraTargetFrom = new THREE.Vector3();
+  const cameraTargetTo = new THREE.Vector3();
+  const cameraFrameTarget = new THREE.Vector3();
+  let framedHarness = '';
+  let cameraUserOwned = false;
+  let cameraDollyActive = false;
+  let cameraOpening = false;
+  let cameraDollyAt = 0;
+  let cameraDollyFrom = 4.2;
+  let cameraDollyTo = CAMERA_NOMINAL_RADIUS;
+  let cameraPointerId = -1;
+  let cameraDragStartX = 0;
+  let cameraDragStartY = 0;
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const rayHits = [];
@@ -536,22 +619,105 @@ export function createScene(canvas, data, opts = {}) {
     return scratch;
   }
 
-  function updateHarnessFraming(bodyplan) {
-    const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
-    const massFit = Math.min(1, Math.max(0, (mass - 0.8) / 0.2));
-    const easedFit = massFit * massFit * (3 - 2 * massFit);
-    const portraitFov = camera.aspect < 1
-      ? Math.min(82, THREE.MathUtils.radToDeg(2 * Math.atan(BASE_CAMERA_TAN / camera.aspect)))
-      : BASE_CAMERA_FOV;
-    const fov = BASE_CAMERA_FOV + (portraitFov - BASE_CAMERA_FOV) * easedFit;
-    if (Math.abs(camera.fov - fov) < 1e-6) return;
-    camera.fov = fov;
-    camera.updateProjectionMatrix();
+  function cameraRadiusForState(state) {
+    const primary = cameraRadiusByHarness[state.harness]
+      || cameraRadiusByHarness[fallbackHarness]
+      || CAMERA_NOMINAL_RADIUS;
+    const partner = state.vs ? cameraRadiusByHarness[state.vs] : 0;
+    return Math.max(primary, partner || 0);
+  }
+
+  function setCameraTargetForState(state, target) {
+    const harness = cameraMinYByHarness[state.harness] === undefined ? fallbackHarness : state.harness;
+    let minX = cameraMinXByHarness[harness];
+    let maxX = cameraMaxXByHarness[harness];
+    let minY = cameraMinYByHarness[harness];
+    let maxY = cameraMaxYByHarness[harness];
+    if (state.vs && cameraMinYByHarness[state.vs] !== undefined) {
+      minX = Math.min(minX, cameraMinXByHarness[state.vs]);
+      maxX = Math.max(maxX, cameraMaxXByHarness[state.vs]);
+      minY = Math.min(minY, cameraMinYByHarness[state.vs]);
+      maxY = Math.max(maxY, cameraMaxYByHarness[state.vs]);
+    }
+    target.set(
+      Number.isFinite(minX + maxX) ? (minX + maxX) * 0.5 : 0,
+      Number.isFinite(minY + maxY) ? (minY + maxY) * 0.5 : 0.15,
+      0,
+    );
+  }
+
+  function setCameraFrame(radius, target) {
+    const clamped = Math.min(controls.maxDistance, Math.max(controls.minDistance, radius));
+    cameraOffset.copy(camera.position).sub(controls.target);
+    if (cameraOffset.lengthSq() < 1e-8) cameraOffset.set(0, 0, 1);
+    cameraOffset.setLength(clamped);
+    controls.target.copy(target);
+    camera.position.copy(controls.target).add(cameraOffset);
+  }
+
+  function updateAutomaticFraming(state, t) {
+    const targetRadius = cameraRadiusForState(state);
+    const assembling = state.sequence?.name === 'assemble';
+    const harnessChanged = state.harness !== framedHarness;
+
+    if (harnessChanged) {
+      framedHarness = state.harness;
+      cameraUserOwned = false;
+      cameraDollyActive = false;
+      cameraOpening = false;
+      cameraDollyFrom = camera.position.distanceTo(controls.target);
+      cameraDollyTo = targetRadius;
+      cameraTargetFrom.copy(controls.target);
+      setCameraTargetForState(state, cameraTargetTo);
+      if (!state.camera) {
+        if (assembling && !state.reducedMotion) {
+          cameraOpening = true;
+        } else if (state.morph && Number.isFinite(state.morph.at) && !state.reducedMotion) {
+          cameraDollyAt = state.morph.at;
+          cameraDollyActive = true;
+        } else {
+          setCameraFrame(cameraDollyTo, cameraTargetTo);
+        }
+      }
+    }
+
+    if (state.camera) {
+      cameraDollyActive = false;
+      cameraOpening = false;
+      return;
+    }
+
+    if (assembling && !state.reducedMotion) {
+      if (!cameraOpening && !cameraUserOwned) {
+        cameraOpening = true;
+        cameraDollyFrom = camera.position.distanceTo(controls.target);
+        cameraDollyTo = targetRadius;
+        cameraTargetFrom.copy(controls.target);
+        setCameraTargetForState(state, cameraTargetTo);
+      }
+      if (!cameraUserOwned) {
+        const u = Math.min(1, Math.max(0, Number(state.sequence.u) || 0));
+        const e = easeInOut(u);
+        cameraFrameTarget.lerpVectors(cameraTargetFrom, cameraTargetTo, e);
+        setCameraFrame(cameraDollyFrom + (cameraDollyTo - cameraDollyFrom) * e, cameraFrameTarget);
+      }
+      return;
+    }
+
+    if (cameraOpening) {
+      cameraOpening = false;
+      if (!cameraUserOwned) setCameraFrame(cameraDollyTo, cameraTargetTo);
+    }
+    if (!cameraDollyActive || cameraUserOwned) return;
+    const u = Math.min(1, Math.max(0, (t - cameraDollyAt) / MORPH_SECONDS));
+    const e = easeInOut(u);
+    cameraFrameTarget.lerpVectors(cameraTargetFrom, cameraTargetTo, e);
+    setCameraFrame(cameraDollyFrom + (cameraDollyTo - cameraDollyFrom) * e, cameraFrameTarget);
+    if (u >= 1) cameraDollyActive = false;
   }
 
   function updateBodyMaterials(state, bodyplan) {
     const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
-    const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
     const plated = armor * armor * (3 - 2 * armor);
     skinMaterial.opacity = 0.025 + plated * 0.95;
     skinMaterial.roughness = 0.7 - plated * 0.43;
@@ -565,7 +731,7 @@ export function createScene(canvas, data, opts = {}) {
     seamMaterial.opacity = plated * 0.76;
     seamMaterial.emissiveIntensity = 0.12 + plated * 0.3;
     seamLattice.visible = plated > 0.002;
-    bodyRoot.scale.setScalar(0.78 + mass * 0.34);
+    bodyRoot.scale.setScalar(bodyOuterScale(bodyplan));
     registry[ORGAN_INDEX.skin].mesh.userData.armor = armor;
 
     const tether = Math.min(1, Math.max(0, Number(bodyplan.tether) || 0));
@@ -695,11 +861,10 @@ export function createScene(canvas, data, opts = {}) {
 
     const ghostPose = targetPoses[partner];
     const bodyplan = byHarness[partner]?.bodyplan || emptyBodyplan;
-    const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
     const tether = Math.min(1, Math.max(0, Number(bodyplan.tether) || 0));
     const offset = tether * 0.62 + explode * 1.1;
     const flags = ghostDiffFlags[state.harness]?.[partner];
-    ghostRoot.scale.setScalar(0.78 + mass * 0.34);
+    ghostRoot.scale.setScalar(bodyOuterScale(bodyplan));
 
     if (ghostMaterialHarness !== partner) {
       ghostMaterialHarness = partner;
@@ -776,6 +941,34 @@ export function createScene(canvas, data, opts = {}) {
     camera.position.setFromSpherical(authoredSpherical).add(controls.target);
   }
 
+  function claimCameraForUser() {
+    cameraUserOwned = true;
+    cameraDollyActive = false;
+    cameraOpening = false;
+  }
+
+  function onCameraPointerDown(event) {
+    if (cameraPointerId !== -1) return;
+    cameraPointerId = event.pointerId;
+    cameraDragStartX = event.clientX;
+    cameraDragStartY = event.clientY;
+  }
+
+  function onCameraPointerMove(event) {
+    if (event.pointerId !== cameraPointerId || cameraUserOwned) return;
+    const dx = event.clientX - cameraDragStartX;
+    const dy = event.clientY - cameraDragStartY;
+    if (dx * dx + dy * dy >= CAMERA_DRAG_THRESHOLD_SQ) claimCameraForUser();
+  }
+
+  function onCameraPointerEnd(event) {
+    if (event.pointerId === cameraPointerId) cameraPointerId = -1;
+  }
+
+  function onCameraWheel() {
+    claimCameraForUser();
+  }
+
   function onPointerLeave() {
     queueHover(null);
   }
@@ -801,6 +994,11 @@ export function createScene(canvas, data, opts = {}) {
     warmPresentationShaders();
     if (lastState) api.render(lastState, lastT);
   }
+  canvas.addEventListener('pointerdown', onCameraPointerDown);
+  canvas.addEventListener('pointermove', onCameraPointerMove);
+  canvas.addEventListener('pointerup', onCameraPointerEnd);
+  canvas.addEventListener('pointercancel', onCameraPointerEnd);
+  canvas.addEventListener('wheel', onCameraWheel, { passive: true });
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('webglcontextlost', onContextLost, false);
   canvas.addEventListener('webglcontextrestored', onContextRestored, false);
@@ -816,7 +1014,6 @@ export function createScene(canvas, data, opts = {}) {
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
     const bodyplan = byHarness[state.harness]?.bodyplan || emptyBodyplan;
     const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
-    updateHarnessFraming(bodyplan);
     updateBodyMaterials(state, bodyplan);
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
@@ -836,6 +1033,9 @@ export function createScene(canvas, data, opts = {}) {
         : pose[i * 3 + 1] * 1.7 + emphasis;
       setOrganEmissive(r.mesh, intensity);
     }
+    // The exposed model belongs just above the current torso, not at a fixed world gap.
+    // Reading the interpolated skin scale also makes this offset morph with the body.
+    brain.position.y = brainHeightForSkinScale(pose[ORGAN_INDEX.skin * 3]);
     registry[ORGAN_INDEX.skin].parts.armor.visible = false;
     updateTethers(bodyplan, explode);
     updatePulses(p);
@@ -843,6 +1043,7 @@ export function createScene(canvas, data, opts = {}) {
     brain.material.emissiveIntensity = 1.7 + (seq ? seq.brainIgnition * 0.8 : 0);
 
     controls.enableDamping = !state.reducedMotion;
+    updateAutomaticFraming(state, t);
     applyAuthoredCamera(state.camera);
     controls.update();
     camera.updateMatrixWorld();
@@ -891,9 +1092,7 @@ export function createScene(canvas, data, opts = {}) {
 
   api.resize = function (w, h, dpr) {
     size = { w, h, dpr };
-    camera.aspect = w / Math.max(1, h);
-    updateHarnessFraming(lastState ? byHarness[lastState.harness]?.bodyplan || emptyBodyplan : emptyBodyplan);
-    camera.updateProjectionMatrix();
+    updateCameraProjection(w, h);
     if (contextLost || disposed) return;
     const pixelRatio = Math.min(dpr, TIERS[tier].dpr);
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
@@ -930,6 +1129,11 @@ export function createScene(canvas, data, opts = {}) {
   api.dispose = function () {
     if (disposed) return;
     disposed = true;
+    canvas.removeEventListener('pointerdown', onCameraPointerDown);
+    canvas.removeEventListener('pointermove', onCameraPointerMove);
+    canvas.removeEventListener('pointerup', onCameraPointerEnd);
+    canvas.removeEventListener('pointercancel', onCameraPointerEnd);
+    canvas.removeEventListener('wheel', onCameraWheel);
     canvas.removeEventListener('pointerleave', onPointerLeave);
     canvas.removeEventListener('webglcontextlost', onContextLost, false);
     canvas.removeEventListener('webglcontextrestored', onContextRestored, false);
