@@ -50,9 +50,15 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 .lbl{position:absolute;top:0;left:0;transform:translate3d(0,0,0);font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--muted);white-space:nowrap;will-change:transform;text-shadow:0 1px 3px #000}
 .lbl b{color:var(--text);font-weight:500}
 
-#hud{position:absolute;left:1rem;bottom:1rem;right:1rem;display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center}
+#hud{position:absolute;left:1rem;bottom:1rem;right:1rem;display:flex;gap:0.65rem;align-items:center}
+#harness-pills,#share-actions{display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center}
+#share-actions{margin-left:auto;flex:none}
 .pill{padding:0.35rem 0.7rem;border-radius:20px;font-size:0.72rem;font-weight:600;border:1px solid;background:transparent;cursor:pointer;font-family:inherit;transition:var(--transition)}
 .pill[aria-pressed="true"]{box-shadow:0 0 0 2px currentColor inset}
+.chrome-btn{min-height:32px;padding:0.35rem 0.7rem;border:1px solid var(--border);border-radius:8px;background:rgba(18,18,26,.88);color:var(--muted);font:600 .7rem 'Outfit',sans-serif;cursor:pointer;transition:var(--transition);white-space:nowrap}
+.chrome-btn:hover{border-color:var(--muted);color:var(--text);background:var(--surface2)}
+.chrome-btn[data-result="ok"]{border-color:var(--claude);color:var(--claude)}
+.chrome-btn[data-result="error"]{border-color:var(--kimi);color:var(--kimi)}
 #identity{position:absolute;left:1rem;top:1rem;max-width:min(46ch,60vw);font-family:'Instrument Serif',serif;font-style:italic;font-size:1rem;color:var(--text)}
 #prov{font-family:'DM Mono',monospace;font-size:0.64rem;color:var(--dim);font-style:normal;margin-top:.3rem}
 #opening-caption{position:absolute;left:50%;bottom:5.2rem;width:min(34rem,calc(100% - 2rem));transform:translateX(-50%);text-align:center;font-family:'Instrument Serif',serif;font-size:clamp(1.15rem,2.5vw,1.7rem);font-style:italic;line-height:1.25;color:var(--text);opacity:0;transition:opacity .35s ease;pointer-events:none;text-wrap:balance}
@@ -84,7 +90,13 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
   <div id="labels" class="label-layer" data-labels aria-hidden="true"></div>
   <div id="identity"><span id="identity-text"></span><div id="prov"></div></div>
   <div id="opening-caption" aria-hidden="true">The model is the brain. Everything else is the body.</div>
-  <div id="hud"></div>
+  <div id="hud">
+    <div id="harness-pills" role="group" aria-label="Choose a harness"></div>
+    <div id="share-actions" role="group" aria-label="Share this view">
+      <button id="copy-view" class="chrome-btn" type="button">Copy view</button>
+      <button id="save-png" class="chrome-btn" type="button">Save PNG</button>
+    </div>
+  </div>
   <div id="panel"></div>
   <div id="fallback">
     <div>
@@ -95,6 +107,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}
   </div>
   <ol id="organ-list" class="sr"></ol>
   <div id="live" class="sr" aria-live="polite"></div>
+  <div id="share-status" class="sr" role="status" aria-live="polite"></div>
 </div>
 
 <noscript><div style="padding:6rem 2rem;text-align:center">This 3D page needs JavaScript. The full comparison is on the <a href="anatomy.html" style="color:#6ee7b7">2D anatomy page</a>.</div></noscript>
@@ -184,6 +197,17 @@ function pushHash(hash) {
   replaceHashTimer = 0;
   queuedHash = '';
   if (location.hash !== hash) history.pushState(null, '', hash);
+}
+
+function currentViewUrl() {
+  const hash = toHash(state);
+  if (replaceHashTimer) clearTimeout(replaceHashTimer);
+  replaceHashTimer = 0;
+  queuedHash = '';
+  if (!TEST && location.hash !== hash) history.replaceState(null, '', hash);
+  const url = new URL(location.href);
+  url.hash = hash;
+  return url.href;
 }
 
 function urlModeFor(patch, previous, next) {
@@ -473,13 +497,14 @@ function scheduleLabelLayout() {
 }
 
 // ---------------------------------------------------------------- HUD
-const hud = document.getElementById('hud');
+const harnessPills = document.getElementById('harness-pills');
 function paintHud() {
   const h = DATA.byHarness[state.harness];
+  document.documentElement.dataset.harness = state.harness;
   document.getElementById('identity-text').textContent = h ? h.identity : '';
   const pv = h && h.provenance;
   document.getElementById('prov').textContent = pv ? `${pv.ref} · ${pv.snapshot || pv.date || ''} · ${pv.method || ''}` : '';
-  for (const btn of hud.children) btn.setAttribute('aria-pressed', String(btn.dataset.h === state.harness));
+  for (const btn of harnessPills.children) btn.setAttribute('aria-pressed', String(btn.dataset.h === state.harness));
   document.getElementById('live').textContent = h ? `${h.name}. ${h.identity}` : '';
 }
 for (const h of DATA.harnesses) {
@@ -487,8 +512,89 @@ for (const h of DATA.harnesses) {
   b.className = 'pill'; b.dataset.h = h.id; b.textContent = h.name;
   b.style.borderColor = h.color; b.style.color = h.color;
   b.addEventListener('click', () => dispatch({ harness: h.id }));
-  hud.appendChild(b);
+  harnessPills.appendChild(b);
 }
+
+const shareStatus = document.getElementById('share-status');
+const copyViewButton = document.getElementById('copy-view');
+const savePngButton = document.getElementById('save-png');
+const actionTimers = new Map();
+
+function showActionResult(button, label, message, result) {
+  if (actionTimers.has(button)) clearTimeout(actionTimers.get(button));
+  button.textContent = label;
+  button.dataset.result = result;
+  shareStatus.textContent = message;
+  actionTimers.set(button, setTimeout(() => {
+    button.textContent = button.dataset.defaultLabel;
+    delete button.dataset.result;
+    actionTimers.delete(button);
+  }, 1600));
+}
+
+function copyFallback(text) {
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('readonly', '');
+  field.setAttribute('aria-hidden', 'true');
+  field.tabIndex = -1;
+  field.style.position = 'fixed';
+  field.style.opacity = '0';
+  document.body.appendChild(field);
+  field.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch { copied = false; }
+  field.remove();
+  return copied;
+}
+
+async function copyView() {
+  const url = currentViewUrl();
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    } catch { /* insecure contexts use the selection fallback below */ }
+  }
+  if (!copied) copied = copyFallback(url);
+  showActionResult(
+    copyViewButton,
+    copied ? 'Copied' : 'Copy failed',
+    copied ? 'View URL copied to the clipboard.' : 'The view URL could not be copied.',
+    copied ? 'ok' : 'error',
+  );
+}
+
+function savePng() {
+  try {
+    scene.render(state, clock.t);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showActionResult(savePngButton, 'Save failed', 'The PNG could not be created.', 'error');
+        return;
+      }
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const suffix = state.organ ? `-${state.organ}` : '';
+      link.href = href;
+      link.download = `agent-harness-${state.harness}${suffix}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+      showActionResult(savePngButton, 'Saved', 'PNG download started.', 'ok');
+    }, 'image/png');
+  } catch {
+    showActionResult(savePngButton, 'Save failed', 'The PNG could not be created.', 'error');
+  }
+}
+
+copyViewButton.dataset.defaultLabel = copyViewButton.textContent;
+savePngButton.dataset.defaultLabel = savePngButton.textContent;
+copyViewButton.addEventListener('click', copyView);
+savePngButton.addEventListener('click', savePng);
+
 const ol = document.getElementById('organ-list');
 for (const id of ORGANS) { const li = document.createElement('li'); li.textContent = DATA.byOrgan[id]?.name || id; ol.appendChild(li); }
 
