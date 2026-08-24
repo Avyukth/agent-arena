@@ -18,24 +18,25 @@ import { ORGANS } from './scene.js';
 import { diffOrgans } from './diff.js';
 
 /**
- * Anatomical layout, front view, in scene units. Long explode vectors on heart, hands and
- * nervous make high-tether bodies read as plugin-organ octopi; the other organs stay nearer
- * the core. `anchor` is local to the organ and feeds the DOM label projection.
+ * Anatomical layout, front view, in scene units. `dir` is the user's general explode vector;
+ * `tether` is the body-plan offset for the three detachable plugin organs. Keeping those
+ * vectors separate lets a high-tether body read as an octopus without dismembering its core.
+ * `anchor` is local to the organ and feeds the DOM label projection.
  */
 export const LAYOUT = {
-  skeleton:     { pos: [0, 0.08, -0.18], dir: [0, -0.25, -0.3], anchor: [0, 0.78, 0] },
-  heart:        { pos: [-0.06, 0.46, 0.24], dir: [0.72, 0.18, 1.15], anchor: [0.18, 0.16, 0] },
-  lungs:        { pos: [0, 0.52, 0.1], dir: [-0.45, 0.28, 0.65], anchor: [-0.34, 0.2, 0] },
-  liver:        { pos: [0.29, 0.03, 0.19], dir: [0.95, -0.05, 0.55], anchor: [0.25, 0.05, 0] },
-  hands:        { pos: [0, 0.12, 0.04], dir: [0, -0.18, 1.45], anchor: [0.6, 0.08, 0] },
-  digestive:    { pos: [0, -0.29, 0.22], dir: [0, -0.82, 0.75], anchor: [0.22, -0.05, 0] },
-  nervous:      { pos: [0, 0.08, 0.02], dir: [-0.78, 0.2, 1.2], anchor: [-0.22, 0.72, 0] },
-  immune:       { pos: [0, 0.35, 0.26], dir: [0.65, 0.3, 0.45], anchor: [0.43, 0.24, 0] },
-  memory:       { pos: [-0.3, 0.03, 0.2], dir: [-0.95, 0.02, 0.58], anchor: [-0.21, 0.09, 0] },
-  reproductive: { pos: [0, -0.68, 0.18], dir: [0, -1, 0.55], anchor: [0.18, -0.02, 0] },
-  endocrine:    { pos: [0, 0.1, 0.13], dir: [-0.62, 0.52, 0.5], anchor: [-0.27, 0.44, 0] },
-  skin:         { pos: [0, 0.08, -0.03], dir: [0, 0, -0.16], anchor: [0.55, 0.7, 0] },
-  dna:          { pos: [0, 0.07, -0.29], dir: [0.24, -0.1, -0.85], anchor: [0.18, 0.48, 0] },
+  skeleton:     { pos: [0, 0.08, -0.18], dir: [0, -0.18, -0.24], anchor: [0, 0.78, 0] },
+  heart:        { pos: [-0.06, 0.46, 0.24], dir: [-1.65, 0.22, 0.9], tether: [-1.65, 0.22, 0.9], anchor: [0.18, 0.16, 0] },
+  lungs:        { pos: [0, 0.52, 0.1], dir: [-0.24, 0.2, 0.42], anchor: [-0.34, 0.2, 0] },
+  liver:        { pos: [0.29, 0.03, 0.19], dir: [0.5, -0.04, 0.34], anchor: [0.25, 0.05, 0] },
+  hands:        { pos: [0, 0.12, 0.04], dir: [1.55, -0.12, 0.75], tether: [1.55, -0.12, 0.75], anchor: [0.6, 0.08, 0] },
+  digestive:    { pos: [0, -0.29, 0.22], dir: [0, -0.5, 0.45], anchor: [0.22, -0.05, 0] },
+  nervous:      { pos: [0, 0.08, 0.02], dir: [-1.05, 0.75, 0.75], tether: [-1.05, 0.75, 0.75], anchor: [-0.22, 0.72, 0] },
+  immune:       { pos: [0, 0.35, 0.26], dir: [0.4, 0.18, 0.3], anchor: [0.43, 0.24, 0] },
+  memory:       { pos: [-0.3, 0.03, 0.2], dir: [-0.48, 0.02, 0.36], anchor: [-0.21, 0.09, 0] },
+  reproductive: { pos: [0, -0.68, 0.18], dir: [0, -0.62, 0.38], anchor: [0.18, -0.02, 0] },
+  endocrine:    { pos: [0, 0.1, 0.13], dir: [-0.38, 0.34, 0.32], anchor: [-0.27, 0.44, 0] },
+  skin:         { pos: [0, 0.08, -0.03], dir: [0, 0, -0.08], anchor: [0.55, 0.7, 0] },
+  dna:          { pos: [0, 0.07, -0.29], dir: [0.14, -0.06, -0.5], anchor: [0.18, 0.48, 0] },
 };
 
 const ORGAN_COLORS = {
@@ -47,6 +48,8 @@ const ORGAN_COLORS = {
 
 const TAU = Math.PI * 2;
 const CORONA_PER_ORGAN = 8;
+const BODY_SCALE_MIN = 0.46;
+const BODY_SCALE_SPAN = 0.78;
 const CORONA_RADII = {
   skeleton: 0.48, heart: 0.2, lungs: 0.39, liver: 0.3, hands: 0.62,
   digestive: 0.32, nervous: 0.48, immune: 0.45, memory: 0.24,
@@ -287,12 +290,17 @@ function addSkinArmor(THREE, mesh) {
     const explicit = mesh.userData.armor;
     const armor = Number.isFinite(explicit)
       ? clamp01(explicit)
-      : clamp01((mesh.material.emissiveIntensity - 0.08) / 0.76);
-    mesh.material.opacity = 0.075 + armor * 0.3;
-    mesh.material.roughness = 0.24 + armor * 0.44;
-    mesh.material.metalness = armor * 0.42;
-    seams.material.opacity = armor * 0.72;
-    seams.visible = armor > 0.015;
+      // scene.js multiplies the pose channel by 1.7. Decode that deterministic fallback;
+      // the small grade contribution is intentionally swallowed by the dead zone.
+      : clamp01((mesh.material.emissiveIntensity / 1.7 - 0.09) / 0.75);
+    const plating = Math.pow(armor, 1.15);
+    mesh.material.opacity = 0.018 + plating * 0.7;
+    mesh.material.roughness = 0.2 + armor * 0.46;
+    mesh.material.metalness = 0.03 + armor * 0.5;
+    mesh.material.transmission = (1 - armor) * 0.07;
+    mesh.material.depthWrite = armor > 0.88;
+    seams.material.opacity = Math.pow(armor, 1.25) * 0.88;
+    seams.visible = armor > 0.04;
   };
   return seams;
 }
@@ -387,10 +395,19 @@ function addCoronas(THREE, group, registry) {
   return coronas;
 }
 
-function bindPoseUpdates(entry) {
+function bindPoseUpdates(entry, bodyRoot) {
   const material = entry.mesh.material;
   let emissiveIntensity = material.emissiveIntensity;
   entry.syncVisuals = () => {
+    if (entry.id === 'skin') {
+      // The skin scale pose channel is the body's mass channel. Promote it to the common
+      // anatomical root so positions, organs, labels, tethers and coronas grow together,
+      // then leave the skin at unit local scale to avoid applying mass twice.
+      const scale = Number.isFinite(entry.mesh.scale.x) ? entry.mesh.scale.x : 1;
+      bodyRoot.scale.setScalar(Math.min(1.3, Math.max(0.45, scale)));
+      bodyRoot.userData.bodyScale = bodyRoot.scale.x;
+      entry.mesh.scale.setScalar(1);
+    }
     entry.mesh.userData.syncArmor?.();
     entry.tether?.userData.sync?.();
     entry.syncCorona?.();
@@ -414,7 +431,12 @@ function bindPoseUpdates(entry) {
  */
 export function createOrgans(THREE) {
   const group = new THREE.Group();
+  const bodyRoot = new THREE.Group();
   const registry = [];
+  group.name = 'organ-system';
+  bodyRoot.name = 'organ-body-root';
+  bodyRoot.userData.bodyScale = 1;
+  group.add(bodyRoot);
   for (const id of ORGANS) {
     const l = LAYOUT[id];
     const material = id === 'skin'
@@ -439,20 +461,21 @@ export function createOrgans(THREE) {
       parts.shell = mesh;
       parts.armor = addSkinArmor(THREE, mesh);
     }
-    group.add(mesh);
+    bodyRoot.add(mesh);
     registry.push({
-      id, mesh, basePos: l.pos.slice(), explodeDir: l.dir.slice(), labelAnchor, parts,
+      id, mesh, basePos: l.pos.slice(), explodeDir: l.dir.slice(),
+      tetherDir: (l.tether || [0, 0, 0]).slice(), labelAnchor, parts,
       coronaRange: null, tether: null,
     });
   }
 
-  const coronas = addCoronas(THREE, group, registry);
+  const coronas = addCoronas(THREE, bodyRoot, registry);
   for (const id of ['heart', 'hands', 'nervous']) {
     const entry = registry[ORGANS.indexOf(id)];
-    entry.tether = addTether(THREE, group, entry.mesh, entry.basePos);
+    entry.tether = addTether(THREE, bodyRoot, entry.mesh, entry.basePos);
   }
-  for (const entry of registry) bindPoseUpdates(entry);
-  return { group, registry, coronas };
+  for (const entry of registry) bindPoseUpdates(entry, bodyRoot);
+  return { group, bodyRoot, registry, coronas };
 }
 
 const GRADE_POSE = {
@@ -469,18 +492,26 @@ function logUnit(value, lo, hi) {
   return Math.log(safe / lo) / Math.log(hi / lo);
 }
 
+function metricValue(metrics, key) {
+  return key === 'providers.n' ? metrics?.providers?.n : metrics?.[key];
+}
+
 /** Log-normalize a numeric metric against every harness present in the payload. */
 function metricUnit(data, key, value) {
   let lo = Infinity;
   let hi = -Infinity;
   for (const candidate of data?.harnesses || []) {
-    const metric = candidate?.metricsNum?.[key];
+    const metric = metricValue(candidate?.metricsNum, key);
     if (typeof metric !== 'number' || !Number.isFinite(metric) || metric <= 0) continue;
     lo = Math.min(lo, metric);
     hi = Math.max(hi, metric);
   }
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return 0.5;
   return logUnit(value, lo, hi);
+}
+
+function bodyScaleForMass(mass) {
+  return BODY_SCALE_MIN + clamp01(mass) * BODY_SCALE_SPAN;
 }
 
 /**
@@ -495,18 +526,21 @@ export function targetPose(data, harness) {
   const metrics = h.metricsNum || {};
   const bodyplan = h.bodyplan || {};
 
-  // Layer 1 — BODYPLAN. The deliberately wide 0.59..1.10 range makes Kimi read small
-  // before any organ-level grade is considered. `mass` is the curated log-LOC measure;
-  // raw locK is only a safe fallback for older generated payloads.
+  // Layer 1 — BODYPLAN. The deliberately wide 0.58..1.24 range makes Kimi read small
+  // before any organ-level grade is considered. The value rides in skin.scale and is
+  // promoted by createOrgans() to the common body root: positions and organs grow together.
+  // `mass` is curated from log-LOC; raw locK is only a fallback for older payloads.
   const fallbackMass = 0.15 + metricUnit(data, 'locK', metrics.locK) * 0.85;
   const mass = clamp01(finite(bodyplan.mass, fallbackMass));
-  const bodyScale = 0.5 + mass * 0.6;
+  const bodyScale = bodyScaleForMass(mass);
   const armor = clamp01(finite(bodyplan.armor, 0.3));
 
   // Layer 2 — METRICS. Extrema come from the complete payload so newly dissected harnesses
   // automatically participate. Log normalization keeps the resulting 0.4x..2.2x hands in
   // frame. Hooks modulate neural brightness; life.js reads the same metric for pulse cadence.
   const handsScale = 0.4 + metricUnit(data, 'tools', metrics.tools) * 1.8;
+  const skeletonScale = 0.62 + metricUnit(data, 'locK', metrics.locK) * 0.83;
+  const endocrineScale = 0.55 + metricUnit(data, 'providers.n', metrics.providers?.n) * 1;
   const hooksUnit = metricUnit(data, 'hooks', metrics.hooks);
   const smallAperture = bodyplan.aperture === 'small';
 
@@ -515,12 +549,16 @@ export function targetPose(data, harness) {
     const grade = GRADE_POSE[data?.grades?.[id]?.[harness]] || GRADE_POSE.developed;
     let metricScale = 1;
     if (id === 'hands') metricScale = handsScale;
+    if (id === 'skeleton') metricScale = skeletonScale;
+    if (id === 'endocrine') metricScale = endocrineScale;
     if (id === 'digestive' && smallAperture) metricScale *= 0.64;
 
     // Layer 3 — GRADES. Multiplication happens last on purpose: widening bodyplan/metric
     // ranges remains the first lever if a morph ever feels too samey.
     const maxScale = id === 'hands' ? 2.2 : 2.9;
-    out[i * 3] = Math.min(maxScale, Math.max(0.24, bodyScale * metricScale * grade.scale));
+    out[i * 3] = id === 'skin'
+      ? bodyScale
+      : Math.min(maxScale, Math.max(0.24, metricScale * grade.scale));
     out[i * 3 + 1] = id === 'skin'
       ? Math.min(0.9, 0.06 + armor * 0.76 + grade.emissive * 0.06)
       : (id === 'nervous' ? Math.min(1, grade.emissive * (0.84 + hooksUnit * 0.16)) : grade.emissive);
