@@ -1,0 +1,183 @@
+# BUILD-NOTES-3D.md — binding build law for `anatomy3d.html`
+
+You are one of five agents building an interactive three.js page in parallel worktrees.
+**This file is law.** `PLAN-3D-ANATOMY.md` is background; your bead is your task; this file is
+how the code must be written. Where they disagree, this file wins. Distilled from two
+three.js practice guides plus two adversarial reviews of the plan.
+
+---
+
+## 0. Mode declaration and accepted deviations
+
+- **Mode S (showcase)**: postprocessing is budgeted, not banned. Visual quality matters.
+- **Determinism is NOT relaxed** (the showcase mode normally relaxes it — we override). Four
+  features consume it: the opening sequence, the guided tour, the one-turn sequence, and the
+  determinism test that guards every gate.
+- **Multi-file deviation accepted**: the anatomy-explorer genre prefers a single HTML file;
+  this is a page of a real site, so it is split by module seam (§2). Import-map discipline is
+  retained in full.
+
+## 1. THE STATE LAW
+
+The shell owns ONE plain-JSON `AppState` (schema and canonical slugs: `js/scene.js`). The
+scene is a **pure function of `(state, t)`**: identical `(state, t)` ⇒ identical frame.
+
+- No scene method mutates state. The shell is the only reducer.
+- `currentPose()` returns the **current interpolated** pose; the shell copies it into
+  `morph.fromPose` at switch time. That is why a second harness switch mid-morph is
+  continuous instead of popping.
+- `snapshot()` is the test surface: per-organ transforms + camera + pulse positions, rounded
+  to 1e-4, and **tier-invariant** (§6).
+- `getLabelPositions()` is a read, not a mutation: the shell calls it after `render()`.
+- The public subset of state is mirrored in the URL hash (`#h=&vs=&o=&x=&c=`). A hash applied
+  on load or via `popstate` is applied **instantly** (`morph:null`) — a deep link is a
+  destination, not a transition, and back/forward must never re-animate.
+
+## 2. MODULE SEAMS (single-owner files — never edit another agent's file)
+
+| File | Owner | Exports / responsibility |
+|---|---|---|
+| `js/scene.js` | cod-A | renderer, camera, controls, raycaster, post chain, tiers; composes the others inside `render(state,t)` |
+| `js/organs.js` | cod-C | `registry`, `targetPose(data, harness)`, compare ghost set |
+| `js/life.js` | cod-D | pure pose modifiers: `idle(t, state, data)`, `sequence(name, u, ...)` |
+| `js/tour.js` | cod-D | `TOUR[]` keyframe table |
+| `js/diff.js` | orchestrator (frozen) | `diffOrgans()` — the ONE definition of "differs" |
+| `anatomy3d.html` | cod-B | shell: RAF, AppState, reducer, URL hash, label layer, governor, opening |
+| `js/panel.js` | cod-E | organ panel, compare HUD, fault-line chips, rulers, keyboard/a11y |
+| `js/data.js` | generated | never hand-edit; regenerate with `node tools/gen-data.mjs` |
+| `tools/`, `tests/`, `vendor/` | orchestrator | pipeline, checks, goldens, vendored three.js |
+
+Every seam is a pure function of `(state, t, data)`. No module holds mutable state. This is
+what lets five agents work at once without coupling.
+
+## 3. THE DETERMINISM + CLOCK LAW
+
+- **Banned inside scene/organs/life/tour code**: `THREE.Clock`, `performance.now()`,
+  `Date.now()`, `new Date()`, `Math.random()`. Any of these fails the phase gate.
+- Randomness = seeded **mulberry32**, keyed on `(state.seed, harness, index)`:
+  ```js
+  function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+  ```
+- **Clock definition (shell, the only place wall time is read for animation)**:
+  ```js
+  let t = 0, last = null;
+  function frame(now){
+    if (last !== null) t += Math.min((now - last)/1000, 1/30); // clamped: hidden tab pauses,
+    last = now;                                                 // never jumps, never catches up
+    scene.render(state, t); paintLabels(scene.getLabelPositions());
+    raf = requestAnimationFrame(frame);
+  }
+  ```
+  `visibilitychange` → hidden: cancel RAF and set `last = null`; visible: resume.
+- All transition timestamps (`morph.at`, sequence starts, tour beats) are **virtual `t`**.
+- Test/film adapters set `t` directly through `window.__anatomy.step(t)`; RAF is off then.
+- The quality governor is the one other sanctioned `performance.now()` reader. It lives in
+  the shell and **never feeds `t`**.
+
+## 4. RENDERER HYGIENE (non-negotiable)
+
+- `WebGL2` probed before construction; failure ⇒ `webglfailed` with `detail.reason`.
+- `ACESFilmicToneMapping`; `renderer.outputColorSpace = SRGBColorSpace`.
+- `renderer.setSize(w, h, false)` — **the `false` is load-bearing** (CSS owns layout size).
+- Post chain order: `RenderPass → UnrealBloomPass → OutputPass`. **OutputPass must be last**
+  or colors are wrong under ACES + sRGB.
+- Bloom threshold high enough that only organ emissive and the brain bloom; the translucent
+  skin and the void must stay under threshold. (The UI is DOM and cannot bloom.)
+- `ResizeObserver` on the **container** (`contain: layout paint; isolation: isolate`, height
+  `100dvh` with `100vh` fallback), 2 px dead-band. Renderer `setSize` immediately;
+  **`composer.setSize` debounced 120 ms** — otherwise the iOS URL-bar collapse reallocates the
+  bloom mip chain on every scroll tick (black flashes, GC churn).
+- DPR changes go through the same path; **never recreate the renderer**.
+- `HalfFloatType` bloom targets; GPU allocation ≤ 64 MB at T2.
+- `webglcontextlost` → `preventDefault()` + pause; `webglcontextrestored` → rebuild the
+  composer and call `render(state, t)`. Under the state law that is a one-liner.
+- **Exactly one WebGL canvas on the page.** Any video teaser is a `<video>` element.
+- Zero-allocation render loop: pre-allocate vectors/arrays; no `new` in `render`.
+
+## 5. DOM-LABEL LAW
+
+- Labels are absolutely-positioned **HTML divs**, `pointer-events:none`, `aria-hidden`,
+  styled with the site tokens. **No canvas text, no CSS2DRenderer, no emoji in textures**
+  (emoji rasterization varies by platform).
+- Positions come from `scene.getLabelPositions()` after `render()`, using the
+  post-`controls.update()` camera, so labels never lag the mesh by a frame during orbit.
+- `visible:false` when the anchor is behind the camera (projected z > 1).
+- Apply with rounded `translate3d(...)` + `will-change: transform`.
+- The label layer stays hidden until `document.fonts.ready`; collision layout runs **once**
+  then (and on resize), never per frame. Label text = organ name + metaphor
+  ("Hands — the tool suite"); name only at ≤390 px.
+
+## 6. QUALITY TIERS + GOVERNOR
+
+| Tier | DPR cap | Bloom |
+|---|---|---|
+| T0 | 2 | half-res |
+| T1 | 1.5 | half-res |
+| T2 | 1.25 | quarter-res |
+| T3 | 1 | off |
+
+- The device heuristic picks only the **starting** tier (`coarse pointer || width < 768` → T2;
+  else T1; T0 only on `dpr ≤ 1.5` desktops).
+- The shell governor: 60-frame EMA of frame time; EMA > 20 ms sustained 2 s ⇒ `setTier(lower)`.
+  **Never steps up.** Ignores the first 2 s after load and 2 s after a visibility change.
+- Tier affects **presentation only** — DPR, bloom resolution/enable, shadows, and pulse/corona
+  *visibility*. It must never change state or particle **count**: `snapshot()` is
+  tier-invariant, so goldens and the film are too. `?tier=Tn` locks the tier and disables the
+  governor. Keep `data-tier` on `<html>` current.
+- `renderer.compile()` warm-up with coronas and pulses visible before frame 1.
+- Budgets: ≤ 60k triangles, ≤ 60 draw calls, two `InstancedMesh`es (pulses, coronas),
+  ≤ 3 material archetypes (organ / translucent skin / additive sprite).
+- Touch: set `touch-action` and gate gestures so one-finger orbit engages only when the
+  gesture starts on the canvas — the page must still scroll past the hero on mobile.
+
+## 7. LOAD BUDGET
+
+- `<link rel="modulepreload">` for `vendor/three.module.min.js` **and** `js/scene.js`, placed
+  **before** the import map; `preconnect` to `fonts.gstatic.com`.
+- Import map exactly:
+  ```html
+  <script type="importmap">
+  {"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}
+  </script>
+  ```
+- Ceilings (asserted by `check.mjs smoke`): total ≤ 1.0 MB raw / ≤ 320 KB gz; `js/*` ≤ 80 KB;
+  `js/data.js` ≤ 40 KB; first `render()` ≤ 1.5 s at 390 px with 4× CPU throttle.
+- **No network at runtime** beyond the allow-list: `fonts.googleapis.com`,
+  `fonts.gstatic.com`, `googletagmanager.com`. No CDN imports, ever.
+
+## 8. REDUCED MOTION
+
+`state.reducedMotion` (shell sets it from `matchMedia`, re-evaluated on change):
+idle amplitudes → 0, autorotate and inertia off, morphs and camera moves instant
+(`morph:null`), opening skipped, no attract loop, tour becomes stepped stills.
+**`t` keeps advancing** — never freeze the clock.
+
+## 9. ACCESSIBILITY
+
+All data must be reachable without the canvas: the organ panel is real DOM, plus a real
+(visually hidden) ordered list of the 13 organs. ←/→ cycle organs, Enter selects, Esc
+closes/restores. A throttled `aria-live="polite"` region announces the **identity line** on
+harness switch — never the "N of 13 exceptional" count (that is not a quality ranking).
+Visible focus rings on pills, chips and panel rows.
+
+## 10. PITFALL RADAR (walked at every gate)
+
+1. `OutputPass` missing or not last ⇒ washed-out / wrong colors.
+2. `setSize(w,h,true)` ⇒ canvas fights CSS layout. Must be `false`.
+3. `composer.setSize` on every resize event ⇒ black flashes while scrolling on iOS.
+4. Labels drawn to canvas ⇒ blurry at DPR, unstyleable, invisible to a11y.
+5. Any hidden clock or unseeded random ⇒ determinism stage fails the phase.
+6. Allocation inside `render` ⇒ GC saw-tooth; heap must be flat over 60 s idle.
+7. Tier changing particle **count** ⇒ goldens and film diverge per device.
+8. Bloom threshold too low ⇒ the skin and void blow out.
+9. Forgetting `document.fonts.ready` before label layout ⇒ explode-view collisions are racy.
+10. Multiple WebGL contexts ⇒ mobile Safari kills the page.
+11. `git add -A` in a shared repo ⇒ another agent's half-written files in your commit.
+
+## 11. VENDOR MANIFEST
+
+three.js **0.170.0**, vendored by the orchestrator in Phase 0 (panes never fetch).
+`vendor/three.module.min.js` (676 KB) has **zero** relative imports — verified, self-contained.
+The addons import only the bare specifier `three` (resolved by the import map) and sibling
+files inside `vendor/addons/`. SHA-256 digests: `vendor/SHA256SUMS`.
