@@ -180,6 +180,10 @@ export function createScene(canvas, data, opts = {}) {
   scene.add(bounce);
 
   const { group, registry } = createOrgans(THREE);
+  const bodyRoot = new THREE.Group();
+  bodyRoot.name = 'anatomy-body';
+  bodyRoot.add(group);
+  scene.add(bodyRoot);
   const organColors = [
     0xa8b2c8, 0xef637b, 0x63c5da, 0xc78f5f, 0x65d6b4, 0xe89b62, 0x7999e8,
     0x6ee7b7, 0xa985e8, 0xe983b4, 0xe8bf65, 0x70a8ba, 0x9b8af2,
@@ -195,34 +199,42 @@ export function createScene(canvas, data, opts = {}) {
       material.metalness = 0.08 + (i % 3) * 0.06;
     }
   }
-  scene.add(group);
-
   // A shared torso shell keeps the body readable while armor controls membrane → plating.
   const skinGeometry = new THREE.CapsuleGeometry(0.72, 0.82, 8, 18);
+  const seamGeometry = new THREE.CapsuleGeometry(0.72, 0.82, 4, 9);
   const skinMaterial = new THREE.MeshPhysicalMaterial({
     color: 0x17232c,
     emissive: 0x020407,
-    roughness: 0.58,
-    metalness: 0.12,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.42,
+    emissiveIntensity: 0.04,
+    roughness: 0.7,
+    metalness: 0.02,
+    clearcoat: 0.02,
+    clearcoatRoughness: 0.65,
+    transmission: 0.82,
+    thickness: 0.08,
+    ior: 1.08,
+    reflectivity: 0.12,
+    sheen: 0.2,
+    sheenColor: 0x6ee7b7,
+    sheenRoughness: 0.5,
     transparent: true,
-    opacity: 0.35,
+    opacity: 0.025,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
   const seamMaterial = new THREE.MeshPhysicalMaterial({
     color: 0x6ee7b7,
     emissive: 0x07110e,
-    roughness: 0.4,
-    metalness: 0.32,
+    emissiveIntensity: 0.18,
+    roughness: 0.28,
+    metalness: 0.68,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0,
     depthWrite: false,
     wireframe: true,
   });
   const skinShell = new THREE.Mesh(skinGeometry, skinMaterial);
-  const seamLattice = new THREE.Mesh(skinGeometry, seamMaterial);
+  const seamLattice = new THREE.Mesh(seamGeometry, seamMaterial);
   skinShell.name = 'armor-shell';
   seamLattice.name = 'armor-seams';
   skinShell.position.y = 0.08;
@@ -233,7 +245,7 @@ export function createScene(canvas, data, opts = {}) {
   const skinGroup = new THREE.Group();
   skinGroup.scale.set(1.08, 1, 0.68);
   skinGroup.add(skinShell, seamLattice);
-  scene.add(skinGroup);
+  bodyRoot.add(skinGroup);
 
   // The brain: the model, deliberately OUTSIDE the body — the thesis of the whole page.
   const brain = new THREE.Mesh(
@@ -241,7 +253,41 @@ export function createScene(canvas, data, opts = {}) {
     new THREE.MeshStandardMaterial({ color: 0x55606f, emissive: 0x6ee7b7, emissiveIntensity: 1.7, roughness: 0.3 }),
   );
   brain.position.set(0, 1.5, 0);
-  scene.add(brain);
+  bodyRoot.add(brain);
+
+  // Three detachable organs share one fading line buffer, rather than three mesh draws.
+  const tetherIds = ['heart', 'hands', 'nervous'];
+  const tetherEntries = [];
+  const tetherSegmentsPerOrgan = 7;
+  for (let i = 0; i < tetherIds.length; i++) {
+    const entry = registry[ORGAN_INDEX[tetherIds[i]]];
+    tetherEntries.push(entry);
+    if (entry.tether) entry.tether.visible = false;
+  }
+  const tetherVertexCount = tetherEntries.length * tetherSegmentsPerOrgan * 2;
+  const tetherPositions = new Float32Array(tetherVertexCount * 3);
+  const tetherColors = new Float32Array(tetherVertexCount * 3);
+  const tetherGeometry = new THREE.BufferGeometry();
+  const tetherPositionAttribute = new THREE.BufferAttribute(tetherPositions, 3);
+  const tetherColorAttribute = new THREE.BufferAttribute(tetherColors, 3);
+  tetherPositionAttribute.setUsage(THREE.DynamicDrawUsage);
+  tetherColorAttribute.setUsage(THREE.DynamicDrawUsage);
+  tetherGeometry.setAttribute('position', tetherPositionAttribute);
+  tetherGeometry.setAttribute('color', tetherColorAttribute);
+  const tetherMaterial = new THREE.LineBasicMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    toneMapped: true,
+  });
+  const tetherLines = new THREE.LineSegments(tetherGeometry, tetherMaterial);
+  tetherLines.name = 'body-tethers';
+  tetherLines.frustumCulled = false;
+  tetherLines.raycast = () => {};
+  tetherLines.renderOrder = 4;
+  bodyRoot.add(tetherLines);
 
   let tier = opts.tier && TIERS[opts.tier] ? opts.tier : 'T1';
   let size = {
@@ -279,7 +325,7 @@ export function createScene(canvas, data, opts = {}) {
   const fallbackHarness = harnessIds[0];
   const targetPoses = Object.create(null);
   for (const harness of harnessIds) targetPoses[harness] = targetPose(data, harness);
-  const emptyBodyplan = Object.freeze({ tether: 0 });
+  const emptyBodyplan = Object.freeze({ mass: 0.5, armor: 0.3, tether: 0 });
   const voidColor = new THREE.Color(0x0a0a0f);
   const harnessVisuals = Object.create(null);
   for (const harness of harnessIds) {
@@ -288,6 +334,7 @@ export function createScene(canvas, data, opts = {}) {
       accent,
       shell: accent.clone().lerp(voidColor, 0.78),
       seam: accent.clone().lerp(new THREE.Color(0xe8e8f0), 0.16),
+      tether: accent.clone().lerp(voidColor, 0.28),
     };
   }
   let materialHarness = '';
@@ -403,21 +450,52 @@ export function createScene(canvas, data, opts = {}) {
   function updateBodyMaterials(state, bodyplan) {
     const armor = Math.min(1, Math.max(0, Number(bodyplan.armor) || 0));
     const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
-    skinMaterial.opacity = 0.1 + armor * 0.8;
-    skinMaterial.roughness = 0.68 - armor * 0.36;
-    skinMaterial.metalness = 0.04 + armor * 0.58;
-    skinMaterial.clearcoat = 0.08 + armor * 0.5;
-    seamMaterial.opacity = 0.015 + armor * 0.2;
-    seamMaterial.metalness = 0.18 + armor * 0.5;
-    const breadth = 1.02 + mass * 0.12;
-    skinGroup.scale.set(breadth, 0.96 + mass * 0.1, 0.64 + mass * 0.08);
+    const plated = armor * armor * (3 - 2 * armor);
+    skinMaterial.opacity = 0.025 + plated * 0.95;
+    skinMaterial.transmission = (1 - plated) * 0.82;
+    skinMaterial.roughness = 0.7 - plated * 0.43;
+    skinMaterial.metalness = 0.02 + plated * 0.62;
+    skinMaterial.clearcoat = 0.02 + plated * 0.7;
+    skinMaterial.clearcoatRoughness = 0.65 - plated * 0.46;
+    skinMaterial.ior = 1.08 + plated * 0.72;
+    skinMaterial.reflectivity = 0.12 + plated * 0.78;
+    skinMaterial.sheen = 0.2 + plated * 0.38;
+    skinMaterial.emissiveIntensity = 0.025 + plated * 0.075;
+    seamMaterial.opacity = plated * 0.76;
+    seamMaterial.emissiveIntensity = 0.12 + plated * 0.3;
+    seamLattice.visible = plated > 0.002;
+    bodyRoot.scale.setScalar(0.78 + mass * 0.34);
+    registry[ORGAN_INDEX.skin].mesh.userData.armor = armor;
+
+    const tether = Math.min(1, Math.max(0, Number(bodyplan.tether) || 0));
+    tetherLines.visible = tether > 0.002;
+    tetherMaterial.opacity = tether * (0.4 + tether * 0.42);
 
     if (materialHarness === state.harness) return;
     materialHarness = state.harness;
     const visual = harnessVisuals[state.harness] || harnessVisuals[fallbackHarness];
     skinMaterial.color.copy(visual.shell);
+    skinMaterial.emissive.copy(visual.shell);
+    skinMaterial.sheenColor.copy(visual.seam);
     seamMaterial.color.copy(visual.seam);
+    seamMaterial.emissive.copy(visual.seam).multiplyScalar(0.24);
     brain.material.emissive.copy(visual.accent);
+    let colorAt = 0;
+    for (let i = 0; i < tetherEntries.length; i++) {
+      for (let j = 0; j < tetherSegmentsPerOrgan; j++) {
+        const u0 = j / tetherSegmentsPerOrgan;
+        const u1 = (j + 1) / tetherSegmentsPerOrgan;
+        const intensity0 = 0.05 + u0 * 0.58;
+        const intensity1 = 0.05 + u1 * 0.58;
+        tetherColors[colorAt++] = visual.tether.r * intensity0;
+        tetherColors[colorAt++] = visual.tether.g * intensity0;
+        tetherColors[colorAt++] = visual.tether.b * intensity0;
+        tetherColors[colorAt++] = visual.tether.r * intensity1;
+        tetherColors[colorAt++] = visual.tether.g * intensity1;
+        tetherColors[colorAt++] = visual.tether.b * intensity1;
+      }
+    }
+    tetherColorAttribute.needsUpdate = true;
     for (let i = 0; i < registry.length; i++) {
       const material = registry[i].mesh.material;
       if (Array.isArray(material)) {
@@ -428,6 +506,35 @@ export function createScene(canvas, data, opts = {}) {
         material.emissive.copy(visual.accent);
       }
     }
+  }
+
+  function updateTethers(bodyplan, explode) {
+    if (!tetherLines.visible) return;
+    const tether = Math.min(1, Math.max(0, Number(bodyplan.tether) || 0));
+    const bow = 0.045 + tether * 0.11 + explode * 0.025;
+    let at = 0;
+    for (let i = 0; i < tetherEntries.length; i++) {
+      const entry = tetherEntries[i];
+      const x0 = entry.basePos[0];
+      const y0 = entry.basePos[1];
+      const z0 = entry.basePos[2];
+      const dx = entry.mesh.position.x - x0;
+      const dy = entry.mesh.position.y - y0;
+      const dz = entry.mesh.position.z - z0;
+      for (let j = 0; j < tetherSegmentsPerOrgan; j++) {
+        const u0 = j / tetherSegmentsPerOrgan;
+        const u1 = (j + 1) / tetherSegmentsPerOrgan;
+        const bend0 = Math.sin(Math.PI * u0) * bow;
+        const bend1 = Math.sin(Math.PI * u1) * bow;
+        tetherPositions[at++] = x0 + dx * u0 + bend0 * (i === 1 ? 0.35 : (i ? -1 : 1));
+        tetherPositions[at++] = y0 + dy * u0 + bend0 * (i === 1 ? 1 : -0.2);
+        tetherPositions[at++] = z0 + dz * u0 + bend0 * (i === 2 ? 0.4 : -0.25);
+        tetherPositions[at++] = x0 + dx * u1 + bend1 * (i === 1 ? 0.35 : (i ? -1 : 1));
+        tetherPositions[at++] = y0 + dy * u1 + bend1 * (i === 1 ? 1 : -0.2);
+        tetherPositions[at++] = z0 + dz * u1 + bend1 * (i === 2 ? 0.4 : -0.25);
+      }
+    }
+    tetherPositionAttribute.needsUpdate = true;
   }
 
   function setOrganEmissive(mesh, intensity) {
@@ -521,7 +628,7 @@ export function createScene(canvas, data, opts = {}) {
       const r = registry[i];
       const s = pose[i * 3];
       r.mesh.scale.setScalar(s);
-      const off = (bodyplan.tether || 0) * 0.35 + explode * 1.1;
+      const off = (bodyplan.tether || 0) * 0.62 + explode * 1.1;
       r.mesh.position.set(
         r.basePos[0] + r.explodeDir[0] * off,
         r.basePos[1] + r.explodeDir[1] * off,
@@ -530,6 +637,8 @@ export function createScene(canvas, data, opts = {}) {
       const emphasis = r.id === hovered ? 0.75 : r.id === state.organ ? 0.35 : 0;
       setOrganEmissive(r.mesh, pose[i * 3 + 1] * 1.7 + emphasis);
     }
+    registry[ORGAN_INDEX.skin].parts.armor.visible = false;
+    updateTethers(bodyplan, explode);
     brain.material.emissiveIntensity = 1.7 + (seq ? seq.brainIgnition * 0.8 : 0);
 
     controls.enableDamping = !state.reducedMotion;
