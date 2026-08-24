@@ -45,6 +45,10 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createOrgans, targetPose } from './organs.js';
 import { idle as idleLife, sequence as seqLife } from './life.js';
 
@@ -140,9 +144,9 @@ export function createScene(canvas, data, opts = {}) {
   controls.target.set(0, 0.15, 0);
   controls.update();
 
-  const hemi = new THREE.HemisphereLight(0x7dd3fc, 0x160f24, 0.72);
+  const hemi = new THREE.HemisphereLight(0x7dd3fc, 0x160f24, 0.42);
   scene.add(hemi);
-  const key = new THREE.DirectionalLight(0xffecd6, 3.1);
+  const key = new THREE.DirectionalLight(0xffecd6, 1.7);
   key.position.set(3.5, 4.5, 4.2);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -154,14 +158,14 @@ export function createScene(canvas, data, opts = {}) {
   key.shadow.camera.far = 14;
   key.shadow.bias = -0.0002;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0x38bdf8, 1.05);
+  const fill = new THREE.DirectionalLight(0x38bdf8, 0.58);
   fill.position.set(-4, 1.5, 3);
   scene.add(fill);
-  const rim = new THREE.SpotLight(0x6ee7b7, 4.2, 12, Math.PI / 5, 0.7, 1.2);
+  const rim = new THREE.SpotLight(0x6ee7b7, 2.2, 12, Math.PI / 5, 0.7, 1.2);
   rim.position.set(-2.8, 2.4, -4);
   rim.target.position.set(0, 0.15, 0);
   scene.add(rim, rim.target);
-  const bounce = new THREE.DirectionalLight(0xf472b6, 0.38);
+  const bounce = new THREE.DirectionalLight(0xf472b6, 0.24);
   bounce.position.set(0, -3, 1.5);
   scene.add(bounce);
 
@@ -176,7 +180,7 @@ export function createScene(canvas, data, opts = {}) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     if (!Array.isArray(material) && material?.isMeshStandardMaterial) {
-      material.color.setHex(organColors[i % organColors.length]);
+      material.color.setHex(organColors[i % organColors.length]).multiplyScalar(0.42);
       material.roughness = 0.32 + (i % 4) * 0.07;
       material.metalness = 0.08 + (i % 3) * 0.06;
     }
@@ -224,13 +228,21 @@ export function createScene(canvas, data, opts = {}) {
   // The brain: the model, deliberately OUTSIDE the body — the thesis of the whole page.
   const brain = new THREE.Mesh(
     new THREE.IcosahedronGeometry(0.2, 2),
-    new THREE.MeshStandardMaterial({ color: 0xe8e8f0, emissive: 0x6ee7b7, emissiveIntensity: 0.4, roughness: 0.3 }),
+    new THREE.MeshStandardMaterial({ color: 0x55606f, emissive: 0x6ee7b7, emissiveIntensity: 1.7, roughness: 0.3 }),
   );
   brain.position.set(0, 1.5, 0);
   scene.add(brain);
 
   let tier = opts.tier && TIERS[opts.tier] ? opts.tier : 'T1';
-  let size = { w: 1, h: 1, dpr: 1 };
+  let size = {
+    w: Math.max(1, canvas.clientWidth || 1),
+    h: Math.max(1, canvas.clientHeight || 1),
+    dpr: window.devicePixelRatio || 1,
+  };
+  camera.aspect = size.w / size.h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(size.dpr, TIERS[tier].dpr));
+  renderer.setSize(size.w, size.h, false);
   let lastState = null;
   let lastT = 0;
   let hovered = null;
@@ -260,6 +272,51 @@ export function createScene(canvas, data, opts = {}) {
   const rayHits = [];
   const hoverDetail = { id: null };
   const hoverEvent = new CustomEvent('organhover', { detail: hoverDetail });
+  let composer = null;
+  let bloomPass = null;
+  let outputPass = null;
+  let composerResizeTimer = 0;
+
+  function disposeComposer() {
+    if (!composer) return;
+    bloomPass.dispose();
+    outputPass.dispose();
+    composer.dispose();
+    composer = null;
+    bloomPass = null;
+    outputPass = null;
+  }
+
+  function buildComposer() {
+    disposeComposer();
+    composer = new EffectComposer(renderer); // Composer and bloom targets are HalfFloatType.
+    const renderPass = new RenderPass(scene, camera);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.44, 0.28, 0.98);
+    outputPass = new OutputPass();
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);             // Color transform is load-bearing and LAST.
+  }
+
+  function applyComposerSize() {
+    composerResizeTimer = 0;
+    if (!composer) return;
+    const pixelRatio = Math.min(size.dpr, TIERS[tier].dpr);
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(size.w, size.h);
+    const bloomScale = TIERS[tier].bloom || 0.25;
+    bloomPass.setSize(
+      Math.max(1, Math.round(size.w * pixelRatio * bloomScale)),
+      Math.max(1, Math.round(size.h * pixelRatio * bloomScale)),
+    );
+  }
+
+  function scheduleComposerResize() {
+    if (composerResizeTimer) clearTimeout(composerResizeTimer);
+    composerResizeTimer = setTimeout(applyComposerSize, 120);
+  }
+
+  buildComposer();
 
   function poseFor(state, t) {
     const target = targetPoses[state.harness] || targetPoses[HARNESSES[0]];
@@ -281,7 +338,7 @@ export function createScene(canvas, data, opts = {}) {
     skinMaterial.roughness = 0.68 - armor * 0.36;
     skinMaterial.metalness = 0.04 + armor * 0.58;
     skinMaterial.clearcoat = 0.08 + armor * 0.5;
-    seamMaterial.opacity = 0.025 + armor * 0.5;
+    seamMaterial.opacity = 0.015 + armor * 0.2;
     seamMaterial.metalness = 0.18 + armor * 0.5;
     const breadth = 1.02 + mass * 0.12;
     skinGroup.scale.set(breadth, 0.96 + mass * 0.1, 0.64 + mass * 0.08);
@@ -367,16 +424,16 @@ export function createScene(canvas, data, opts = {}) {
         r.basePos[1] + r.explodeDir[1] * off,
         r.basePos[2] + r.explodeDir[2] * off,
       );
-      const emphasis = r.id === hovered ? 0.85 : r.id === state.organ ? 0.38 : 0;
-      setOrganEmissive(r.mesh, pose[i * 3 + 1] + emphasis);
+      const emphasis = r.id === hovered ? 0.75 : r.id === state.organ ? 0.35 : 0;
+      setOrganEmissive(r.mesh, pose[i * 3 + 1] * 1.7 + emphasis);
     }
-    brain.material.emissiveIntensity = 0.4 + (seq ? seq.brainIgnition * 0.8 : 0);
+    brain.material.emissiveIntensity = 1.7 + (seq ? seq.brainIgnition * 0.8 : 0);
 
     controls.update();
     camera.updateMatrixWorld();
     scene.updateMatrixWorld();
     updateLabels();
-    renderer.render(scene, camera);
+    composer.render(0); // Supplying delta keeps EffectComposer's private wall clock unused.
     flushHover();
   };
 
@@ -419,12 +476,14 @@ export function createScene(canvas, data, opts = {}) {
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(dpr, TIERS[tier].dpr));
     renderer.setSize(w, h, false);   // `false` is LOAD-BEARING: CSS owns layout size
+    scheduleComposerResize();
   };
 
   api.setTier = function (next) {
     if (!TIERS[next]) return;
     tier = next;
     renderer.setPixelRatio(Math.min(size.dpr, TIERS[tier].dpr));
+    scheduleComposerResize();
   };
 
   api.pick = function (clientX, clientY, rect, select) {
@@ -446,6 +505,9 @@ export function createScene(canvas, data, opts = {}) {
   api.dispose = function () {
     canvas.removeEventListener('pointerleave', onPointerLeave);
     canvas.style.cursor = '';
+    if (composerResizeTimer) clearTimeout(composerResizeTimer);
+    composerResizeTimer = 0;
+    disposeComposer();
     controls.dispose();
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     renderer.dispose();
