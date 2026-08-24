@@ -329,3 +329,29 @@ the hyperframes package itself gets its preflight in that follow-up.
   reason; committed in phases on `feat/anatomy3d`; session checkpointed and killed.
 - **Merge to `main` and push to the live site only on explicit user approval** (the human
   wrap bead).
+
+---
+
+## Addendum v3.1 — bv-driven concurrency rewire (beads are authoritative)
+
+Applied after two bead polish rounds + a fresh-eyes audit; the bead graph, not §5 above, is
+now the execution truth. Summary of what changed vs the 2-pane plan:
+
+1. **Four panes, not two** (`--cod=4:max --worktrees`): A = `js/scene.js` (renderer/camera/
+   raycaster/post/tiers), B = shell/panel/data (unchanged), C = `js/organs.js` (meshes,
+   registry, targetPose layers, compare ghost), D = `js/life.js` + `js/tour.js` (idle life,
+   assemble/turn sequences, TOUR[]). Module seams are pure functions of `(state, t, data)`
+   declared in the P0 contract — width without coupling; single-owner files keep worktree
+   merges conflict-free.
+2. **Work starts on artifact edges, not gate edges**: bv betweenness showed the three gates
+   as the graph's top bottlenecks (363/272/242). Subtask start-edges now follow real
+   artifacts (organs registry, interp spine, tether offsets, clock/shell); the gates still
+   chain, still verify on the integration branch, and still pace umbrella closures + rework —
+   quality checkpoints without serializing structurally independent work. Post-rewire, the
+   top bottleneck is the P0 spawn/ACK funnel (426) — the one intentional serialization.
+3. **Audit corrections folded in** (fresh-eyes round 2): diffOrgans rule tightened to grade
+   gap ≥2 OR metric ratio >1.5× (hermes-vs-pi = hands/skeleton/endocrine/reproductive
+   outlined — selective by design); gen-data also produces identity/name/emoji/color via
+   fixed maps; locK language-token extraction rule; stub snapshot() echoes (state,t); the six
+   state goldens are named; label text specced; reducedMotion's reducer half owned; spawn
+   hard-depends on verify-data; session cleanup has a P5 precondition.
