@@ -192,7 +192,7 @@ export function createScene(canvas, data, opts = {}) {
   for (let i = 0; i < registry.length; i++) {
     const mesh = registry[i].mesh;
     const material = mesh.material;
-    mesh.castShadow = true;
+    mesh.castShadow = registry[i].id === 'skeleton' || registry[i].id === 'hands';
     mesh.receiveShadow = true;
     if (!Array.isArray(material) && material?.isMeshStandardMaterial) {
       material.color.setHex(organColors[i % organColors.length]).multiplyScalar(0.42);
@@ -211,7 +211,7 @@ export function createScene(canvas, data, opts = {}) {
     metalness: 0.02,
     clearcoat: 0.02,
     clearcoatRoughness: 0.65,
-    transmission: 0.82,
+    transmission: 0,
     thickness: 0.08,
     ior: 1.08,
     reflectivity: 0.12,
@@ -245,7 +245,11 @@ export function createScene(canvas, data, opts = {}) {
   }
   capMaterialBelowBloom(skinMaterial, 0.82, 'skin-bloom-cap-082');
   capMaterialBelowBloom(seamMaterial, 0.78, 'seam-bloom-cap-078');
-  capMaterialBelowBloom(registry[ORGAN_INDEX.skin].mesh.material, 0.74, 'organ-skin-bloom-cap-074');
+  const organSkinMaterial = registry[ORGAN_INDEX.skin].mesh.material;
+  organSkinMaterial.transmission = 0;
+  organSkinMaterial.forceSinglePass = true;
+  skinMaterial.forceSinglePass = true;
+  capMaterialBelowBloom(organSkinMaterial, 0.74, 'organ-skin-bloom-cap-074');
   const skinShell = new THREE.Mesh(skinGeometry, skinMaterial);
   const seamLattice = new THREE.Mesh(seamGeometry, seamMaterial);
   skinShell.name = 'armor-shell';
@@ -518,7 +522,6 @@ export function createScene(canvas, data, opts = {}) {
     const mass = Math.min(1, Math.max(0, Number(bodyplan.mass) || 0));
     const plated = armor * armor * (3 - 2 * armor);
     skinMaterial.opacity = 0.025 + plated * 0.95;
-    skinMaterial.transmission = (1 - plated) * 0.82;
     skinMaterial.roughness = 0.7 - plated * 0.43;
     skinMaterial.metalness = 0.02 + plated * 0.62;
     skinMaterial.clearcoat = 0.02 + plated * 0.7;
