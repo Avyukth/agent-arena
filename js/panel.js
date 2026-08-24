@@ -35,7 +35,7 @@ const PANEL_CSS = `
 #panel .organ-button[aria-pressed="true"]{color:var(--text);border-color:var(--claude);background:rgba(110,231,183,.09)}
 #panel .metric-ruler{position:absolute;left:0;bottom:calc(100% + 7px);width:330px;padding:.68rem;border:1px solid var(--border);
   border-radius:10px;background:rgba(18,18,26,.98);box-shadow:0 12px 34px rgba(0,0,0,.36);opacity:0;visibility:hidden;
-  transform:translateY(5px);transition:opacity .16s ease,transform .16s ease,visibility .16s;pointer-events:none}
+  transform:translateY(5px);transition:opacity .16s ease,transform .16s ease;pointer-events:none}
 #panel .has-ruler:hover .metric-ruler,#panel .has-ruler:focus-within .metric-ruler{opacity:1;visibility:visible;transform:none;pointer-events:auto}
 #panel .ruler-head{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin-bottom:.45rem}
 #panel .ruler-title{color:var(--text);font-size:.66rem;font-weight:650}
@@ -43,15 +43,18 @@ const PANEL_CSS = `
 #panel .ruler-range{color:var(--muted);font:400 .53rem 'DM Mono',monospace;white-space:nowrap}
 #panel .ruler-track{position:relative;height:34px;margin:0 .25rem 1.15rem}
 #panel .ruler-track::before{content:'';position:absolute;left:0;right:0;top:17px;height:1px;background:linear-gradient(90deg,var(--border),var(--muted))}
-#panel .metric-tick{position:absolute;left:var(--tick-left);top:var(--tick-top);transform:translateX(-50%);color:var(--tick-color)}
+#panel .metric-tick{position:absolute;left:var(--tick-left);top:var(--tick-top);border-radius:4px;
+  transform:translateX(-50%);color:var(--tick-color)}
 #panel .tick-mark{display:block;width:5px;height:10px;border:1px solid currentColor;border-radius:4px;background:var(--surface)}
 #panel .metric-tick.is-current .tick-mark{width:8px;height:14px;background:currentColor;box-shadow:0 0 9px currentColor}
 #panel .metric-tick.is-partner .tick-mark{box-shadow:0 0 0 2px var(--surface),0 0 0 3px currentColor}
 #panel .metric-tick.is-open .tick-mark::after{content:'↗';position:absolute;left:5px;top:-8px;color:currentColor;font-size:.56rem}
+#panel .metric-tick:focus-visible{outline:none}
+#panel .metric-tick:focus-visible .tick-mark{outline:2px solid var(--text);outline-offset:3px}
 #panel .tick-tip{position:absolute;left:50%;bottom:calc(100% + 4px);z-index:2;padding:.18rem .3rem;border:1px solid var(--border);
   border-radius:4px;background:var(--bg);color:var(--text);font:400 .49rem 'DM Mono',monospace;white-space:nowrap;
   opacity:0;transform:translateX(-50%);pointer-events:none}
-#panel .metric-tick:hover .tick-tip{opacity:1}
+#panel .metric-tick:hover .tick-tip,#panel .metric-tick:focus-visible .tick-tip{opacity:1}
 #panel .ruler-ends{position:absolute;left:0;right:0;top:25px;display:flex;justify-content:space-between;color:var(--dim);
   font:400 .48rem 'DM Mono',monospace}
 #panel .ruler-key{display:flex;flex-wrap:wrap;gap:.32rem;color:var(--muted);font:400 .5rem 'DM Mono',monospace}
@@ -237,7 +240,8 @@ function metricRulerMarkup(data, organ, state) {
     const partner = point.harness.id === state.vs ? ' is-partner' : '';
     const open = point.open ? ' is-open' : '';
     const value = metricValueLabel(metric.key, point);
-    return `<span class="metric-tick${current}${partner}${open}" role="img"
+    return `<span class="metric-tick${current}${partner}${open}" role="img" tabindex="0"
+      data-ruler-organ="${escapeHtml(organ.id)}" data-tick-harness="${escapeHtml(point.harness.id)}"
       aria-label="${escapeHtml(`${point.harness.name}: ${value}`)}"
       style="--tick-left:${position(point).toFixed(2)}%;--tick-top:${3 + (index % 4) * 6}px;--tick-color:${color(point.harness.color)}">
       <span class="tick-mark" aria-hidden="true"></span><span class="tick-tip">${escapeHtml(point.harness.name)} · ${escapeHtml(value)}</span></span>`;
@@ -398,6 +402,10 @@ export function mountPanel(root, data, api) {
   let organCursor = 0;
 
   function controlToken(element) {
+    const tick = element?.closest?.('.metric-tick');
+    if (tick && root.contains(tick)) {
+      return { kind: 'metric-tick', organ: tick.dataset.rulerOrgan, harness: tick.dataset.tickHarness };
+    }
     const control = element?.closest?.('button,a');
     if (!control || !root.contains(control)) return element?.focus ? { kind: 'element', element } : null;
     if (control.matches('.organ-button')) return { kind: 'organ-button', value: control.dataset.organ };
@@ -425,6 +433,11 @@ export function mountPanel(root, data, api) {
     if (token.kind === 'divergence') return matchingControl('[data-divergence]', 'divergence', token.value);
     if (token.kind === 'vs') return matchingControl('[data-vs]', 'vs', token.value);
     if (token.kind === 'row') return matchingControl('[data-row-harness]', 'rowHarness', token.value);
+    if (token.kind === 'metric-tick') {
+      return [...root.querySelectorAll('.metric-tick')].find((tick) => (
+        tick.dataset.rulerOrgan === token.organ && tick.dataset.tickHarness === token.harness
+      ));
+    }
     if (token.kind === 'compare-toggle') return root.querySelector('[data-compare-toggle]');
     if (token.kind === 'md-link') return root.querySelector('[data-panel-md-link]');
     if (token.kind === 'close') return root.querySelector('[data-close]');
@@ -432,6 +445,11 @@ export function mountPanel(root, data, api) {
   }
 
   function focusToken(token, preventScroll = true) {
+    if (token?.kind === 'metric-tick') {
+      matchingControl('.organ-button', 'organ', token.organ)?.focus(
+        preventScroll ? { preventScroll: true } : undefined,
+      );
+    }
     const control = controlForToken(token);
     if (!control?.isConnected || control.closest?.('[hidden]')) return false;
     control.focus(preventScroll ? { preventScroll: true } : undefined);
@@ -528,9 +546,12 @@ export function mountPanel(root, data, api) {
   }
 
   function cycleOrgan(delta) {
-    const focused = document.activeElement?.closest?.('.organ-button');
-    if (focused && organNav.contains(focused)) {
-      const at = (data.organs || []).findIndex((organ) => organ.id === focused.dataset.organ);
+    const focusedButton = document.activeElement?.closest?.('.organ-button');
+    const focusedTick = document.activeElement?.closest?.('.metric-tick');
+    const focusedOrgan = focusedButton && organNav.contains(focusedButton)
+      ? focusedButton.dataset.organ : focusedTick?.dataset.rulerOrgan;
+    if (focusedOrgan) {
+      const at = (data.organs || []).findIndex((organ) => organ.id === focusedOrgan);
       if (at >= 0) organCursor = at;
     }
     focusOrganAt(organCursor + delta);
