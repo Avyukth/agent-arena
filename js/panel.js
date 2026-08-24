@@ -32,10 +32,10 @@ const PANEL_CSS = `
 #panel .organ-name{max-width:0;overflow:hidden;opacity:0;transition:max-width .18s ease,opacity .18s ease}
 #panel .organ-entry:hover .organ-button,#panel .organ-entry:focus-within .organ-button{max-width:145px;color:var(--text);border-color:var(--muted)}
 #panel .organ-entry:hover .organ-name,#panel .organ-entry:focus-within .organ-name{max-width:110px;opacity:1}
-#panel .organ-button[aria-pressed="true"]{color:var(--text);border-color:var(--claude);background:rgba(110,231,183,.09)}
+#panel .organ-button[aria-pressed="true"]{color:var(--text);border-color:var(--accent,#6ee7b7);background:rgba(110,231,183,.09)}
 #panel .metric-ruler{position:absolute;left:0;bottom:calc(100% + 7px);width:330px;padding:.68rem;border:1px solid var(--border);
   border-radius:10px;background:rgba(18,18,26,.98);box-shadow:0 12px 34px rgba(0,0,0,.36);opacity:0;visibility:hidden;
-  transform:translateY(5px);transition:opacity .16s ease,transform .16s ease,visibility .16s;pointer-events:none}
+  transform:translateY(5px);transition:opacity .16s ease,transform .16s ease;pointer-events:none}
 #panel .has-ruler:hover .metric-ruler,#panel .has-ruler:focus-within .metric-ruler{opacity:1;visibility:visible;transform:none;pointer-events:auto}
 #panel .ruler-head{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin-bottom:.45rem}
 #panel .ruler-title{color:var(--text);font-size:.66rem;font-weight:650}
@@ -43,15 +43,18 @@ const PANEL_CSS = `
 #panel .ruler-range{color:var(--muted);font:400 .53rem 'DM Mono',monospace;white-space:nowrap}
 #panel .ruler-track{position:relative;height:34px;margin:0 .25rem 1.15rem}
 #panel .ruler-track::before{content:'';position:absolute;left:0;right:0;top:17px;height:1px;background:linear-gradient(90deg,var(--border),var(--muted))}
-#panel .metric-tick{position:absolute;left:var(--tick-left);top:var(--tick-top);transform:translateX(-50%);color:var(--tick-color)}
+#panel .metric-tick{position:absolute;left:var(--tick-left);top:var(--tick-top);border-radius:4px;
+  transform:translateX(-50%);color:var(--tick-color)}
 #panel .tick-mark{display:block;width:5px;height:10px;border:1px solid currentColor;border-radius:4px;background:var(--surface)}
 #panel .metric-tick.is-current .tick-mark{width:8px;height:14px;background:currentColor;box-shadow:0 0 9px currentColor}
 #panel .metric-tick.is-partner .tick-mark{box-shadow:0 0 0 2px var(--surface),0 0 0 3px currentColor}
 #panel .metric-tick.is-open .tick-mark::after{content:'↗';position:absolute;left:5px;top:-8px;color:currentColor;font-size:.56rem}
+#panel .metric-tick:focus-visible{outline:none}
+#panel .metric-tick:focus-visible .tick-mark{outline:2px solid var(--text);outline-offset:3px}
 #panel .tick-tip{position:absolute;left:50%;bottom:calc(100% + 4px);z-index:2;padding:.18rem .3rem;border:1px solid var(--border);
   border-radius:4px;background:var(--bg);color:var(--text);font:400 .49rem 'DM Mono',monospace;white-space:nowrap;
   opacity:0;transform:translateX(-50%);pointer-events:none}
-#panel .metric-tick:hover .tick-tip{opacity:1}
+#panel .metric-tick:hover .tick-tip,#panel .metric-tick:focus-visible .tick-tip{opacity:1}
 #panel .ruler-ends{position:absolute;left:0;right:0;top:25px;display:flex;justify-content:space-between;color:var(--dim);
   font:400 .48rem 'DM Mono',monospace}
 #panel .ruler-key{display:flex;flex-wrap:wrap;gap:.32rem;color:var(--muted);font:400 .5rem 'DM Mono',monospace}
@@ -64,7 +67,7 @@ const PANEL_CSS = `
 #panel .compare-head{display:flex;align-items:center;gap:.55rem;min-width:0}
 #panel .compare-toggle{display:inline-flex;align-items:center;gap:.35rem;padding:.36rem .65rem;border:1px solid var(--border);
   border-radius:20px;background:var(--surface2);color:var(--text);font:600 .68rem 'Outfit',sans-serif;cursor:pointer;white-space:nowrap}
-#panel .compare-toggle[aria-pressed="true"]{border-color:var(--claude);box-shadow:0 0 0 1px var(--claude) inset}
+#panel .compare-toggle[aria-pressed="true"]{border-color:var(--accent,#6ee7b7);box-shadow:0 0 0 1px var(--accent,#6ee7b7) inset}
 #panel .compare-pair{min-width:0;overflow:hidden;color:var(--muted);font-size:.69rem;text-overflow:ellipsis;white-space:nowrap}
 #panel .compare-pair b{color:var(--pair-color,var(--text));font-weight:650}
 #panel .compare-help{margin-left:auto;color:var(--dim);font:400 .55rem 'DM Mono',monospace;white-space:nowrap}
@@ -100,7 +103,7 @@ const PANEL_CSS = `
 #panel .fault-chip:hover{color:var(--text)}
 #panel .fault-chip[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--chip-color) 15%,transparent);
   box-shadow:0 0 0 1px var(--chip-color) inset}
-#panel .fault-caption{margin-top:.45rem;padding:.52rem .62rem;border-left:2px solid var(--caption-color,var(--claude));
+#panel .fault-caption{margin-top:.45rem;padding:.52rem .62rem;border-left:2px solid var(--caption-color,var(--accent,#6ee7b7));
   border-radius:0 7px 7px 0;background:rgba(26,26,38,.82);color:#aaaabd;font-size:.65rem;line-height:1.45}
 #panel .fault-caption strong{display:block;margin-bottom:.15rem;color:var(--text);font-size:.67rem}
 #panel .drawer-fault{display:none;margin:0 0 .8rem}
@@ -112,10 +115,10 @@ const PANEL_CSS = `
   margin:-1rem -1rem .9rem;padding:1rem;background:rgba(18,18,26,.96);border-bottom:1px solid var(--border);
   backdrop-filter:blur(18px)}
 #panel .panel-kicker{font-family:'DM Mono',monospace;font-size:.6rem;letter-spacing:.13em;
-  text-transform:uppercase;color:var(--claude);margin-bottom:.25rem}
+  text-transform:uppercase;color:var(--accent,#6ee7b7);margin-bottom:.25rem}
 #panel .organ-title{display:inline-flex;gap:.4rem;align-items:baseline;color:var(--text);text-decoration:none;
   font-family:'Instrument Serif',serif;font-size:1.35rem;line-height:1.1}
-#panel .organ-title:hover{text-decoration:underline;text-decoration-color:var(--claude);text-underline-offset:4px}
+#panel .organ-title:hover{text-decoration:underline;text-decoration-color:var(--accent,#6ee7b7);text-underline-offset:4px}
 #panel .organ-metaphor{display:block;margin-top:.22rem;color:var(--muted);font-size:.72rem}
 #panel .panel-close{width:2rem;height:2rem;border:1px solid var(--border);border-radius:50%;background:var(--surface2);
   color:var(--muted);font:1rem/1 'Outfit',sans-serif;cursor:pointer}
@@ -145,7 +148,7 @@ const PANEL_CSS = `
 #panel .g-dev{background:rgba(56,189,248,.1);color:#38bdf8;border:1px solid rgba(56,189,248,.25)}
 #panel .g-bas{background:rgba(122,122,154,.1);color:#7a7a9a;border:1px solid rgba(122,122,154,.3)}
 #panel .g-ves{background:rgba(85,85,106,.12);color:#8a8aa5;border:1px dashed rgba(122,122,154,.4)}
-#panel button:focus-visible,#panel a:focus-visible,.pill:focus-visible{outline:2px solid var(--claude);outline-offset:3px}
+#panel button:focus-visible,#panel a:focus-visible,.pill:focus-visible{outline:2px solid var(--accent,#6ee7b7);outline-offset:3px}
 @media(max-width:900px){#panel.has-organ .compare-dock{visibility:hidden}#panel.has-organ .organ-nav{visibility:hidden}
   #panel .compare-help{display:none}#panel .drawer-fault{display:block}}
 @media(max-width:540px){#panel .compare-dock{top:auto;right:.55rem;bottom:calc(7.2rem + env(safe-area-inset-bottom));
@@ -170,6 +173,10 @@ function inlineMarkup(value) {
     /(^|[\s(])\*([^*\n]+)\*(?=[\s.,;:)\-—]|$)/g,
     '$1<em>$2</em>',
   );
+}
+
+function plainText(value) {
+  return String(value ?? '').replace(/\*([^*\n]+)\*/g, '$1').replace(/\s+/g, ' ').trim();
 }
 
 /** Split at the first natural clause boundary, retaining punctuation with the lead. */
@@ -237,7 +244,8 @@ function metricRulerMarkup(data, organ, state) {
     const partner = point.harness.id === state.vs ? ' is-partner' : '';
     const open = point.open ? ' is-open' : '';
     const value = metricValueLabel(metric.key, point);
-    return `<span class="metric-tick${current}${partner}${open}" role="img"
+    return `<span class="metric-tick${current}${partner}${open}" role="img" tabindex="0"
+      data-ruler-organ="${escapeHtml(organ.id)}" data-tick-harness="${escapeHtml(point.harness.id)}"
       aria-label="${escapeHtml(`${point.harness.name}: ${value}`)}"
       style="--tick-left:${position(point).toFixed(2)}%;--tick-top:${3 + (index % 4) * 6}px;--tick-color:${color(point.harness.color)}">
       <span class="tick-mark" aria-hidden="true"></span><span class="tick-tip">${escapeHtml(point.harness.name)} · ${escapeHtml(value)}</span></span>`;
@@ -255,12 +263,19 @@ function metricRulerMarkup(data, organ, state) {
 }
 
 function organNavMarkup(data, state, cursorId) {
-  return (data.organs || []).map((organ) => `<div class="organ-entry ${RULER_METRIC[organ.id] ? 'has-ruler' : ''}">
+  return (data.organs || []).map((organ) => {
+    const ruler = RULER_METRIC[organ.id];
+    const rulerHint = ruler
+      ? `. Focus reveals a log-scale ${ruler.label} ruler; Tab inspects ${(data.harnesses || []).length} harness ticks.`
+      : '';
+    return `<div class="organ-entry ${ruler ? 'has-ruler' : ''}">
     <button class="organ-button" type="button" data-organ="${escapeHtml(organ.id)}"
       tabindex="${organ.id === cursorId ? '0' : '-1'}"
-      aria-pressed="${String(state.organ === organ.id)}" aria-label="${escapeHtml(`${organ.name} — ${organ.metaphor}`)}"
+      aria-pressed="${String(state.organ === organ.id)}" aria-keyshortcuts="ArrowLeft ArrowRight Enter"
+      aria-label="${escapeHtml(`${organ.name} — ${organ.metaphor}${rulerHint}`)}"
       title="${escapeHtml(`${organ.name} — ${organ.metaphor}`)}"><span aria-hidden="true">${escapeHtml(organ.emoji)}</span>
-      <span class="organ-name">${escapeHtml(organ.name)}</span></button>${metricRulerMarkup(data, organ, state)}</div>`).join('');
+      <span class="organ-name">${escapeHtml(organ.name)}</span></button>${metricRulerMarkup(data, organ, state)}</div>`;
+  }).join('');
 }
 
 function organRows(data, organ, state) {
@@ -385,6 +400,9 @@ export function mountPanel(root, data, api) {
   const drawer = root.querySelector('.organ-drawer');
   const title = root.querySelector('[data-panel-title]');
   const body = root.querySelector('[data-panel-body]');
+  const organList = document.getElementById('organ-list');
+  const organListLabel = organList?.getAttribute('aria-label') ?? null;
+  const organListContents = organList ? [...organList.childNodes].map((node) => node.cloneNode(true)) : [];
   const shellLive = document.getElementById('live');
   const shellLiveMode = shellLive?.getAttribute('aria-live') ?? null;
   if (shellLive) { shellLive.setAttribute('aria-live', 'off'); shellLive.textContent = ''; }
@@ -398,6 +416,10 @@ export function mountPanel(root, data, api) {
   let organCursor = 0;
 
   function controlToken(element) {
+    const tick = element?.closest?.('.metric-tick');
+    if (tick && root.contains(tick)) {
+      return { kind: 'metric-tick', organ: tick.dataset.rulerOrgan, harness: tick.dataset.tickHarness };
+    }
     const control = element?.closest?.('button,a');
     if (!control || !root.contains(control)) return element?.focus ? { kind: 'element', element } : null;
     if (control.matches('.organ-button')) return { kind: 'organ-button', value: control.dataset.organ };
@@ -425,6 +447,11 @@ export function mountPanel(root, data, api) {
     if (token.kind === 'divergence') return matchingControl('[data-divergence]', 'divergence', token.value);
     if (token.kind === 'vs') return matchingControl('[data-vs]', 'vs', token.value);
     if (token.kind === 'row') return matchingControl('[data-row-harness]', 'rowHarness', token.value);
+    if (token.kind === 'metric-tick') {
+      return [...root.querySelectorAll('.metric-tick')].find((tick) => (
+        tick.dataset.rulerOrgan === token.organ && tick.dataset.tickHarness === token.harness
+      ));
+    }
     if (token.kind === 'compare-toggle') return root.querySelector('[data-compare-toggle]');
     if (token.kind === 'md-link') return root.querySelector('[data-panel-md-link]');
     if (token.kind === 'close') return root.querySelector('[data-close]');
@@ -432,6 +459,11 @@ export function mountPanel(root, data, api) {
   }
 
   function focusToken(token, preventScroll = true) {
+    if (token?.kind === 'metric-tick') {
+      matchingControl('.organ-button', 'organ', token.organ)?.focus(
+        preventScroll ? { preventScroll: true } : undefined,
+      );
+    }
     const control = controlForToken(token);
     if (!control?.isConnected || control.closest?.('[hidden]')) return false;
     control.focus(preventScroll ? { preventScroll: true } : undefined);
@@ -451,6 +483,22 @@ export function mountPanel(root, data, api) {
       const message = pendingIdentity;
       queueMicrotask(() => { panelLive.textContent = message; });
     }, 220);
+  }
+
+  function updateAccessibleOrganList(harness) {
+    if (!organList || !harness) return;
+    const fragment = document.createDocumentFragment();
+    for (const organ of data.organs || []) {
+      const grade = data.grades?.[organ.id]?.[harness.id] || 'ungraded';
+      const standout = plainText(data.standouts?.[organ.id]?.[harness.id]);
+      const item = document.createElement('li');
+      item.textContent = `${organ.name}: ${organ.metaphor}. In ${harness.name}: ${grade}.`
+        + (standout ? ` Standout: ${standout}` : '');
+      fragment.appendChild(item);
+    }
+    organList.replaceChildren(fragment);
+    organList.setAttribute('aria-label', `${(data.organs || []).length} coding-agent organ systems for ${harness.name}. `
+      + 'Use Left and Right Arrow to explore; press Enter for cross-harness analysis.');
   }
 
   function openOrgan(organ, trigger) {
@@ -528,9 +576,12 @@ export function mountPanel(root, data, api) {
   }
 
   function cycleOrgan(delta) {
-    const focused = document.activeElement?.closest?.('.organ-button');
-    if (focused && organNav.contains(focused)) {
-      const at = (data.organs || []).findIndex((organ) => organ.id === focused.dataset.organ);
+    const focusedButton = document.activeElement?.closest?.('.organ-button');
+    const focusedTick = document.activeElement?.closest?.('.metric-tick');
+    const focusedOrgan = focusedButton && organNav.contains(focusedButton)
+      ? focusedButton.dataset.organ : focusedTick?.dataset.rulerOrgan;
+    if (focusedOrgan) {
+      const at = (data.organs || []).findIndex((organ) => organ.id === focusedOrgan);
       if (at >= 0) organCursor = at;
     }
     focusOrganAt(organCursor + delta);
@@ -596,7 +647,9 @@ export function mountPanel(root, data, api) {
     const cursorId = data.organs?.[organCursor]?.id;
     if (state?.harness !== lastHarness) {
       lastHarness = state?.harness || null;
-      announceHarness(data.byHarness?.[lastHarness]);
+      const harness = data.byHarness?.[lastHarness];
+      announceHarness(harness);
+      updateAccessibleOrganList(harness);
     }
 
     organNav.innerHTML = organNavMarkup(data, state, cursorId);
@@ -658,6 +711,11 @@ export function mountPanel(root, data, api) {
       if (shellLive) {
         if (shellLiveMode == null) shellLive.removeAttribute('aria-live');
         else shellLive.setAttribute('aria-live', shellLiveMode);
+      }
+      if (organList) {
+        organList.replaceChildren(...organListContents.map((node) => node.cloneNode(true)));
+        if (organListLabel == null) organList.removeAttribute('aria-label');
+        else organList.setAttribute('aria-label', organListLabel);
       }
       root.classList.remove('panel-root', 'has-organ');
       root.innerHTML = '';
