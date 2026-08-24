@@ -10,8 +10,50 @@ const GRADE_CLASS = {
   exceptional: 'g-exc', developed: 'g-dev', basic: 'g-bas', vestigial: 'g-ves',
 };
 
+const RULER_METRIC = {
+  hands: { key: 'tools', label: 'tools' },
+  nervous: { key: 'hooks', label: 'hooks' },
+  endocrine: { key: 'providers', label: 'providers' },
+  skeleton: { key: 'locK', label: 'KLOC' },
+};
+
 const PANEL_CSS = `
 #panel.panel-root{width:100%;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none}
+#panel .organ-nav{position:absolute;z-index:7;left:1rem;right:1rem;bottom:4.15rem;display:flex;align-items:flex-end;
+  gap:.24rem;max-width:max-content;padding:3px;pointer-events:auto}
+#panel.has-organ .organ-nav{right:445px}
+#panel .organ-entry{position:relative;flex:0 0 auto}
+#panel .organ-button{display:flex;height:30px;align-items:center;gap:.28rem;max-width:32px;padding:.28rem .43rem;
+  overflow:hidden;border:1px solid var(--border);border-radius:16px;background:rgba(18,18,26,.88);color:var(--muted);
+  font:500 .6rem 'Outfit',sans-serif;white-space:nowrap;cursor:pointer;transition:max-width .18s ease,border-color .18s ease,background .18s ease}
+#panel .organ-name{max-width:0;overflow:hidden;opacity:0;transition:max-width .18s ease,opacity .18s ease}
+#panel .organ-entry:hover .organ-button,#panel .organ-entry:focus-within .organ-button{max-width:145px;color:var(--text);border-color:var(--muted)}
+#panel .organ-entry:hover .organ-name,#panel .organ-entry:focus-within .organ-name{max-width:110px;opacity:1}
+#panel .organ-button[aria-pressed="true"]{color:var(--text);border-color:var(--claude);background:rgba(110,231,183,.09)}
+#panel .metric-ruler{position:absolute;left:0;bottom:calc(100% + 7px);width:330px;padding:.68rem;border:1px solid var(--border);
+  border-radius:10px;background:rgba(18,18,26,.98);box-shadow:0 12px 34px rgba(0,0,0,.36);opacity:0;visibility:hidden;
+  transform:translateY(5px);transition:opacity .16s ease,transform .16s ease,visibility .16s;pointer-events:none}
+#panel .has-ruler:hover .metric-ruler,#panel .has-ruler:focus-within .metric-ruler{opacity:1;visibility:visible;transform:none;pointer-events:auto}
+#panel .ruler-head{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin-bottom:.45rem}
+#panel .ruler-title{color:var(--text);font-size:.66rem;font-weight:650}
+#panel .ruler-title small{margin-left:.3rem;color:var(--dim);font:400 .49rem 'DM Mono',monospace;letter-spacing:.08em}
+#panel .ruler-range{color:var(--muted);font:400 .53rem 'DM Mono',monospace;white-space:nowrap}
+#panel .ruler-track{position:relative;height:34px;margin:0 .25rem 1.15rem}
+#panel .ruler-track::before{content:'';position:absolute;left:0;right:0;top:17px;height:1px;background:linear-gradient(90deg,var(--border),var(--muted))}
+#panel .metric-tick{position:absolute;left:var(--tick-left);top:var(--tick-top);transform:translateX(-50%);color:var(--tick-color)}
+#panel .tick-mark{display:block;width:5px;height:10px;border:1px solid currentColor;border-radius:4px;background:var(--surface)}
+#panel .metric-tick.is-current .tick-mark{width:8px;height:14px;background:currentColor;box-shadow:0 0 9px currentColor}
+#panel .metric-tick.is-partner .tick-mark{box-shadow:0 0 0 2px var(--surface),0 0 0 3px currentColor}
+#panel .metric-tick.is-open .tick-mark::after{content:'↗';position:absolute;left:5px;top:-8px;color:currentColor;font-size:.56rem}
+#panel .tick-tip{position:absolute;left:50%;bottom:calc(100% + 4px);z-index:2;padding:.18rem .3rem;border:1px solid var(--border);
+  border-radius:4px;background:var(--bg);color:var(--text);font:400 .49rem 'DM Mono',monospace;white-space:nowrap;
+  opacity:0;transform:translateX(-50%);pointer-events:none}
+#panel .metric-tick:hover .tick-tip{opacity:1}
+#panel .ruler-ends{position:absolute;left:0;right:0;top:25px;display:flex;justify-content:space-between;color:var(--dim);
+  font:400 .48rem 'DM Mono',monospace}
+#panel .ruler-key{display:flex;flex-wrap:wrap;gap:.32rem;color:var(--muted);font:400 .5rem 'DM Mono',monospace}
+#panel .ruler-key span{padding:.18rem .3rem;border-radius:4px;background:var(--surface2);color:var(--key-color,var(--muted))}
+#panel .ruler-key .key-partner{border:1px solid var(--key-color)}
 #panel .compare-dock{position:absolute;z-index:6;top:1rem;right:1rem;width:min(700px,calc(100vw - 2rem));
   padding:.65rem;border:1px solid var(--border);border-radius:12px;background:rgba(18,18,26,.9);
   box-shadow:0 12px 36px rgba(0,0,0,.24);backdrop-filter:blur(18px);pointer-events:auto;transition:right .2s ease,width .2s ease}
@@ -49,7 +91,7 @@ const PANEL_CSS = `
 #panel .fault-heading{display:flex;align-items:baseline;gap:.45rem;margin-bottom:.35rem;color:var(--text);
   font:600 .63rem 'Outfit',sans-serif}
 #panel .fault-heading span{color:var(--dim);font:400 .53rem 'DM Mono',monospace}
-#panel .fault-chips{display:flex;gap:.32rem;padding:2px;overflow-x:auto;scrollbar-width:thin}
+#panel .fault-chips{display:flex;flex-wrap:wrap;gap:.32rem;padding:2px}
 #panel .fault-chip{flex:0 0 auto;padding:.27rem .48rem;border:1px solid var(--chip-color,var(--border));border-radius:16px;
   background:transparent;color:var(--muted);font:500 .57rem 'Outfit',sans-serif;cursor:pointer;white-space:nowrap}
 #panel .fault-chip:hover{color:var(--text)}
@@ -101,8 +143,11 @@ const PANEL_CSS = `
 #panel .g-bas{background:rgba(122,122,154,.1);color:#7a7a9a;border:1px solid rgba(122,122,154,.3)}
 #panel .g-ves{background:rgba(85,85,106,.12);color:#8a8aa5;border:1px dashed rgba(122,122,154,.4)}
 #panel button:focus-visible,#panel a:focus-visible,.pill:focus-visible{outline:2px solid var(--claude);outline-offset:3px}
-@media(max-width:900px){#panel.has-organ .compare-dock{visibility:hidden}#panel .compare-help{display:none}#panel .drawer-fault{display:block}}
+@media(max-width:900px){#panel.has-organ .compare-dock{visibility:hidden}#panel.has-organ .organ-nav{visibility:hidden}
+  #panel .compare-help{display:none}#panel .drawer-fault{display:block}}
 @media(max-width:540px){#panel .compare-dock{top:auto;right:.55rem;bottom:4.1rem;width:calc(100vw - 1.1rem);max-height:43vh;overflow:auto}
+  #panel .organ-nav{left:.55rem;right:.55rem;bottom:48vh;max-width:calc(100vw - 1.1rem);overflow-x:auto;overflow-y:visible}
+  #panel .metric-ruler{position:fixed;left:.55rem;bottom:calc(48vh + 38px);width:calc(100vw - 1.1rem)}
   #panel .organ-drawer{width:100%;padding-bottom:5rem}#panel .harness-row{grid-template-columns:1fr}}
 `;
 
@@ -139,6 +184,74 @@ function analysisMarkup(value) {
 
 function color(value) {
   return /^#[\da-f]{6}$/i.test(value || '') ? value : '#e8e8f0';
+}
+
+function metricDatum(harness, key) {
+  const raw = harness?.metricsNum?.[key];
+  if (raw && typeof raw === 'object') {
+    return { value: Number.isFinite(raw.n) ? raw.n : null, open: Boolean(raw.open) };
+  }
+  return { value: Number.isFinite(raw) ? raw : null, open: false };
+}
+
+function metricValueLabel(key, point) {
+  if (point.value == null) return point.open ? 'open-ended' : 'not reported';
+  let value = String(point.value);
+  if (key === 'locK') value = point.value >= 1000
+    ? `${(point.value / 1000).toFixed(point.value % 1000 ? 1 : 0)}M LOC`
+    : `${point.value}K LOC`;
+  return point.open ? `${value} · open-ended` : value;
+}
+
+function metricAxisLabel(key, value) {
+  if (key !== 'locK') return String(value);
+  return value >= 1000 ? `${(value / 1000).toFixed(value % 1000 ? 1 : 0)}M` : `${value}K`;
+}
+
+function metricRulerMarkup(data, organ, state) {
+  const metric = RULER_METRIC[organ.id];
+  if (!metric) return '';
+  const points = (data.harnesses || []).map((harness) => ({
+    harness, ...metricDatum(harness, metric.key),
+  }));
+  const values = points.map((point) => point.value).filter((value) => value > 0);
+  if (!values.length) return '';
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.log(max) - Math.log(min);
+  const position = (point) => {
+    if (point.value == null) return point.open ? 100 : 0;
+    if (!span) return 50;
+    return Math.max(0, Math.min(100, ((Math.log(point.value) - Math.log(min)) / span) * 100));
+  };
+  const ticks = points.map((point, index) => {
+    const current = point.harness.id === state.harness ? ' is-current' : '';
+    const partner = point.harness.id === state.vs ? ' is-partner' : '';
+    const open = point.open ? ' is-open' : '';
+    const value = metricValueLabel(metric.key, point);
+    return `<span class="metric-tick${current}${partner}${open}" role="img"
+      aria-label="${escapeHtml(`${point.harness.name}: ${value}`)}"
+      style="--tick-left:${position(point).toFixed(2)}%;--tick-top:${3 + (index % 4) * 6}px;--tick-color:${color(point.harness.color)}">
+      <span class="tick-mark" aria-hidden="true"></span><span class="tick-tip">${escapeHtml(point.harness.name)} · ${escapeHtml(value)}</span></span>`;
+  }).join('');
+  const selected = [state.harness, state.vs].filter(Boolean).map((id) => points.find((point) => point.harness.id === id)).filter(Boolean)
+    .map((point) => `<span class="${point.harness.id === state.vs ? 'key-partner' : 'key-current'}"
+      style="--key-color:${color(point.harness.color)}">${point.harness.id === state.vs ? 'B' : 'A'} ·
+      ${escapeHtml(point.harness.name)} ${escapeHtml(metricValueLabel(metric.key, point))}</span>`).join('');
+  return `<div class="metric-ruler" role="group" aria-label="Log-scale ${escapeHtml(metric.label)} ruler">
+    <div class="ruler-head"><span class="ruler-title">${escapeHtml(organ.emoji)} ${escapeHtml(organ.name)}
+      <small>LOG SCALE · ${escapeHtml(metric.label)}</small></span>
+      <span class="ruler-range">${escapeHtml(metricAxisLabel(metric.key, min))} → ${escapeHtml(metricAxisLabel(metric.key, max))}</span></div>
+    <div class="ruler-track">${ticks}<div class="ruler-ends" aria-hidden="true"><span>${escapeHtml(metricAxisLabel(metric.key, min))}</span>
+      <span>${escapeHtml(metricAxisLabel(metric.key, max))}</span></div></div><div class="ruler-key">${selected}</div></div>`;
+}
+
+function organNavMarkup(data, state) {
+  return (data.organs || []).map((organ) => `<div class="organ-entry ${RULER_METRIC[organ.id] ? 'has-ruler' : ''}">
+    <button class="organ-button" type="button" data-organ="${escapeHtml(organ.id)}"
+      aria-pressed="${String(state.organ === organ.id)}" aria-label="${escapeHtml(`${organ.name} — ${organ.metaphor}`)}"
+      title="${escapeHtml(`${organ.name} — ${organ.metaphor}`)}"><span aria-hidden="true">${escapeHtml(organ.emoji)}</span>
+      <span class="organ-name">${escapeHtml(organ.name)}</span></button>${metricRulerMarkup(data, organ, state)}</div>`).join('');
 }
 
 function organRows(data, organ, state) {
@@ -246,6 +359,7 @@ function compareMarkup(data, state) {
 export function mountPanel(root, data, api) {
   root.classList.add('panel-root');
   root.innerHTML = `<style>${PANEL_CSS}</style>
+    <div class="organ-nav" data-organ-nav role="navigation" aria-label="Organ systems"></div>
     <div class="compare-dock" data-compare></div>
     <aside class="organ-drawer" role="dialog" aria-modal="false" aria-labelledby="panel-organ-title" hidden>
       <header class="panel-head">
@@ -255,6 +369,7 @@ export function mountPanel(root, data, api) {
       <div data-panel-body></div>
     </aside>`;
 
+  const organNav = root.querySelector('[data-organ-nav]');
   const compare = root.querySelector('[data-compare]');
   const drawer = root.querySelector('.organ-drawer');
   const title = root.querySelector('[data-panel-title]');
@@ -345,6 +460,7 @@ export function mountPanel(root, data, api) {
   }
 
   function update(state) {
+    organNav.innerHTML = organNavMarkup(data, state);
     compare.innerHTML = compareMarkup(data, state);
     const organ = state?.organ && data.byOrgan?.[state.organ];
     root.classList.toggle('has-organ', Boolean(organ));
