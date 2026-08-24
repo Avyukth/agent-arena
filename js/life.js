@@ -34,8 +34,9 @@ const BREATH_HZ = 0.2;             // 12 breaths/minute
 const DNA_TURNS_PER_SECOND = 0.07; // one unhurried revolution about every 14 seconds
 const MIN_HOOKS = 11;
 const MAX_HOOKS = 59;
-const MIN_PULSE_HZ = 0.35;
-const MAX_PULSE_HZ = 2;
+const MIN_PULSE_HZ = 0.28;         // Codex: one spawn about every 3.6 seconds
+const MAX_PULSE_HZ = 2.4;          // dsh: rapid fire, one spawn about every 0.42 seconds
+const NEURAL_PULSE_CAPACITY = 4;   // fixed InstancedMesh capacity; inactive slots have intensity 0
 const TURN_SECONDS = 5;
 const TURN_ROUTE = ['brain', 'nervous', 'immune', 'hands', 'liver', 'lungs', 'memory', 'brain'];
 
@@ -69,6 +70,47 @@ function mulberrySample(a) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
+/** Write one fixed pulse slot as primitive array metadata; returns 1 only while visible. */
+function writeNeuralPulse(pose, slot, pulseIndex, age, travelSeconds, organCount, seed, harness, motion, intensityScale) {
+  const phase = pulseIndex >= 0 ? clamp01(age / travelSeconds) : 0;
+  const position = smoothstep(0, 1, phase);
+  const visible = pulseIndex >= 0 && age <= travelSeconds;
+  const envelope = visible
+    ? smoothstep(0, 0.1, phase) * (1 - smoothstep(0.78, 1, phase))
+    : 0;
+  const intensity = motion * intensityScale * envelope;
+  const target = pulseIndex >= 0
+    ? Math.min(organCount - 1, Math.floor(mulberrySample(seedFor(seed, harness, pulseIndex)) * organCount))
+    : 0;
+
+  if (slot === 0) {
+    pose.neuralPulse0Index = pulseIndex;
+    pose.neuralPulse0Target = target;
+    pose.neuralPulse0Phase = phase;
+    pose.neuralPulse0Position = position;
+    pose.neuralPulse0Intensity = intensity;
+  } else if (slot === 1) {
+    pose.neuralPulse1Index = pulseIndex;
+    pose.neuralPulse1Target = target;
+    pose.neuralPulse1Phase = phase;
+    pose.neuralPulse1Position = position;
+    pose.neuralPulse1Intensity = intensity;
+  } else if (slot === 2) {
+    pose.neuralPulse2Index = pulseIndex;
+    pose.neuralPulse2Target = target;
+    pose.neuralPulse2Phase = phase;
+    pose.neuralPulse2Position = position;
+    pose.neuralPulse2Intensity = intensity;
+  } else {
+    pose.neuralPulse3Index = pulseIndex;
+    pose.neuralPulse3Target = target;
+    pose.neuralPulse3Phase = phase;
+    pose.neuralPulse3Position = position;
+    pose.neuralPulse3Intensity = intensity;
+  }
+  return intensity > 0 ? 1 : 0;
+}
+
 /**
  * Idle-life modifiers, applied ON TOP of the target pose by scene.js.
  * Must return the SAME array instance it was given (zero-allocation render loop).
@@ -81,8 +123,9 @@ function mulberrySample(a) {
  * Motion-only values which do not fit the frozen [scale, emissive, corona] layout are exposed
  * as primitive properties on the same array. scene.js can read `lungLeftInflation`,
  * `lungRightInflation`, `dnaRotation`, `immuneShimmer`, and the `neuralPulse*` descriptor
- * without allocating a side structure. `neuralPulseTarget` is an organ index and
- * `neuralPulsePosition` is normalized brain-to-organ progress.
+ * without allocating a side structure. Four fixed `neuralPulse{0..3}*` slots expose each
+ * pulse's seeded target organ index, raw phase, eased brain-to-organ position, and intensity.
+ * Legacy unnumbered `neuralPulse*` properties alias slot 0.
  *
  * @returns {number[]}      the same `pose` array (identity and numeric length are unchanged)
  */
@@ -98,8 +141,8 @@ export function idle(pose, t, state, data, idx) {
   pose.heartPulse = heartPulse;
 
   const breathPhase = phase01(t * BREATH_HZ);
-  const leftBreath = 0.04 * (0.5 - 0.5 * Math.cos(TAU * breathPhase) - 0.5) * motion;
-  const rightBreath = 0.04 * (0.5 - 0.5 * Math.cos(TAU * phase01(breathPhase + 0.045)) - 0.5) * motion;
+  const leftBreath = motion ? 0.04 * (0.5 - 0.5 * Math.cos(TAU * breathPhase) - 0.5) : 0;
+  const rightBreath = motion ? 0.04 * (0.5 - 0.5 * Math.cos(TAU * phase01(breathPhase + 0.045)) - 0.5) : 0;
   pose[lungs * 3] *= 1 + (leftBreath + rightBreath) * 0.5;
   pose.lungLeftInflation = leftBreath;
   pose.lungRightInflation = rightBreath;
@@ -115,21 +158,34 @@ export function idle(pose, t, state, data, idx) {
   const metric = data?.byHarness?.[harness]?.metricsNum?.hooks;
   const hooks = Number.isFinite(metric) ? metric : MIN_HOOKS;
   const hookMix = Math.max(0, Math.min(1, (hooks - MIN_HOOKS) / (MAX_HOOKS - MIN_HOOKS)));
-  const pulseRate = MIN_PULSE_HZ + (MAX_PULSE_HZ - MIN_PULSE_HZ) * hookMix;
+  const pulseRate = hookMix <= 0
+    ? MIN_PULSE_HZ
+    : hookMix >= 1 ? MAX_PULSE_HZ : MIN_PULSE_HZ + (MAX_PULSE_HZ - MIN_PULSE_HZ) * hookMix;
+  const travelSeconds = 1.25 - 0.25 * hookMix;
+  const intensityScale = 0.72 + 0.28 * hookMix;
   const pulseClock = Math.max(0, t) * pulseRate;
   const pulseIndex = Math.floor(pulseClock);
-  const pulsePosition = pulseClock - pulseIndex;
+  const spawnPhase = pulseClock - pulseIndex;
   const organCount = Math.max(1, Math.floor(pose.length / 3));
-  const target = Math.min(
-    organCount - 1,
-    Math.floor(mulberrySample(seedFor(state?.seed ?? 0, harness, pulseIndex)) * organCount),
-  );
+  const seed = state?.seed ?? 0;
+  let activeCount = 0;
+  activeCount += writeNeuralPulse(pose, 0, pulseIndex, spawnPhase / pulseRate, travelSeconds, organCount, seed, harness, motion, intensityScale);
+  activeCount += writeNeuralPulse(pose, 1, pulseIndex - 1, (spawnPhase + 1) / pulseRate, travelSeconds, organCount, seed, harness, motion, intensityScale);
+  activeCount += writeNeuralPulse(pose, 2, pulseIndex - 2, (spawnPhase + 2) / pulseRate, travelSeconds, organCount, seed, harness, motion, intensityScale);
+  activeCount += writeNeuralPulse(pose, 3, pulseIndex - 3, (spawnPhase + 3) / pulseRate, travelSeconds, organCount, seed, harness, motion, intensityScale);
+
+  pose.neuralPulseCapacity = NEURAL_PULSE_CAPACITY;
+  pose.neuralPulseActiveCount = activeCount;
+  pose.neuralPulseCount = activeCount;
   pose.neuralPulseRate = pulseRate;
-  pose.neuralPulseIndex = pulseIndex;
-  pose.neuralPulseTarget = target;
-  pose.neuralPulsePhase = pulsePosition;
-  pose.neuralPulsePosition = pulsePosition;
-  pose.neuralPulseStrength = motion;
+  pose.neuralPulseTravelSeconds = travelSeconds;
+  pose.neuralPulseSpawnPhase = spawnPhase;
+  pose.neuralPulseIndex = pose.neuralPulse0Index;
+  pose.neuralPulseTarget = pose.neuralPulse0Target;
+  pose.neuralPulsePhase = pose.neuralPulse0Phase;
+  pose.neuralPulsePosition = pose.neuralPulse0Position;
+  pose.neuralPulseIntensity = pose.neuralPulse0Intensity;
+  pose.neuralPulseStrength = pose.neuralPulse0Intensity;
 
   return pose;
 }
