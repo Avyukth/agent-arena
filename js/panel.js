@@ -33,33 +33,40 @@ const PANEL_CSS = `
 #panel .organ-entry:hover .organ-button,#panel .organ-entry:focus-within .organ-button{max-width:145px;color:var(--text);border-color:var(--muted)}
 #panel .organ-entry:hover .organ-name,#panel .organ-entry:focus-within .organ-name{max-width:110px;opacity:1}
 #panel .organ-button[aria-pressed="true"]{color:var(--text);border-color:var(--accent,#6ee7b7);background:rgba(110,231,183,.09)}
-#panel .metric-ruler{position:absolute;left:0;bottom:calc(100% + 7px);width:330px;padding:.68rem;border:1px solid var(--border);
-  border-radius:10px;background:rgba(18,18,26,.98);box-shadow:0 12px 34px rgba(0,0,0,.36);opacity:0;visibility:hidden;
-  transform:translateY(5px);transition:opacity .16s ease,transform .16s ease;pointer-events:none}
+#panel .metric-ruler{position:absolute;left:0;bottom:calc(100% + 8px);width:360px;padding:.78rem .82rem;border:1px solid rgba(138,138,165,.3);
+  border-radius:13px;background:linear-gradient(145deg,rgba(24,24,35,.985),rgba(12,12,19,.985));box-shadow:0 18px 52px rgba(0,0,0,.48),0 1px 0 rgba(255,255,255,.035) inset;
+  opacity:0;visibility:hidden;transform:translateY(5px);transition:opacity .16s ease,transform .16s ease;pointer-events:none}
 #panel .has-ruler:hover .metric-ruler,#panel .has-ruler:focus-within .metric-ruler{opacity:1;visibility:visible;transform:none;pointer-events:auto}
-#panel .ruler-head{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin-bottom:.45rem}
-#panel .ruler-title{color:var(--text);font-size:.66rem;font-weight:650}
-#panel .ruler-title small{margin-left:.3rem;color:var(--dim);font:400 .49rem 'DM Mono',monospace;letter-spacing:.08em}
-#panel .ruler-range{color:var(--muted);font:400 .53rem 'DM Mono',monospace;white-space:nowrap}
-#panel .ruler-track{position:relative;height:34px;margin:0 .25rem 1.15rem}
-#panel .ruler-track::before{content:'';position:absolute;left:0;right:0;top:17px;height:1px;background:linear-gradient(90deg,var(--border),var(--muted))}
-#panel .metric-tick{position:absolute;left:var(--tick-left);top:var(--tick-top);border-radius:4px;
-  transform:translateX(-50%);color:var(--tick-color)}
-#panel .tick-mark{display:block;width:5px;height:10px;border:1px solid currentColor;border-radius:4px;background:var(--surface)}
-#panel .metric-tick.is-current .tick-mark{width:8px;height:14px;background:currentColor;box-shadow:0 0 9px currentColor}
-#panel .metric-tick.is-partner .tick-mark{box-shadow:0 0 0 2px var(--surface),0 0 0 3px currentColor}
-#panel .metric-tick.is-open .tick-mark::after{content:'↗';position:absolute;left:5px;top:-8px;color:currentColor;font-size:.56rem}
+#panel .ruler-head{display:flex;align-items:baseline;justify-content:space-between;gap:.7rem;margin-bottom:.52rem}
+#panel .ruler-title{color:var(--text);font-size:.69rem;font-weight:650}
+#panel .ruler-title small{margin-left:.32rem;color:var(--dim);font:400 .48rem 'DM Mono',monospace;letter-spacing:.1em}
+#panel .ruler-range{color:var(--muted);font:500 .54rem 'DM Mono',monospace;white-space:nowrap}
+#panel .ruler-track{position:relative;height:48px;margin:0 .45rem 1rem}
+#panel .ruler-track::before{content:'';position:absolute;left:0;right:0;top:22px;height:1px;background:linear-gradient(90deg,rgba(138,138,165,.28),rgba(232,232,240,.7))}
+#panel .metric-tick{position:absolute;left:var(--tick-left);top:var(--tick-top);display:grid;width:24px;height:28px;place-items:center;border-radius:7px;
+  transform:translateX(-50%);color:var(--tick-color);cursor:help}
+#panel .tick-mark{position:relative;display:block;width:6px;height:11px;border:1px solid currentColor;border-radius:4px;background:var(--surface)}
+#panel .metric-tick.is-current{z-index:2;background:color-mix(in srgb,var(--tick-color) 8%,transparent)}
+#panel .metric-tick.is-current .tick-mark{width:9px;height:15px;background:currentColor;box-shadow:0 0 10px currentColor}
+#panel .metric-tick.is-partner{z-index:1}#panel .metric-tick.is-partner .tick-mark{box-shadow:0 0 0 2px var(--surface),0 0 0 3px currentColor}
+#panel .metric-tick.is-open .tick-mark::after{content:'↗';position:absolute;left:5px;top:-10px;display:grid;width:13px;height:13px;place-items:center;
+  border:1px solid currentColor;border-radius:50%;background:var(--surface);color:currentColor;font:600 .48rem/1 'DM Mono',monospace}
 #panel .metric-tick:focus-visible{outline:none}
-#panel .metric-tick:focus-visible .tick-mark{outline:2px solid var(--text);outline-offset:3px}
-#panel .tick-tip{position:absolute;left:50%;bottom:calc(100% + 4px);z-index:2;padding:.18rem .3rem;border:1px solid var(--border);
-  border-radius:4px;background:var(--bg);color:var(--text);font:400 .49rem 'DM Mono',monospace;white-space:nowrap;
+#panel .metric-tick:focus-visible{box-shadow:0 0 0 2px var(--text)}
+#panel .tick-tip{position:absolute;left:50%;bottom:calc(100% + 5px);z-index:3;padding:.25rem .38rem;border:1px solid var(--border);
+  border-radius:6px;background:var(--bg);box-shadow:0 8px 22px rgba(0,0,0,.42);color:var(--text);font:500 .51rem 'DM Mono',monospace;white-space:nowrap;
   opacity:0;transform:translateX(-50%);pointer-events:none}
+#panel .metric-tick.is-edge-start .tick-tip{left:0;transform:none}#panel .metric-tick.is-edge-end .tick-tip{right:0;left:auto;transform:none}
 #panel .metric-tick:hover .tick-tip,#panel .metric-tick:focus-visible .tick-tip{opacity:1}
-#panel .ruler-ends{position:absolute;left:0;right:0;top:25px;display:flex;justify-content:space-between;color:var(--dim);
+#panel .ruler-ends{position:absolute;left:0;right:0;top:36px;display:flex;justify-content:space-between;color:var(--dim);
   font:400 .48rem 'DM Mono',monospace}
-#panel .ruler-key{display:flex;flex-wrap:wrap;gap:.32rem;color:var(--muted);font:400 .5rem 'DM Mono',monospace}
-#panel .ruler-key span{padding:.18rem .3rem;border-radius:4px;background:var(--surface2);color:var(--key-color,var(--muted))}
+#panel .ruler-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:.55rem}
+#panel .ruler-key{display:flex;flex-wrap:wrap;gap:.32rem;color:var(--muted);font:500 .49rem 'DM Mono',monospace}
+#panel .ruler-key span{padding:.22rem .34rem;border-radius:5px;background:var(--surface2);color:var(--key-color,var(--muted))}
 #panel .ruler-key .key-partner{border:1px solid var(--key-color)}
+#panel .ruler-open-note{display:flex;align-items:center;gap:.28rem;color:var(--dim);font:400 .46rem 'DM Mono',monospace;text-align:right}
+#panel .ruler-open-note>span:first-child{display:grid;width:15px;height:15px;flex:0 0 auto;place-items:center;border:1px solid var(--muted);border-radius:50%;color:var(--text)}
+#panel .ruler-open-note strong{color:var(--text);font-weight:600}#panel .ruler-open-note>span:last-child{max-width:14ch}
 #panel .compare-dock{position:absolute;z-index:6;top:1rem;right:1rem;width:min(660px,calc(100vw - 2rem));
   max-height:calc(100dvh - 5.5rem);overflow:auto;padding:.85rem;border:1px solid rgba(138,138,165,.26);border-radius:16px;
   background:linear-gradient(145deg,rgba(24,24,35,.96),rgba(14,14,22,.92));box-shadow:0 22px 70px rgba(0,0,0,.36),0 1px 0 rgba(255,255,255,.04) inset;
@@ -92,7 +99,7 @@ const PANEL_CSS = `
 #panel .diff-story-copy small{display:block;margin-top:.22rem;overflow:hidden;color:var(--dim);font:400 .48rem 'Outfit',sans-serif;text-overflow:ellipsis;white-space:nowrap}
 #panel .diff-story-copy small span{color:var(--story-color,var(--muted))}
 #panel .diff-magnitude{padding:.2rem .35rem;border-radius:5px;background:rgba(255,255,255,.045);color:var(--muted);font:500 .46rem 'DM Mono',monospace;white-space:nowrap}
-#panel .diff-arrow{color:var(--dim);font-size:.65rem}.diff-empty{padding:.8rem;border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:.64rem;line-height:1.45}
+#panel .diff-arrow{color:var(--dim);font-size:.65rem}#panel .diff-empty{padding:.8rem;border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:.64rem;line-height:1.45}
 #panel .diff-empty strong{display:block;color:var(--text)}
 #panel .compare-disclosure{margin-top:.55rem;border-top:1px solid rgba(138,138,165,.18)}
 #panel .disclosure-summary{display:grid;grid-template-columns:auto 1fr auto;min-height:38px;align-items:center;gap:.45rem;padding:.4rem .12rem;
@@ -193,8 +200,16 @@ const PANEL_CSS = `
   #panel .vs-choices{padding-bottom:.4rem}#panel .fault-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.42rem;scrollbar-width:thin}
   #panel .organ-nav{left:.55rem;right:.55rem;bottom:calc(36dvh + 7.75rem + env(safe-area-inset-bottom));
     max-width:calc(100vw - 1.1rem);overflow-x:auto;overflow-y:visible;scrollbar-width:none}
-  #panel .organ-button{height:44px;max-width:44px}
-  #panel .compare-toggle,#panel .vs-choice,#panel .fault-chip,#panel .diff-label,#panel .grade-cell{min-height:44px}
+  #panel .metric-ruler{position:fixed;left:.55rem;bottom:calc(36dvh + 10.95rem + env(safe-area-inset-bottom));
+    width:calc(100vw - 1.1rem);padding:.78rem;border-radius:14px}
+  #panel .ruler-head{align-items:flex-start}#panel .ruler-title{font-size:.68rem}#panel .ruler-title small{display:block;margin:.18rem 0 0}
+  #panel .ruler-track{height:54px;margin-inline:.55rem}#panel .ruler-track::before{top:25px}#panel .ruler-ends{top:41px}
+  #panel .metric-tick{width:30px;height:32px}#panel .tick-tip{font-size:.55rem}
+  #panel .ruler-foot{display:grid;gap:.42rem}#panel .ruler-key span{padding:.28rem .38rem;font-size:.52rem}
+  #panel .ruler-open-note{justify-content:flex-start;text-align:left;font-size:.5rem}#panel .ruler-open-note>span:last-child{max-width:none}
+  #panel .organ-button{min-width:44px;height:44px;max-width:44px}
+  #panel .compare-toggle,#panel .vs-choice,#panel .fault-chip,#panel .diff-label,#panel .grade-cell{min-width:44px;min-height:44px}
+  #panel .compare-table{min-width:660px}#panel .compare-table td{width:44px}
   #panel .drawer-scrim{position:absolute;z-index:7;inset:0;display:block;border:0;background:rgba(2,2,7,.6);pointer-events:auto;cursor:default;
     backdrop-filter:blur(3px)}
   #panel:not(.has-organ) .drawer-scrim{display:none}
@@ -294,22 +309,27 @@ function metricRulerMarkup(data, organ, state) {
     const partner = point.harness.id === state.vs ? ' is-partner' : '';
     const open = point.open ? ' is-open' : '';
     const value = metricValueLabel(metric.key, point);
-    return `<span class="metric-tick${current}${partner}${open}" role="img" tabindex="0"
+    const tickPosition = position(point);
+    const edge = tickPosition < 12 ? ' is-edge-start' : (tickPosition > 88 ? ' is-edge-end' : '');
+    return `<span class="metric-tick${current}${partner}${open}${edge}" role="img" tabindex="0"
       data-ruler-organ="${escapeHtml(organ.id)}" data-tick-harness="${escapeHtml(point.harness.id)}"
       aria-label="${escapeHtml(`${point.harness.name}: ${value}`)}"
-      style="--tick-left:${position(point).toFixed(2)}%;--tick-top:${3 + (index % 4) * 6}px;--tick-color:${color(point.harness.color)}">
+      style="--tick-left:${tickPosition.toFixed(2)}%;--tick-top:${3 + (index % 4) * 7}px;--tick-color:${color(point.harness.color)}">
       <span class="tick-mark" aria-hidden="true"></span><span class="tick-tip">${escapeHtml(point.harness.name)} · ${escapeHtml(value)}</span></span>`;
   }).join('');
   const selected = [state.harness, state.vs].filter(Boolean).map((id) => points.find((point) => point.harness.id === id)).filter(Boolean)
     .map((point) => `<span class="${point.harness.id === state.vs ? 'key-partner' : 'key-current'}"
       style="--key-color:${color(point.harness.color)}">${point.harness.id === state.vs ? 'B' : 'A'} ·
       ${escapeHtml(point.harness.name)} ${escapeHtml(metricValueLabel(metric.key, point))}</span>`).join('');
+  const openHarnesses = points.filter((point) => point.open).map((point) => point.harness.name);
+  const openLegend = openHarnesses.length ? `<div class="ruler-open-note"><span aria-hidden="true">↗</span>
+    <strong>Open-ended</strong><span>${escapeHtml(openHarnesses.join(' · '))}</span></div>` : '';
   return `<div class="metric-ruler" role="group" aria-label="Log-scale ${escapeHtml(metric.label)} ruler">
     <div class="ruler-head"><span class="ruler-title">${escapeHtml(organ.emoji)} ${escapeHtml(organ.name)}
       <small>LOG SCALE · ${escapeHtml(metric.label)}</small></span>
       <span class="ruler-range">${escapeHtml(metricAxisLabel(metric.key, min))} → ${escapeHtml(metricAxisLabel(metric.key, max))}</span></div>
     <div class="ruler-track">${ticks}<div class="ruler-ends" aria-hidden="true"><span>${escapeHtml(metricAxisLabel(metric.key, min))}</span>
-      <span>${escapeHtml(metricAxisLabel(metric.key, max))}</span></div></div><div class="ruler-key">${selected}</div></div>`;
+      <span>${escapeHtml(metricAxisLabel(metric.key, max))}</span></div></div><div class="ruler-foot"><div class="ruler-key">${selected}</div>${openLegend}</div></div>`;
 }
 
 function organNavMarkup(data, state, cursorId) {
