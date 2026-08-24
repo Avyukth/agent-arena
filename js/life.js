@@ -28,6 +28,39 @@ export function seedFor(seed, harness, i) {
   return (h ^ Math.imul(i + 1, 2654435761)) >>> 0;
 }
 
+const TAU = Math.PI * 2;
+const HEART_HZ = 1.1;              // 66 bpm
+const BREATH_HZ = 0.2;             // 12 breaths/minute
+const DNA_TURNS_PER_SECOND = 0.07; // one unhurried revolution about every 14 seconds
+const MIN_HOOKS = 11;
+const MAX_HOOKS = 59;
+const MIN_PULSE_HZ = 0.35;
+const MAX_PULSE_HZ = 2;
+
+const phase01 = (n) => n - Math.floor(n);
+
+/** A quick systolic contraction followed by a smaller, broader diastolic refill. */
+function cardiacPulse(phase) {
+  let x;
+  if (phase < 0.16) {
+    x = Math.sin(Math.PI * phase / 0.16);
+    return x * x * x * x;
+  }
+  if (phase >= 0.22 && phase < 0.52) {
+    x = Math.sin(Math.PI * (phase - 0.22) / 0.3);
+    return 0.28 * x * x;
+  }
+  return 0;
+}
+
+/** First sample of mulberry32, inlined so the render loop does not allocate its closure. */
+function mulberrySample(a) {
+  a |= 0; a = (a + 0x6D2B79F5) | 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
 /**
  * Idle-life modifiers, applied ON TOP of the target pose by scene.js.
  * Must return the SAME array instance it was given (zero-allocation render loop).
@@ -37,13 +70,59 @@ export function seedFor(seed, harness, i) {
  * @param {object} state    AppState (respect state.reducedMotion → amplitudes 0)
  * @param {object} data     DATA payload (metricsNum.hooks drives pulse rate)
  * @param {object} idx      { organIndex: {heart:1, lungs:2, ...} } precomputed by scene.js
- * @returns {number[]}      the same `pose` array
+ * Motion-only values which do not fit the frozen [scale, emissive, corona] layout are exposed
+ * as primitive properties on the same array. scene.js can read `lungLeftInflation`,
+ * `lungRightInflation`, `dnaRotation`, `immuneShimmer`, and the `neuralPulse*` descriptor
+ * without allocating a side structure. `neuralPulseTarget` is an organ index and
+ * `neuralPulsePosition` is normalized brain-to-organ progress.
+ *
+ * @returns {number[]}      the same `pose` array (identity and numeric length are unchanged)
  */
 export function idle(pose, t, state, data, idx) {
-  if (state?.reducedMotion) return pose;
-  const heart = idx?.heart ?? 1, lungs = idx?.lungs ?? 2;
-  pose[heart * 3] *= 1 + 0.06 * Math.sin(t * 2 * Math.PI * 1.1);      // ~66 bpm
-  pose[lungs * 3] *= 1 + 0.04 * Math.sin(t * 2 * Math.PI * 0.25);     // slow breath
+  const index = idx?.organIndex || idx;
+  const heart = Number.isInteger(index?.heart) ? index.heart : 1;
+  const lungs = Number.isInteger(index?.lungs) ? index.lungs : 2;
+  const immune = Number.isInteger(index?.immune) ? index.immune : 7;
+  const motion = state?.reducedMotion ? 0 : 1;
+
+  const heartPulse = motion * cardiacPulse(phase01(t * HEART_HZ));
+  pose[heart * 3] *= 1 + 0.045 * heartPulse;
+  pose.heartPulse = heartPulse;
+
+  const breathPhase = phase01(t * BREATH_HZ);
+  const leftBreath = 0.04 * (0.5 - 0.5 * Math.cos(TAU * breathPhase) - 0.5) * motion;
+  const rightBreath = 0.04 * (0.5 - 0.5 * Math.cos(TAU * phase01(breathPhase + 0.045)) - 0.5) * motion;
+  pose[lungs * 3] *= 1 + (leftBreath + rightBreath) * 0.5;
+  pose.lungLeftInflation = leftBreath;
+  pose.lungRightInflation = rightBreath;
+
+  pose.dnaRotation = motion * TAU * phase01(t * DNA_TURNS_PER_SECOND);
+
+  const shimmer = motion * 0.055 * (0.5 + 0.5 * Math.sin(TAU * phase01(t * 0.37 + 0.19)));
+  const immuneEmissive = pose[immune * 3 + 1];
+  pose[immune * 3 + 1] = immuneEmissive + shimmer * (1 - immuneEmissive);
+  pose.immuneShimmer = shimmer;
+
+  const harness = typeof state?.harness === 'string' ? state.harness : '';
+  const metric = data?.byHarness?.[harness]?.metricsNum?.hooks;
+  const hooks = Number.isFinite(metric) ? metric : MIN_HOOKS;
+  const hookMix = Math.max(0, Math.min(1, (hooks - MIN_HOOKS) / (MAX_HOOKS - MIN_HOOKS)));
+  const pulseRate = MIN_PULSE_HZ + (MAX_PULSE_HZ - MIN_PULSE_HZ) * hookMix;
+  const pulseClock = Math.max(0, t) * pulseRate;
+  const pulseIndex = Math.floor(pulseClock);
+  const pulsePosition = pulseClock - pulseIndex;
+  const organCount = Math.max(1, Math.floor(pose.length / 3));
+  const target = Math.min(
+    organCount - 1,
+    Math.floor(mulberrySample(seedFor(state?.seed ?? 0, harness, pulseIndex)) * organCount),
+  );
+  pose.neuralPulseRate = pulseRate;
+  pose.neuralPulseIndex = pulseIndex;
+  pose.neuralPulseTarget = target;
+  pose.neuralPulsePhase = pulsePosition;
+  pose.neuralPulsePosition = pulsePosition;
+  pose.neuralPulseStrength = motion;
+
   return pose;
 }
 
