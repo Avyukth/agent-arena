@@ -60,53 +60,76 @@ const PANEL_CSS = `
 #panel .ruler-key{display:flex;flex-wrap:wrap;gap:.32rem;color:var(--muted);font:400 .5rem 'DM Mono',monospace}
 #panel .ruler-key span{padding:.18rem .3rem;border-radius:4px;background:var(--surface2);color:var(--key-color,var(--muted))}
 #panel .ruler-key .key-partner{border:1px solid var(--key-color)}
-#panel .compare-dock{position:absolute;z-index:6;top:1rem;right:1rem;width:min(700px,calc(100vw - 2rem));
-  padding:.65rem;border:1px solid var(--border);border-radius:12px;background:rgba(18,18,26,.9);
-  box-shadow:0 12px 36px rgba(0,0,0,.24);backdrop-filter:blur(18px);pointer-events:auto;transition:right .2s ease,width .2s ease}
-#panel.has-organ .compare-dock{right:445px;width:min(650px,calc(100vw - 465px))}
-#panel .compare-head{display:flex;align-items:center;gap:.55rem;min-width:0}
-#panel .compare-toggle{display:inline-flex;align-items:center;gap:.35rem;padding:.36rem .65rem;border:1px solid var(--border);
-  border-radius:20px;background:var(--surface2);color:var(--text);font:600 .68rem 'Outfit',sans-serif;cursor:pointer;white-space:nowrap}
-#panel .compare-toggle[aria-pressed="true"]{border-color:var(--accent,#6ee7b7);box-shadow:0 0 0 1px var(--accent,#6ee7b7) inset}
-#panel .compare-pair{min-width:0;overflow:hidden;color:var(--muted);font-size:.69rem;text-overflow:ellipsis;white-space:nowrap}
-#panel .compare-pair b{color:var(--pair-color,var(--text));font-weight:650}
-#panel .compare-help{margin-left:auto;color:var(--dim);font:400 .55rem 'DM Mono',monospace;white-space:nowrap}
-#panel .vs-choices{display:flex;gap:.3rem;margin-top:.5rem;overflow-x:auto;padding:2px;scrollbar-width:thin}
-#panel .vs-choice{flex:0 0 auto;padding:.25rem .48rem;border:1px solid var(--h-color,var(--border));border-radius:16px;
-  background:transparent;color:var(--h-color,var(--muted));font:600 .59rem 'Outfit',sans-serif;cursor:pointer}
-#panel .vs-choice[aria-pressed="true"]{background:color-mix(in srgb,var(--h-color) 18%,transparent);box-shadow:0 0 0 1px var(--h-color) inset}
-#panel .vs-choice:disabled{opacity:.26;cursor:not-allowed}
-#panel .grade-strip{margin-top:.55rem;padding:.42rem;border-top:1px solid var(--border);overflow-x:auto}
+#panel .compare-dock{position:absolute;z-index:6;top:1rem;right:1rem;width:min(660px,calc(100vw - 2rem));
+  max-height:calc(100dvh - 5.5rem);overflow:auto;padding:.85rem;border:1px solid rgba(138,138,165,.26);border-radius:16px;
+  background:linear-gradient(145deg,rgba(24,24,35,.96),rgba(14,14,22,.92));box-shadow:0 22px 70px rgba(0,0,0,.36),0 1px 0 rgba(255,255,255,.04) inset;
+  backdrop-filter:blur(22px) saturate(1.15);pointer-events:auto;scrollbar-width:thin;transition:right .2s ease,width .2s ease}
+#panel.has-organ .compare-dock{right:485px;width:min(610px,calc(100vw - 505px))}
+#panel .compare-head{display:flex;align-items:center;justify-content:space-between;gap:.8rem;min-width:0}
+#panel .compare-heading{display:flex;align-items:center;gap:.7rem;min-width:0}
+#panel .vs-mark{display:grid;width:34px;height:34px;flex:0 0 auto;place-items:center;border:1px solid rgba(110,231,183,.38);
+  border-radius:10px;background:rgba(110,231,183,.08);color:#6ee7b7;font:700 .62rem 'DM Mono',monospace;letter-spacing:.06em}
+#panel .compare-eyebrow{display:block;color:var(--dim);font:500 .49rem 'DM Mono',monospace;letter-spacing:.13em;text-transform:uppercase}
+#panel .compare-pair{min-width:0;margin-top:.13rem;overflow:hidden;color:var(--text);font:600 .76rem 'Outfit',sans-serif;text-overflow:ellipsis;white-space:nowrap}
+#panel .compare-pair b{color:var(--pair-color,var(--text));font-weight:700}#panel .pair-arrow{margin:0 .28rem;color:var(--dim)}
+#panel .compare-toggle{display:inline-flex;min-height:36px;align-items:center;gap:.38rem;padding:.4rem .65rem;border:1px solid var(--border);
+  border-radius:10px;background:rgba(255,255,255,.035);color:var(--muted);font:600 .62rem 'Outfit',sans-serif;cursor:pointer;white-space:nowrap}
+#panel .compare-toggle:hover{border-color:var(--muted);color:var(--text);background:rgba(255,255,255,.06)}
+#panel .compare-toggle[aria-pressed="true"]{border-color:rgba(110,231,183,.38);color:var(--text)}
+#panel .compare-intro{max-width:56ch;margin:.72rem 0 .25rem;color:#9d9dae;font-size:.68rem;line-height:1.5}
+#panel .diff-overview{margin-top:.82rem;padding-top:.78rem;border-top:1px solid rgba(138,138,165,.2)}
+#panel .diff-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:.58rem}
+#panel .diff-heading h2{margin:.15rem 0 0;color:var(--text);font:400 1.08rem/1.1 'Instrument Serif',serif;letter-spacing:.005em}
+#panel .blink-hint{flex:0 0 auto;color:var(--dim);font:400 .5rem 'DM Mono',monospace;white-space:nowrap}
+#panel .blink-hint kbd{display:inline-grid;min-width:20px;height:20px;margin-right:.2rem;place-items:center;border:1px solid var(--border);
+  border-bottom-color:#5c5c70;border-radius:5px;background:var(--surface2);color:var(--text);font:600 .52rem 'DM Mono',monospace}
+#panel .diff-stories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+#panel .diff-story{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:.52rem;min-height:58px;padding:.52rem .58rem;
+  border:1px solid rgba(138,138,165,.23);border-radius:10px;background:rgba(255,255,255,.025);color:var(--text);text-align:left;cursor:pointer}
+#panel .diff-story:hover{border-color:rgba(232,232,240,.4);background:rgba(255,255,255,.055);transform:translateY(-1px)}
+#panel .diff-story-icon{display:grid;width:28px;height:28px;place-items:center;border-radius:8px;background:var(--surface2);font-size:.82rem}
+#panel .diff-story-copy{display:block;min-width:0}#panel .diff-story-copy strong{display:block;overflow:hidden;font:600 .6rem 'DM Mono',monospace;text-overflow:ellipsis;white-space:nowrap}
+#panel .diff-story-copy small{display:block;margin-top:.22rem;overflow:hidden;color:var(--dim);font:400 .48rem 'Outfit',sans-serif;text-overflow:ellipsis;white-space:nowrap}
+#panel .diff-story-copy small span{color:var(--story-color,var(--muted))}
+#panel .diff-magnitude{padding:.2rem .35rem;border-radius:5px;background:rgba(255,255,255,.045);color:var(--muted);font:500 .46rem 'DM Mono',monospace;white-space:nowrap}
+#panel .diff-arrow{color:var(--dim);font-size:.65rem}.diff-empty{padding:.8rem;border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:.64rem;line-height:1.45}
+#panel .diff-empty strong{display:block;color:var(--text)}
+#panel .compare-disclosure{margin-top:.55rem;border-top:1px solid rgba(138,138,165,.18)}
+#panel .disclosure-summary{display:grid;grid-template-columns:auto 1fr auto;min-height:38px;align-items:center;gap:.45rem;padding:.4rem .12rem;
+  color:var(--text);font:600 .61rem 'Outfit',sans-serif;list-style:none;cursor:pointer}
+#panel .disclosure-summary::-webkit-details-marker{display:none}#panel .disclosure-summary::marker{content:''}
+#panel .disclosure-summary small{color:var(--dim);font:400 .49rem 'DM Mono',monospace}
+#panel .summary-arrow{justify-self:end;color:var(--dim);font-size:.78rem;transition:transform .18s ease}
+#panel details[open]>.disclosure-summary .summary-arrow{transform:rotate(180deg)}
+#panel .disclosure-summary:hover{color:#fff}#panel .disclosure-summary:hover .summary-arrow{color:var(--text)}
+#panel .disclosure-body{padding:.16rem .08rem .32rem}
+#panel .vs-choices{display:flex;gap:.36rem;overflow-x:auto;padding:3px 2px 5px;scrollbar-width:thin}
+#panel .vs-choice{flex:0 0 auto;min-height:34px;padding:.3rem .58rem;border:1px solid color-mix(in srgb,var(--h-color,var(--border)) 72%,var(--border));border-radius:18px;
+  background:transparent;color:var(--h-color,var(--muted));font:600 .57rem 'Outfit',sans-serif;cursor:pointer}
+#panel .vs-choice:hover{background:color-mix(in srgb,var(--h-color) 9%,transparent)}
+#panel .vs-choice[aria-pressed="true"]{background:color-mix(in srgb,var(--h-color) 16%,transparent);box-shadow:0 0 0 1px var(--h-color) inset}
+#panel .vs-choice:disabled{opacity:.25;cursor:not-allowed}#panel .picker-help{margin:.25rem .1rem 0;color:var(--dim);font:400 .48rem 'DM Mono',monospace}
+#panel .grade-strip{padding:.12rem 0 .3rem;overflow-x:auto}
 #panel .compare-table{width:100%;min-width:570px;border-collapse:separate;border-spacing:2px;font:400 .55rem 'DM Mono',monospace}
-#panel .compare-table th{width:76px;max-width:76px;padding:0 .35rem 0 0;text-align:right;overflow:hidden;
-  color:var(--row-color,var(--muted));font:600 .57rem 'Outfit',sans-serif;text-overflow:ellipsis;white-space:nowrap}
-#panel .compare-table td{position:relative;height:28px;padding:0;text-align:center;border-radius:4px}
-#panel .grade-cell{display:inline-flex;width:100%;height:26px;align-items:center;justify-content:center;gap:3px;padding:0 2px;
-  border:0;border-radius:4px;background:transparent;color:var(--muted);font-size:.72rem;cursor:pointer}
-#panel .grade-cell:hover{background:var(--surface2)}
+#panel .compare-table th{width:78px;max-width:78px;padding:0 .4rem 0 0;text-align:right;overflow:hidden;color:var(--row-color,var(--muted));
+  font:600 .56rem 'Outfit',sans-serif;text-overflow:ellipsis;white-space:nowrap}
+#panel .compare-table td{position:relative;height:30px;padding:0;text-align:center;border-radius:5px}
+#panel .grade-cell{display:inline-flex;width:100%;height:29px;align-items:center;justify-content:center;gap:3px;padding:0 2px;border:0;border-radius:5px;
+  background:transparent;color:var(--muted);font-size:.72rem;cursor:pointer}#panel .grade-cell:hover{background:var(--surface2)}
 #panel .grade-dot{width:6px;height:6px;flex:0 0 auto;border:0!important;border-radius:50%;padding:0!important;min-width:0!important}
 #panel .grade-dot.g-exc{background:#6ee7b7}#panel .grade-dot.g-dev{background:#38bdf8}
 #panel .grade-dot.g-bas{background:#7a7a9a}#panel .grade-dot.g-ves{background:#55556a;outline:1px dashed #8a8aa5}
-#panel .compare-table td.is-diff{background:rgba(232,232,240,.055)}
-#panel .compare-table td.is-diff::before,#panel .compare-table td.is-diff::after{position:absolute;top:3px;color:var(--text);font-size:.86rem;line-height:20px}
+#panel .compare-table td:not(.is-diff){opacity:.58}#panel .compare-table td.is-diff{background:rgba(232,232,240,.06)}
+#panel .compare-table td.is-diff::before,#panel .compare-table td.is-diff::after{position:absolute;top:4px;color:var(--text);font-size:.86rem;line-height:20px}
 #panel .compare-table td.is-diff::before{content:'[';left:-1px}#panel .compare-table td.is-diff::after{content:']';right:-1px}
-#panel .diff-labels{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.45rem}
-#panel .diff-label{padding:.24rem .44rem;border:1px solid var(--border);border-radius:6px;background:transparent;
-  color:var(--text);font:400 .56rem 'DM Mono',monospace;cursor:pointer}
-#panel .fault-section{margin-top:.55rem;padding-top:.48rem;border-top:1px solid var(--border)}
-#panel .fault-heading{display:flex;align-items:baseline;gap:.45rem;margin-bottom:.35rem;color:var(--text);
-  font:600 .63rem 'Outfit',sans-serif}
-#panel .fault-heading span{color:var(--dim);font:400 .53rem 'DM Mono',monospace}
-#panel .fault-chips{display:flex;flex-wrap:wrap;gap:.32rem;padding:2px}
-#panel .fault-chip{flex:0 0 auto;padding:.27rem .48rem;border:1px solid var(--chip-color,var(--border));border-radius:16px;
-  background:transparent;color:var(--muted);font:500 .57rem 'Outfit',sans-serif;cursor:pointer;white-space:nowrap}
-#panel .fault-chip:hover{color:var(--text)}
-#panel .fault-chip[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--chip-color) 15%,transparent);
-  box-shadow:0 0 0 1px var(--chip-color) inset}
-#panel .fault-caption{margin-top:.45rem;padding:.52rem .62rem;border-left:2px solid var(--caption-color,var(--accent,#6ee7b7));
-  border-radius:0 7px 7px 0;background:rgba(26,26,38,.82);color:#aaaabd;font-size:.65rem;line-height:1.45}
-#panel .fault-caption strong{display:block;margin-bottom:.15rem;color:var(--text);font-size:.67rem}
-#panel .drawer-fault{display:none;margin:0 0 .8rem}
+#panel .fault-section{margin-top:.55rem}#panel .fault-chips{display:flex;flex-wrap:wrap;gap:.38rem;padding:2px}
+#panel .fault-chip{flex:0 0 auto;min-height:34px;padding:.34rem .55rem;border:1px solid color-mix(in srgb,var(--chip-color,var(--border)) 72%,var(--border));border-radius:18px;
+  background:transparent;color:var(--muted);font:500 .55rem 'Outfit',sans-serif;cursor:pointer;white-space:nowrap}
+#panel .fault-chip:hover{color:var(--text);background:rgba(255,255,255,.035)}
+#panel .fault-chip[aria-pressed="true"]{color:var(--text);background:color-mix(in srgb,var(--chip-color) 15%,transparent);box-shadow:0 0 0 1px var(--chip-color) inset}
+#panel .fault-caption{margin-top:.48rem;padding:.62rem .7rem;border-left:2px solid var(--caption-color,var(--accent,#6ee7b7));border-radius:0 8px 8px 0;
+  background:rgba(26,26,38,.76);color:#aaaabd;font-size:.64rem;line-height:1.5}#panel .fault-caption strong{display:block;margin-bottom:.18rem;color:var(--text);font-size:.65rem}
+#panel .drawer-fault{display:none;margin:0 0 .9rem}
 #panel .organ-drawer{position:absolute;z-index:8;inset:0 0 0 auto;width:min(430px,92vw);overflow:auto;
   padding:1rem 1rem 3rem;background:rgba(18,18,26,.97);border-left:1px solid var(--border);
   box-shadow:-20px 0 60px rgba(0,0,0,.32);pointer-events:auto;scrollbar-width:thin}
@@ -322,7 +345,7 @@ function divergenceCaption(data, item, extraClass = '') {
     <strong>#${escapeHtml(item.n)} · ${escapeHtml(item.title)}</strong>${escapeHtml(item.text)}</div>`;
 }
 
-function faultLineMarkup(data, state) {
+function faultLineMarkup(data, state, expanded = false) {
   const active = activeDivergence(data, state);
   const chips = (data.divergences || []).map((item) => {
     const organ = data.byOrgan?.[item.organ];
@@ -335,12 +358,44 @@ function faultLineMarkup(data, state) {
       aria-label="Fault line ${escapeHtml(item.n)}: ${escapeHtml(item.title)}. ${escapeHtml(a)} versus ${escapeHtml(b)}">
       <span aria-hidden="true">${escapeHtml(organ?.emoji || '')}</span> #${escapeHtml(item.n)} ${escapeHtml(item.title)}</button>`;
   }).join('');
-  return `<section class="fault-section" aria-labelledby="fault-lines-title"><div class="fault-heading" id="fault-lines-title">
-    Fault lines <span>five field-defining splits</span></div><div class="fault-chips">${chips}</div>
-    ${divergenceCaption(data, active)}</section>`;
+  const count = (data.divergences || []).length;
+  return `<details class="compare-disclosure fault-section" data-disclosure="faults" ${active || expanded ? 'open' : ''}>
+    <summary class="disclosure-summary fault-heading" data-disclosure-summary="faults">
+      <span>Fault lines</span><small>${escapeHtml(`${count} field-defining splits`)}</small><span class="summary-arrow" aria-hidden="true">⌄</span>
+    </summary><div class="disclosure-body"><div class="fault-chips">${chips}</div>
+    ${divergenceCaption(data, active)}</div></details>`;
 }
 
-function compareMarkup(data, state) {
+function gradeName(value) {
+  const grade = String(value || 'ungraded');
+  return `${grade.charAt(0).toUpperCase()}${grade.slice(1)}`;
+}
+
+function differenceStories(data, primary, partner, diffs) {
+  const differing = (data.organs || []).filter((organ) => diffs?.[organ.id]?.differs);
+  if (!differing.length) {
+    return `<div class="diff-empty"><strong>No decisive organ gaps.</strong>
+      Their grades and mapped metrics remain within the shared comparison rule.</div>`;
+  }
+  const cards = differing.map((organ) => {
+    const result = diffs[organ.id];
+    const headline = result.label || `${organ.name} · ${gradeName(result.gradeA)} → ${gradeName(result.gradeB)}`;
+    const magnitude = result.reason === 'metric' && Number.isFinite(result.ratio)
+      ? `${result.ratio >= 10 ? result.ratio.toFixed(0) : result.ratio.toFixed(1)}× metric gap`
+      : 'grade gap';
+    return `<button class="diff-story diff-label" type="button" data-organ="${escapeHtml(organ.id)}"
+      aria-label="${escapeHtml(`${headline}. ${primary.name} is ${result.gradeA}; ${partner.name} is ${result.gradeB}. Open analysis.`)}">
+      <span class="diff-story-icon" aria-hidden="true">${escapeHtml(organ.emoji)}</span>
+      <span class="diff-story-copy"><strong>${escapeHtml(headline)}</strong><small>
+        <span style="--story-color:${color(primary.color)}">${escapeHtml(primary.name)}</span> ${escapeHtml(result.gradeA)}
+        <span aria-hidden="true"> · </span><span style="--story-color:${color(partner.color)}">${escapeHtml(partner.name)}</span> ${escapeHtml(result.gradeB)}
+      </small></span><span class="diff-magnitude">${escapeHtml(magnitude)}</span><span class="diff-arrow" aria-hidden="true">→</span>
+    </button>`;
+  }).join('');
+  return `<div class="diff-stories" aria-label="Organs that differ">${cards}</div>`;
+}
+
+function compareMarkup(data, state, disclosure = {}) {
   const primary = data.byHarness?.[state?.harness];
   if (!primary) return '';
   const partner = state.vs && state.vs !== state.harness ? data.byHarness?.[state.vs] : null;
@@ -349,29 +404,40 @@ function compareMarkup(data, state) {
     data-vs="${escapeHtml(harness.id)}" style="--h-color:${color(harness.color)}"
     aria-pressed="${String(partner?.id === harness.id)}" ${harness.id === primary.id ? 'disabled' : ''}
     aria-label="Compare with ${escapeHtml(harness.name)}">${escapeHtml(harness.name)}</button>`).join('');
-  const pair = partner
-    ? `<b style="--pair-color:${color(primary.color)}">${escapeHtml(primary.name)}</b>
-      <span aria-hidden="true"> ↔ </span><b style="--pair-color:${color(partner.color)}">${escapeHtml(partner.name)}</b>`
-    : 'Choose a comparison partner';
+  const pair = partner ? `<b style="--pair-color:${color(primary.color)}">${escapeHtml(primary.name)}</b>
+    <span class="pair-arrow" aria-hidden="true">↔</span><b style="--pair-color:${color(partner.color)}">${escapeHtml(partner.name)}</b>` : '';
 
-  let strip = '';
+  let comparison = '';
   if (partner) {
-    const labels = (data.organs || []).map((organ) => {
-      const result = diffs?.[organ.id];
-      return result?.differs && result.label
-        ? `<button class="diff-label" type="button" data-organ="${escapeHtml(organ.id)}">${escapeHtml(result.label)}</button>`
-        : '';
-    }).join('');
-    strip = `<div class="grade-strip"><table class="compare-table" aria-label="Organ grades for ${escapeHtml(primary.name)} and ${escapeHtml(partner.name)}">
-      <tbody>${gradeRow(data, primary, diffs)}${gradeRow(data, partner, diffs)}</tbody></table>
-      <div class="diff-labels" aria-label="Metric differences">${labels}</div></div>`;
+    const differenceCount = (data.organs || []).filter((organ) => diffs?.[organ.id]?.differs).length;
+    comparison = `<section class="diff-overview" aria-labelledby="diff-overview-title">
+      <div class="diff-heading"><div><span class="compare-eyebrow">Outlined on the body</span>
+        <h2 id="diff-overview-title">${escapeHtml(`${differenceCount} organ${differenceCount === 1 ? '' : 's'} separate these bodies`)}</h2></div>
+        <span class="blink-hint"><kbd>B</kbd> hold to blink</span></div>
+      ${differenceStories(data, primary, partner, diffs)}</section>
+      <details class="compare-disclosure grade-details" data-disclosure="grades" ${disclosure.grades ? 'open' : ''}>
+        <summary class="disclosure-summary" data-disclosure-summary="grades"><span>All organ grades</span>
+          <small>${escapeHtml(`${(data.organs || []).length} systems · ${differenceCount} bracketed`)}</small>
+          <span class="summary-arrow" aria-hidden="true">⌄</span></summary>
+        <div class="disclosure-body grade-strip"><table class="compare-table" aria-label="Organ grades for ${escapeHtml(primary.name)} and ${escapeHtml(partner.name)}">
+          <tbody>${gradeRow(data, primary, diffs)}${gradeRow(data, partner, diffs)}</tbody></table></div>
+      </details>`;
   }
 
-  return `<section aria-label="Compare harnesses"><div class="compare-head">
+  const partnerOpen = !partner || disclosure.partner;
+  return `<section class="compare-shell" aria-label="Compare harnesses"><header class="compare-head">
+    <div class="compare-heading"><span class="vs-mark" aria-hidden="true">VS</span><div>
+      <span class="compare-eyebrow">Compare bodies</span><div class="compare-pair">${partner ? pair : 'Find the differences that change how an agent works'}</div>
+    </div></div>
     <button class="compare-toggle" type="button" data-compare-toggle aria-pressed="${String(Boolean(partner))}">
-      <span aria-hidden="true">VS</span><span>${partner ? 'Exit compare' : 'Compare'}</span></button>
-    <div class="compare-pair">${pair}</div><div class="compare-help">Shift-click pill · hold B</div></div>
-    <div class="vs-choices" aria-label="Comparison partner">${choices}</div>${faultLineMarkup(data, state)}${strip}</section>`;
+      <span aria-hidden="true">${partner ? '×' : '+'}</span><span>${partner ? 'Exit' : 'Quick compare'}</span></button></header>
+    ${partner ? comparison : `<p class="compare-intro">Put any two harnesses side by side. Only decisive grade or mapped-metric gaps are outlined in 3D.</p>`}
+    <details class="compare-disclosure partner-picker" data-disclosure="partner" ${partnerOpen ? 'open' : ''}>
+      <summary class="disclosure-summary" data-disclosure-summary="partner"><span>${partner ? 'Change comparison' : 'Choose a second harness'}</span>
+        <small>${escapeHtml(`${Math.max(0, (data.harnesses || []).length - 1)} available`)}</small><span class="summary-arrow" aria-hidden="true">⌄</span></summary>
+      <div class="disclosure-body"><div class="vs-choices" aria-label="Comparison partner">${choices}</div>
+        <p class="picker-help">Tip: Shift-click any harness pill for a faster switch.</p></div></details>
+    ${faultLineMarkup(data, state, disclosure.faults)}</section>`;
 }
 
 /**
@@ -420,7 +486,7 @@ export function mountPanel(root, data, api) {
     if (tick && root.contains(tick)) {
       return { kind: 'metric-tick', organ: tick.dataset.rulerOrgan, harness: tick.dataset.tickHarness };
     }
-    const control = element?.closest?.('button,a');
+    const control = element?.closest?.('button,a,summary');
     if (!control || !root.contains(control)) return element?.focus ? { kind: 'element', element } : null;
     if (control.matches('.organ-button')) return { kind: 'organ-button', value: control.dataset.organ };
     if (control.matches('.grade-cell')) return { kind: 'grade-cell', value: control.dataset.organ };
@@ -428,6 +494,9 @@ export function mountPanel(root, data, api) {
     if (control.matches('[data-divergence]')) return { kind: 'divergence', value: control.dataset.divergence };
     if (control.matches('[data-vs]')) return { kind: 'vs', value: control.dataset.vs };
     if (control.matches('[data-row-harness]')) return { kind: 'row', value: control.dataset.rowHarness };
+    if (control.matches('[data-disclosure-summary]')) {
+      return { kind: 'disclosure', value: control.dataset.disclosureSummary };
+    }
     if (control.matches('[data-compare-toggle]')) return { kind: 'compare-toggle' };
     if (control.matches('[data-panel-md-link]')) return { kind: 'md-link' };
     if (control.matches('[data-close]')) return { kind: 'close' };
@@ -447,6 +516,9 @@ export function mountPanel(root, data, api) {
     if (token.kind === 'divergence') return matchingControl('[data-divergence]', 'divergence', token.value);
     if (token.kind === 'vs') return matchingControl('[data-vs]', 'vs', token.value);
     if (token.kind === 'row') return matchingControl('[data-row-harness]', 'rowHarness', token.value);
+    if (token.kind === 'disclosure') {
+      return matchingControl('[data-disclosure-summary]', 'disclosureSummary', token.value);
+    }
     if (token.kind === 'metric-tick') {
       return [...root.querySelectorAll('.metric-tick')].find((tick) => (
         tick.dataset.rulerOrgan === token.organ && tick.dataset.tickHarness === token.harness
@@ -535,6 +607,9 @@ export function mountPanel(root, data, api) {
       const state = api.getState();
       const partner = target.dataset.vs;
       if (data.byHarness?.[partner] && partner !== state.harness) {
+        const picker = target.closest('[data-disclosure="partner"]');
+        picker?.querySelector('[data-disclosure-summary="partner"]')?.focus({ preventScroll: true });
+        picker?.removeAttribute('open');
         api.dispatch({ vs: state.vs === partner ? null : partner });
       }
       return;
@@ -638,6 +713,8 @@ export function mountPanel(root, data, api) {
 
   function update(state) {
     const activeToken = root.contains(document.activeElement) ? controlToken(document.activeElement) : null;
+    const disclosure = Object.fromEntries([...compare.querySelectorAll('[data-disclosure]')]
+      .map((details) => [details.dataset.disclosure, details.open]));
     const previousOrgan = lastState?.organ || null;
     if (state?.organ && state.organ !== previousOrgan) {
       const at = (data.organs || []).findIndex((organ) => organ.id === state.organ);
@@ -653,7 +730,7 @@ export function mountPanel(root, data, api) {
     }
 
     organNav.innerHTML = organNavMarkup(data, state, cursorId);
-    compare.innerHTML = compareMarkup(data, state);
+    compare.innerHTML = compareMarkup(data, state, disclosure);
     const organ = state?.organ && data.byOrgan?.[state.organ];
     root.classList.toggle('has-organ', Boolean(organ));
     if (!organ) {
