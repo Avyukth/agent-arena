@@ -256,13 +256,27 @@ export function createScene(canvas, data, opts = {}) {
 
   const pose = new Array(ORGANS.length * 3).fill(1);
   const scratch = new Array(ORGANS.length * 3).fill(1);
+  const byHarness = data?.byHarness || Object.create(null);
+  const harnessIds = [];
+  const seenHarnesses = Object.create(null);
+  for (const row of Array.isArray(data?.harnesses) ? data.harnesses : []) {
+    if (!row?.id || seenHarnesses[row.id]) continue;
+    seenHarnesses[row.id] = true;
+    harnessIds.push(row.id);
+  }
+  for (const id of Object.keys(byHarness)) {
+    if (seenHarnesses[id]) continue;
+    seenHarnesses[id] = true;
+    harnessIds.push(id);
+  }
+  const fallbackHarness = harnessIds[0];
   const targetPoses = Object.create(null);
-  for (const harness of HARNESSES) targetPoses[harness] = targetPose(data, harness);
+  for (const harness of harnessIds) targetPoses[harness] = targetPose(data, harness);
   const emptyBodyplan = Object.freeze({ tether: 0 });
   const voidColor = new THREE.Color(0x0a0a0f);
   const harnessVisuals = Object.create(null);
-  for (const harness of HARNESSES) {
-    const accent = new THREE.Color(data?.byHarness?.[harness]?.color || 0x6ee7b7);
+  for (const harness of harnessIds) {
+    const accent = new THREE.Color(byHarness[harness]?.color || 0x6ee7b7);
     harnessVisuals[harness] = {
       accent,
       shell: accent.clone().lerp(voidColor, 0.78),
@@ -367,7 +381,7 @@ export function createScene(canvas, data, opts = {}) {
   applyTierPresentation();
 
   function poseFor(state, t) {
-    const target = targetPoses[state.harness] || targetPoses[HARNESSES[0]];
+    const target = targetPoses[state.harness] || targetPoses[fallbackHarness];
     if (state.morph && state.morph.fromPose && state.morph.fromPose.length === target.length && !state.reducedMotion) {
       const u = Math.min(1, Math.max(0, (t - state.morph.at) / MORPH_SECONDS));
       const e = easeInOut(u);
@@ -393,7 +407,7 @@ export function createScene(canvas, data, opts = {}) {
 
     if (materialHarness === state.harness) return;
     materialHarness = state.harness;
-    const visual = harnessVisuals[state.harness] || harnessVisuals[HARNESSES[0]];
+    const visual = harnessVisuals[state.harness] || harnessVisuals[fallbackHarness];
     skinMaterial.color.copy(visual.shell);
     seamMaterial.color.copy(visual.seam);
     brain.material.emissive.copy(visual.accent);
@@ -492,7 +506,7 @@ export function createScene(canvas, data, opts = {}) {
     for (let i = 0; i < pose.length; i++) pose[i] = p[i];
 
     const seq = state.sequence ? seqLife(state.sequence.name, state.sequence.u, state, data) : null;
-    const bodyplan = data?.byHarness?.[state.harness]?.bodyplan || emptyBodyplan;
+    const bodyplan = byHarness[state.harness]?.bodyplan || emptyBodyplan;
     updateBodyMaterials(state, bodyplan);
     const explode = Math.min(2, (state.explode || 0) + (seq ? seq.explodeBias : 0));
 
