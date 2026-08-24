@@ -48,7 +48,8 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y pinch-zoom}
 
 #labels{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s ease}
 #labels.on{opacity:1}
-.lbl{position:absolute;top:0;left:0;transform:translate3d(0,0,0);font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--muted);white-space:nowrap;will-change:transform;text-shadow:0 1px 3px #000}
+.label-leader{position:absolute;z-index:0;top:0;left:0;width:0;height:1px;transform:translate3d(0,0,0);transform-origin:0 50%;background:linear-gradient(90deg,rgba(122,122,154,.22),rgba(122,122,154,.72));opacity:.8;will-change:transform,width}
+.lbl{position:absolute;z-index:1;top:0;left:0;transform:translate3d(0,0,0);padding:.08rem .32rem;border:1px solid rgba(42,42,58,.7);border-radius:5px;background:rgba(10,10,15,.84);font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--muted);white-space:nowrap;will-change:transform;text-shadow:0 1px 3px #000}
 .lbl b{color:var(--text);font-weight:500}
 
 #hud{position:absolute;left:1rem;bottom:1rem;right:1rem;z-index:5;display:flex;gap:0.65rem;align-items:center}
@@ -421,14 +422,14 @@ reducedMotionMedia.addEventListener('change', (event) => {
 
 // ---------------------------------------------------------------- labels
 const labelEls = new Map();
-const labelOffsets = new Map();
-const DEFAULT_LABEL_OFFSET = { x: 10, y: -8, width: 0, height: 0 };
-let labelLayoutWidth = 0;
-let labelLayoutBottom = 0;
+const labelLeaders = new Map();
+const labelSlots = new Map();
 let labelsReady = false;
 let labelLayoutTimer = 0;
 for (const id of ORGANS) {
   const o = DATA.byOrgan[id];
+  const leader = document.createElement('div');
+  leader.className = 'label-leader';
   const el = document.createElement('div');
   el.className = 'lbl';
   const name = document.createElement('b');
@@ -437,24 +438,31 @@ for (const id of ORGANS) {
   metaphor.className = 'metaphor';
   metaphor.textContent = ` — ${o ? o.metaphor : ''}`;
   el.append(name, metaphor);
-  labelLayer.appendChild(el);
+  labelLayer.append(leader, el);
   labelEls.set(id, el);
+  labelLeaders.set(id, leader);
 }
 
-function placeLabelLane(items, height) {
-  const GAP = 4;
-  const EDGE = 6;
+function placeLabelLane(items, top, bottom) {
+  const GAP = 6;
   items.sort((a, b) => a.preferredY - b.preferredY);
-  let cursor = EDGE;
+  let cursor = top;
   for (const item of items) {
     item.y = Math.max(item.preferredY, cursor);
     cursor = item.y + item.height + GAP;
   }
-  cursor = height - EDGE;
+  cursor = bottom;
   for (let i = items.length - 1; i >= 0; i -= 1) {
     const item = items[i];
     item.y = Math.min(item.y, cursor - item.height);
     cursor = item.y - GAP;
+  }
+  if (items.length && items[0].y < top) {
+    cursor = top;
+    for (const item of items) {
+      item.y = Math.max(item.y, cursor);
+      cursor = item.y + item.height + GAP;
+    }
   }
 }
 
@@ -462,45 +470,53 @@ function layoutLabels(positions) {
   const width = labelLayer.clientWidth;
   const height = labelLayer.clientHeight;
   if (!width || !height) return;
-  const hudHeight = document.getElementById('hud').offsetHeight;
-  const safeHeight = Math.max(120, height - hudHeight - 16);
-  labelLayoutWidth = width;
-  labelLayoutBottom = safeHeight;
-  labelOffsets.clear();
+  const layerRect = labelLayer.getBoundingClientRect();
+  const identityRect = document.getElementById('identity').getBoundingClientRect();
+  const hudRect = document.getElementById('hud').getBoundingClientRect();
+  const safeTop = Math.max(8, Math.round(identityRect.bottom - layerRect.top + 12));
+  const safeBottom = Math.max(
+    safeTop + 120,
+    Math.min(height - 8, Math.round(hudRect.top - layerRect.top - 12)),
+  );
+  labelSlots.clear();
   const lanes = { left: [], right: [] };
+  const items = [];
 
   for (const p of positions) {
-    if (!p.visible) continue;
     const el = labelEls.get(p.id);
     if (!el) continue;
-    const side = p.x < width / 2 ? 'left' : 'right';
-    const item = {
+    items.push({
       id: p.id,
       anchorX: p.x,
       anchorY: p.y,
       width: el.offsetWidth,
       height: el.offsetHeight,
       preferredY: p.y - el.offsetHeight / 2,
-      side,
       y: 0,
-    };
-    lanes[side].push(item);
+    });
+  }
+
+  items.sort((a, b) => a.anchorX - b.anchorX);
+  const leftCount = Math.ceil(items.length / 2);
+  for (let i = 0; i < items.length; i += 1) {
+    items[i].side = i < leftCount ? 'left' : 'right';
+    lanes[items[i].side].push(items[i]);
   }
 
   for (const items of Object.values(lanes)) {
-    placeLabelLane(items, safeHeight);
+    placeLabelLane(items, safeTop, safeBottom);
     for (const item of items) {
-      const preferredX = item.side === 'left'
-        ? item.anchorX - item.width - 12
-        : item.anchorX + 12;
-      const x = Math.min(width - item.width - 6, Math.max(6, preferredX));
-      const y = Math.min(safeHeight - item.height - 6, Math.max(6, item.y));
-      labelOffsets.set(item.id, {
-        x: x - item.anchorX,
-        y: y - item.anchorY,
+      const x = item.side === 'left' ? 8 : width - item.width - 8;
+      const y = Math.min(safeBottom - item.height, Math.max(safeTop, item.y));
+      const slot = {
+        x: Math.round(x),
+        y: Math.round(y),
         width: item.width,
         height: item.height,
-      });
+        side: item.side,
+      };
+      labelSlots.set(item.id, slot);
+      labelEls.get(item.id).style.transform = `translate3d(${slot.x}px, ${slot.y}px, 0)`;
     }
   }
 }
@@ -508,20 +524,22 @@ function layoutLabels(positions) {
 function paintLabels(positions) {
   for (const p of positions) {
     const el = labelEls.get(p.id);
-    if (!el) continue;
-    el.style.visibility = p.visible ? 'visible' : 'hidden';
-    if (p.visible) {
-      const offset = labelOffsets.get(p.id) || DEFAULT_LABEL_OFFSET;
-      const rawX = p.x + offset.x;
-      const x = Math.round(offset.width
-        ? Math.min(labelLayoutWidth - offset.width - 6, Math.max(6, rawX))
-        : rawX);
-      const rawY = p.y + offset.y;
-      const y = Math.round(offset.height
-        ? Math.min(labelLayoutBottom - offset.height - 6, Math.max(6, rawY))
-        : rawY);
-      el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-    }
+    const leader = labelLeaders.get(p.id);
+    const slot = labelSlots.get(p.id);
+    if (!el || !leader) continue;
+    const visible = labelsReady && p.visible && !!slot;
+    el.style.visibility = visible ? 'visible' : 'hidden';
+    leader.style.visibility = visible ? 'visible' : 'hidden';
+    if (!visible) continue;
+
+    const startX = slot.side === 'left' ? slot.x + slot.width + 3 : slot.x - 3;
+    const startY = slot.y + slot.height / 2;
+    const dx = p.x - startX;
+    const dy = p.y - startY;
+    const length = Math.round(Math.hypot(dx, dy));
+    const angle = Math.round(Math.atan2(dy, dx) * 1e4) / 1e4;
+    leader.style.width = `${length}px`;
+    leader.style.transform = `translate3d(${Math.round(startX)}px, ${Math.round(startY)}px, 0) rotate(${angle}rad)`;
   }
 }
 
