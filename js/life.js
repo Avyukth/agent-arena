@@ -1,6 +1,6 @@
 /**
- * life.js — OWNER: cod-D.  (Phase-0 walking-skeleton stub: replace the BODIES, never the
- * exported SIGNATURES.)
+ * life.js — OWNER: cod-D. Exported signatures are frozen; motion metadata rides on the
+ * reusable pose array or the sequence frame returned by the existing contract.
  *
  * Responsibility: everything that MOVES — idle life (heartbeat, breathing, neural pulses,
  * helix rotation, immune shimmer) and the scripted sequences ('assemble', 'turn').
@@ -34,8 +34,9 @@ const BREATH_HZ = 0.2;             // 12 breaths/minute
 const DNA_TURNS_PER_SECOND = 0.07; // one unhurried revolution about every 14 seconds
 const MIN_HOOKS = 11;
 const MAX_HOOKS = 59;
-const MIN_PULSE_HZ = 0.35;
-const MAX_PULSE_HZ = 2;
+const MIN_PULSE_HZ = 0.28;         // Codex: one spawn about every 3.6 seconds
+const MAX_PULSE_HZ = 2.4;          // dsh: rapid fire, one spawn about every 0.42 seconds
+const NEURAL_PULSE_CAPACITY = 4;   // fixed InstancedMesh capacity; inactive slots have intensity 0
 const TURN_SECONDS = 5;
 const TURN_ROUTE = ['brain', 'nervous', 'immune', 'hands', 'liver', 'lungs', 'memory', 'brain'];
 
@@ -45,6 +46,21 @@ const clamp01 = (n) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 function smoothstep(from, to, n) {
   const u = clamp01((n - from) / (to - from));
   return u * u * (3 - 2 * u);
+}
+
+function smootherstep(from, to, n) {
+  const u = clamp01((n - from) / (to - from));
+  return u * u * u * (u * (u * 6 - 15) + 10);
+}
+
+function plateau(n, riseFrom, riseTo, fallFrom, fallTo) {
+  return smootherstep(riseFrom, riseTo, n) * (1 - smootherstep(fallFrom, fallTo, n));
+}
+
+function approvalPath(n) {
+  if (n < 0.34) return 0.58 * smootherstep(0, 0.34, n);
+  if (n < 0.68) return 0.58;
+  return 0.58 + 0.42 * smootherstep(0.68, 1, n);
 }
 
 /** A quick systolic contraction followed by a smaller, broader diastolic refill. */
@@ -69,6 +85,47 @@ function mulberrySample(a) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
+/** Write one fixed pulse slot as primitive array metadata; returns 1 only while visible. */
+function writeNeuralPulse(pose, slot, pulseIndex, age, travelSeconds, organCount, seed, harness, motion, intensityScale) {
+  const phase = pulseIndex >= 0 ? clamp01(age / travelSeconds) : 0;
+  const position = smoothstep(0, 1, phase);
+  const visible = pulseIndex >= 0 && age <= travelSeconds;
+  const envelope = visible
+    ? smoothstep(0, 0.1, phase) * (1 - smoothstep(0.78, 1, phase))
+    : 0;
+  const intensity = motion * intensityScale * envelope;
+  const target = pulseIndex >= 0
+    ? Math.min(organCount - 1, Math.floor(mulberrySample(seedFor(seed, harness, pulseIndex)) * organCount))
+    : 0;
+
+  if (slot === 0) {
+    pose.neuralPulse0Index = pulseIndex;
+    pose.neuralPulse0Target = target;
+    pose.neuralPulse0Phase = phase;
+    pose.neuralPulse0Position = position;
+    pose.neuralPulse0Intensity = intensity;
+  } else if (slot === 1) {
+    pose.neuralPulse1Index = pulseIndex;
+    pose.neuralPulse1Target = target;
+    pose.neuralPulse1Phase = phase;
+    pose.neuralPulse1Position = position;
+    pose.neuralPulse1Intensity = intensity;
+  } else if (slot === 2) {
+    pose.neuralPulse2Index = pulseIndex;
+    pose.neuralPulse2Target = target;
+    pose.neuralPulse2Phase = phase;
+    pose.neuralPulse2Position = position;
+    pose.neuralPulse2Intensity = intensity;
+  } else {
+    pose.neuralPulse3Index = pulseIndex;
+    pose.neuralPulse3Target = target;
+    pose.neuralPulse3Phase = phase;
+    pose.neuralPulse3Position = position;
+    pose.neuralPulse3Intensity = intensity;
+  }
+  return intensity > 0 ? 1 : 0;
+}
+
 /**
  * Idle-life modifiers, applied ON TOP of the target pose by scene.js.
  * Must return the SAME array instance it was given (zero-allocation render loop).
@@ -81,8 +138,10 @@ function mulberrySample(a) {
  * Motion-only values which do not fit the frozen [scale, emissive, corona] layout are exposed
  * as primitive properties on the same array. scene.js can read `lungLeftInflation`,
  * `lungRightInflation`, `dnaRotation`, `immuneShimmer`, and the `neuralPulse*` descriptor
- * without allocating a side structure. `neuralPulseTarget` is an organ index and
- * `neuralPulsePosition` is normalized brain-to-organ progress.
+ * without allocating a side structure. Four fixed `neuralPulse{0..3}*` slots expose each
+ * pulse's seeded target organ index, raw phase, eased brain-to-organ position, and intensity.
+ * `neuralPulseCount`/`Capacity` stay fixed at four; `neuralPulseActiveCount` carries the
+ * metric-driven visible count. Legacy unnumbered `neuralPulse*` properties alias slot 0.
  *
  * @returns {number[]}      the same `pose` array (identity and numeric length are unchanged)
  */
@@ -98,8 +157,8 @@ export function idle(pose, t, state, data, idx) {
   pose.heartPulse = heartPulse;
 
   const breathPhase = phase01(t * BREATH_HZ);
-  const leftBreath = 0.04 * (0.5 - 0.5 * Math.cos(TAU * breathPhase) - 0.5) * motion;
-  const rightBreath = 0.04 * (0.5 - 0.5 * Math.cos(TAU * phase01(breathPhase + 0.045)) - 0.5) * motion;
+  const leftBreath = motion ? 0.04 * (0.5 - 0.5 * Math.cos(TAU * breathPhase) - 0.5) : 0;
+  const rightBreath = motion ? 0.04 * (0.5 - 0.5 * Math.cos(TAU * phase01(breathPhase + 0.045)) - 0.5) : 0;
   pose[lungs * 3] *= 1 + (leftBreath + rightBreath) * 0.5;
   pose.lungLeftInflation = leftBreath;
   pose.lungRightInflation = rightBreath;
@@ -115,53 +174,83 @@ export function idle(pose, t, state, data, idx) {
   const metric = data?.byHarness?.[harness]?.metricsNum?.hooks;
   const hooks = Number.isFinite(metric) ? metric : MIN_HOOKS;
   const hookMix = Math.max(0, Math.min(1, (hooks - MIN_HOOKS) / (MAX_HOOKS - MIN_HOOKS)));
-  const pulseRate = MIN_PULSE_HZ + (MAX_PULSE_HZ - MIN_PULSE_HZ) * hookMix;
+  const pulseRate = hookMix <= 0
+    ? MIN_PULSE_HZ
+    : hookMix >= 1 ? MAX_PULSE_HZ : MIN_PULSE_HZ + (MAX_PULSE_HZ - MIN_PULSE_HZ) * hookMix;
+  const travelSeconds = 1.25 - 0.25 * hookMix;
+  const intensityScale = 0.72 + 0.28 * hookMix;
   const pulseClock = Math.max(0, t) * pulseRate;
   const pulseIndex = Math.floor(pulseClock);
-  const pulsePosition = pulseClock - pulseIndex;
+  const spawnPhase = pulseClock - pulseIndex;
   const organCount = Math.max(1, Math.floor(pose.length / 3));
-  const target = Math.min(
-    organCount - 1,
-    Math.floor(mulberrySample(seedFor(state?.seed ?? 0, harness, pulseIndex)) * organCount),
-  );
+  const seed = state?.seed ?? 0;
+  let activeCount = 0;
+  activeCount += writeNeuralPulse(pose, 0, pulseIndex, spawnPhase / pulseRate, travelSeconds, organCount, seed, harness, motion, intensityScale);
+  activeCount += writeNeuralPulse(pose, 1, pulseIndex - 1, (spawnPhase + 1) / pulseRate, travelSeconds, organCount, seed, harness, motion, intensityScale);
+  activeCount += writeNeuralPulse(pose, 2, pulseIndex - 2, (spawnPhase + 2) / pulseRate, travelSeconds, organCount, seed, harness, motion, intensityScale);
+  activeCount += writeNeuralPulse(pose, 3, pulseIndex - 3, (spawnPhase + 3) / pulseRate, travelSeconds, organCount, seed, harness, motion, intensityScale);
+
+  pose.neuralPulseCapacity = NEURAL_PULSE_CAPACITY;
+  pose.neuralPulseActiveCount = activeCount;
+  pose.neuralPulseCount = NEURAL_PULSE_CAPACITY;
   pose.neuralPulseRate = pulseRate;
-  pose.neuralPulseIndex = pulseIndex;
-  pose.neuralPulseTarget = target;
-  pose.neuralPulsePhase = pulsePosition;
-  pose.neuralPulsePosition = pulsePosition;
-  pose.neuralPulseStrength = motion;
+  pose.neuralPulseTravelSeconds = travelSeconds;
+  pose.neuralPulseSpawnPhase = spawnPhase;
+  pose.neuralPulseIndex = pose.neuralPulse0Index;
+  pose.neuralPulseTarget = pose.neuralPulse0Target;
+  pose.neuralPulsePhase = pose.neuralPulse0Phase;
+  pose.neuralPulsePosition = pose.neuralPulse0Position;
+  pose.neuralPulseIntensity = pose.neuralPulse0Intensity;
+  pose.neuralPulseStrength = pose.neuralPulse0Intensity;
 
   return pose;
 }
 
 /**
- * Scripted sequences, evaluated at progress u ∈ [0,1]. Pure: (name, u) fully determines output.
+ * Scripted sequences, evaluated at progress u ∈ [0,1]. Pure: arguments fully determine output.
  * 'assemble' — organs converge from explode 1 into the current pose; the brain ignites at u≈0.9.
  * 'turn'     — one tool call travels brain → nervous → immune → hands → liver → lungs → memory.
  *
  * Assembly also exposes `colorProgress` (0 = neutral gray, 1 = harness color) and
  * `labelOpacity`, allowing scene.js to keep the reverse-explode choreography in this module.
+ * `organIntensity` and `brainIntensity` are absolute 0..1 presentation ramps, not offsets.
  *
  * @returns {{
  *   explodeBias:number,
  *   brainIgnition:number,
  *   colorProgress?:number,
  *   labelOpacity?:number,
+ *   organIntensity?:number,
+ *   brainIntensity?:number,
+ *   assemblyProgress?:number,
  *   duration?:number,
  *   station?:string,
+ *   stationProgress?:number,
  *   progress?:number,
  *   variant?:string|null,
- *   packet:null|{organ:string, from:string, to:string, u:number, progress:number, variant:string|null}
+ *   caption?:string|null,
+ *   packet:null|{
+ *     organ:string, from:string, to:string, u:number, progress:number,
+ *     stationProgress:number, variant:string|null, intensity:number, scale:number,
+ *     opacity:number, gate:string|null, gateProgress:number, hold:number, stamp:number,
+ *     spill:number, redact:number, substitute:number, breakerCount:number,
+ *     breakerPulse:number, compression:number, outside:number, tile:number,
+ *     fade:number, persistentSeed:number
+ *   }
  * }}
  */
 export function sequence(name, u, state, data) {
   if (name === 'assemble') {
     const progress = clamp01(u);
+    const brainIgnition = smootherstep(0.87, 1, progress);
     return {
-      explodeBias: 1 - smoothstep(0, 0.8, progress),
-      brainIgnition: smoothstep(0.88, 1, progress),
-      colorProgress: smoothstep(0.32, 0.82, progress),
-      labelOpacity: smoothstep(0.68, 0.94, progress),
+      explodeBias: 1 - smootherstep(0, 0.78, progress),
+      brainIgnition,
+      brainIntensity: 0.08 + 0.92 * brainIgnition,
+      organIntensity: 0.14 + 0.86 * smootherstep(0.08, 0.76, progress),
+      colorProgress: smootherstep(0.22, 0.82, progress),
+      labelOpacity: smootherstep(0.72, 0.95, progress),
+      assemblyProgress: progress,
       packet: null,
     };
   }
@@ -175,22 +264,117 @@ export function sequence(name, u, state, data) {
     const to = TURN_ROUTE[leg + 1];
     const harness = typeof state?.harness === 'string' ? state.harness : '';
     const variant = data?.turn?.[to]?.[harness] ?? null;
+    const caption = data?.standouts?.[to]?.[harness] ?? null;
+    let packetPosition = smootherstep(0, 1, legProgress);
+    let packetIntensity = 1;
+    let packetScale = 1;
+    let packetOpacity = 1;
+    let gate = null;
+    let gateProgress = 0;
+    let hold = 0;
+    let stamp = 0;
+    let spill = 0;
+    let redact = 0;
+    let substitute = 0;
+    let breakerCount = 0;
+    let breakerPulse = 0;
+    let compression = 0;
+    let outside = 0;
+    let tile = 0;
+    let fade = 0;
+    let persistentSeed = 0;
+
+    if (to === 'immune') {
+      if (variant === 'kernel') {
+        gate = 'lattice';
+        gateProgress = smootherstep(0.24, 0.76, legProgress);
+        stamp = plateau(legProgress, 0.3, 0.44, 0.62, 0.78);
+        packetIntensity += 0.4 * stamp;
+      } else if (variant === 'approval') {
+        gate = 'membrane';
+        packetPosition = approvalPath(legProgress);
+        gateProgress = smootherstep(0.24, 0.8, legProgress);
+        hold = plateau(legProgress, 0.27, 0.36, 0.66, 0.75);
+        packetIntensity -= 0.28 * hold;
+      } else if (variant === 'trust') {
+        gate = 'none';
+      }
+    } else if (to === 'liver') {
+      if (variant === 'spill') {
+        spill = smootherstep(0.42, 0.88, legProgress);
+      } else if (variant === 'redact') {
+        redact = smootherstep(0.28, 0.78, legProgress);
+        packetScale -= 0.14 * redact;
+      } else if (variant === 'hmac') {
+        substitute = plateau(legProgress, 0.2, 0.34, 0.72, 0.88);
+        packetScale -= 0.08 * substitute;
+      } else if (variant === 'breaker') {
+        const ticks = legProgress * 5;
+        breakerCount = Math.min(4, Math.floor(ticks));
+        const tickPhase = ticks - Math.floor(ticks);
+        breakerPulse = Math.sin(Math.PI * tickPhase);
+        breakerPulse *= breakerPulse;
+      }
+    } else if (to === 'lungs') {
+      if (variant === 'local') {
+        compression = smootherstep(0.28, 0.84, legProgress);
+        packetScale -= 0.44 * compression;
+      } else if (variant === 'server') {
+        const excursion = smootherstep(0.08, 0.92, legProgress);
+        outside = 4 * excursion * (1 - excursion);
+        compression = smootherstep(0.55, 0.96, legProgress);
+        packetScale -= 0.55 * compression;
+      } else if (variant === 'snapcompact') {
+        tile = smootherstep(0.24, 0.72, legProgress);
+        packetScale -= 0.3 * tile;
+      }
+    } else if (to === 'memory') {
+      if (variant === 'transcript') {
+        fade = smootherstep(0.42, 0.96, legProgress);
+        packetOpacity -= 0.82 * fade;
+      } else if (variant === 'learning') {
+        persistentSeed = smootherstep(0.5, 0.9, legProgress);
+      }
+    }
+
     return {
       explodeBias: 0,
-      brainIgnition: 0,
+      brainIgnition: to === 'brain' ? smootherstep(0.72, 1, legProgress) : 0,
+      brainIntensity: 1,
+      organIntensity: 1,
       colorProgress: 1,
       labelOpacity: 1,
       duration: TURN_SECONDS,
       station: to,
+      stationProgress: legProgress,
       progress,
       variant,
+      caption,
       packet: {
         organ: to,
         from,
         to,
-        u: smoothstep(0, 1, legProgress),
+        u: packetPosition,
         progress,
+        stationProgress: legProgress,
         variant,
+        intensity: packetIntensity,
+        scale: packetScale,
+        opacity: packetOpacity,
+        gate,
+        gateProgress,
+        hold,
+        stamp,
+        spill,
+        redact,
+        substitute,
+        breakerCount,
+        breakerPulse,
+        compression,
+        outside,
+        tile,
+        fade,
+        persistentSeed,
       },
     };
   }
