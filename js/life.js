@@ -36,9 +36,11 @@ const MIN_HOOKS = 11;
 const MAX_HOOKS = 59;
 const MIN_PULSE_HZ = 0.35;
 const MAX_PULSE_HZ = 2;
+const TURN_SECONDS = 5;
+const TURN_ROUTE = ['brain', 'nervous', 'immune', 'hands', 'liver', 'lungs', 'memory', 'brain'];
 
 const phase01 = (n) => n - Math.floor(n);
-const clamp01 = (n) => Math.max(0, Math.min(1, n));
+const clamp01 = (n) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
 function smoothstep(from, to, n) {
   const u = clamp01((n - from) / (to - from));
@@ -140,7 +142,17 @@ export function idle(pose, t, state, data, idx) {
  * Assembly also exposes `colorProgress` (0 = neutral gray, 1 = harness color) and
  * `labelOpacity`, allowing scene.js to keep the reverse-explode choreography in this module.
  *
- * @returns {{explodeBias:number, brainIgnition:number, packet:null|{organ:string, u:number}}}
+ * @returns {{
+ *   explodeBias:number,
+ *   brainIgnition:number,
+ *   colorProgress?:number,
+ *   labelOpacity?:number,
+ *   duration?:number,
+ *   station?:string,
+ *   progress?:number,
+ *   variant?:string|null,
+ *   packet:null|{organ:string, from:string, to:string, u:number, progress:number, variant:string|null}
+ * }}
  */
 export function sequence(name, u, state, data) {
   if (name === 'assemble') {
@@ -154,9 +166,33 @@ export function sequence(name, u, state, data) {
     };
   }
   if (name === 'turn') {
-    const stops = ['nervous', 'immune', 'hands', 'liver', 'lungs', 'memory'];
-    const i = Math.min(stops.length - 1, Math.floor(u * stops.length));
-    return { explodeBias: 0, brainIgnition: 0, packet: { organ: stops[i], u: (u * stops.length) % 1 } };
+    const progress = clamp01(u);
+    const legCount = TURN_ROUTE.length - 1;
+    const routeProgress = progress * legCount;
+    const leg = Math.min(legCount - 1, Math.floor(routeProgress));
+    const legProgress = routeProgress - leg;
+    const from = TURN_ROUTE[leg];
+    const to = TURN_ROUTE[leg + 1];
+    const harness = typeof state?.harness === 'string' ? state.harness : '';
+    const variant = data?.turn?.[to]?.[harness] ?? null;
+    return {
+      explodeBias: 0,
+      brainIgnition: 0,
+      colorProgress: 1,
+      labelOpacity: 1,
+      duration: TURN_SECONDS,
+      station: to,
+      progress,
+      variant,
+      packet: {
+        organ: to,
+        from,
+        to,
+        u: smoothstep(0, 1, legProgress),
+        progress,
+        variant,
+      },
+    };
   }
   return { explodeBias: 0, brainIgnition: 0, packet: null };
 }
