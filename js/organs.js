@@ -56,7 +56,22 @@ const BODY_FIT = 1.24;
  * This is a bridge, not a feature. Each id leaves this table when its asset is rebuilt from
  * HRA or re-exported in the atlas frame.
  */
-const STERNAL_NOTCH_Y = 0.605;
+// The map between the two frames, derived rather than eyeballed. The reference frame is a
+// 175 cm body whose origin is the sternal notch and whose crown is +0.31 (BUILD-NOTES 12.2
+// landmark table). The atlas frame is a 183 cm body with a mid-body origin, crown +0.915 and
+// feet -0.915. Matching crown to crown gives scale 183/175 = 1.04571 and offset
+// 0.915 - 0.31 * 1.04571 = 0.59083; the feet then land at exactly -0.915, which is the check.
+//
+// Verified against skeleton.glb's own contents, not just its bounding box: rendered alone, its
+// clavicles sit at y = -0.005 in its own frame — i.e. AT the sternal notch, by definition —
+// and its pubic symphysis at -0.50, matching the landmark table's (0, -50, +4). It is
+// unambiguously a sternal-notch asset.
+//
+// Result: skeleton 0.006..0.734 (pubic symphysis on the mid-body origin, clavicles at 0.60),
+// hands -0.213..0.603 (shoulder to mid-thigh), immune -0.063..0.693, endocrine 0.276..0.814.
+// Offset alone put the pelvis at 0.046; including the body-height scale puts it at 0.006.
+const REF_FRAME_SCALE = 1.04571;
+const REF_FRAME_Y = 0.59083;
 const STERNAL_NOTCH_FRAME = new Set(['skeleton', 'hands', 'immune', 'endocrine', 'dna']);
 
 /** Assets in neither frame. hippocampus.glb is centred on its own origin (measured y +0.006,
@@ -82,16 +97,23 @@ function organTables() {
   const at = {};
   const box = {};
   const manifest = {};
+  const local = {};
+  const legacy = {};
   for (const id of ORGANS) {
     const file = ORGAN_FILES[id] || id;
     const b = MEASURED_BOUNDS[file] || { at: [0, 0, 0], box: [10, 10, 10] };
-    const fix = FRAME_FIX[id]
-      || (STERNAL_NOTCH_FRAME.has(id) ? [0, STERNAL_NOTCH_Y, 0] : [0, 0, 0]);
-    at[id] = [0, 1, 2].map((i) => b.at[i] * CM * BODY_FIT + fix[i] * BODY_FIT);
-    box[id] = b.box.map((n) => n * CM * BODY_FIT);
+    const sternal = STERNAL_NOTCH_FRAME.has(id);
+    const k = sternal ? REF_FRAME_SCALE : 1;
+    const fix = sternal ? [0, REF_FRAME_Y, 0] : (FRAME_FIX[id] || [0, 0, 0]);
+    legacy[id] = k;
+    // where the loaded geometry's own centre ends up once the legacy scale is applied...
+    local[id] = [0, 1, 2].map((i) => b.at[i] * CM * k * BODY_FIT);
+    // ...and where the mesh has to sit for that to land in the atlas frame.
+    at[id] = [0, 1, 2].map((i) => (b.at[i] * CM * k + fix[i]) * BODY_FIT);
+    box[id] = b.box.map((n) => n * CM * k * BODY_FIT);
     manifest[id] = "assets/organs/" + file + ".glb";
   }
-  tables = { at, box, manifest };
+  tables = { at, box, manifest, local, legacy };
   return tables;
 }
 
@@ -99,8 +121,11 @@ function organTables() {
  *  the SAME cached record, so whichever callback fires first must be the one that does it. */
 function localise(rec) {
   if (!rec.localised) {
-    const a = organTables().at[rec.id];
-    rec.geometry.translate(-a[0], -a[1], -a[2]);
+    const t = organTables();
+    const k = t.legacy[rec.id] || 1;
+    if (k !== 1) rec.geometry.scale(k, k, k);
+    const c = t.local[rec.id];
+    rec.geometry.translate(-c[0], -c[1], -c[2]);
     rec.geometry.computeBoundingSphere();
     rec.localised = true;
   }
