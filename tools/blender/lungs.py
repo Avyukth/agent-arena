@@ -27,9 +27,11 @@ from mathutils import Vector, Matrix
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "organs")
 TRI_BUDGET = 8000
 CM = 0.01
-LUNG_HEX = "#D9A6A0"
-TREE_HEX = "#E5D5C0"
-HILUM_HEX = "#96605C"
+# Anatomy Atelier palette — muted, desaturated, distinct zones.
+LUNG_HEX = "#d4b0aa"         # pink-grey parenchyma
+HILUM_HEX = "#6b4845"        # darker hilum — enough contrast to read as its own zone
+TREE_HEX = "#e8dcc8"         # cream bronchial tree
+PULM_HEX = "#9b93b8"         # lavender pulmonary arteries at the hilum
 
 
 def clear_scene():
@@ -118,16 +120,91 @@ def hex_to_linear(h):
     return tuple(lin(c) for c in srgb)
 
 
-def assign_material(obj, name, hex_color):
+def hex_to_srgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def _set_input(bsdf, key, value):
+    sock = bsdf.inputs.get(key)
+    if sock is not None:
+        sock.default_value = value
+
+
+def make_mat(name, hex_color):
+    """Matte-to-satin clay/wax: high roughness, faint sheen, no clearcoat."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     rgb = hex_to_linear(hex_color)
+    srgb = hex_to_srgb(hex_color)
+    mat.diffuse_color = (*srgb, 1.0)
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     if bsdf:
-        bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
-    mat.diffuse_color = (*rgb, 1.0)
+        _set_input(bsdf, "Base Color", (*rgb, 1.0))
+        _set_input(bsdf, "Roughness", 0.80)
+        _set_input(bsdf, "Metallic", 0.0)
+        _set_input(bsdf, "Specular IOR Level", 0.14)
+        _set_input(bsdf, "Specular", 0.14)
+        _set_input(bsdf, "Sheen Weight", 0.18)
+        _set_input(bsdf, "Sheen Roughness", 0.58)
+        _set_input(bsdf, "Sheen Color", (0.90, 0.82, 0.80, 1.0))
+        _set_input(bsdf, "Coat Weight", 0.0)
+        _set_input(bsdf, "Clearcoat", 0.0)
+        _set_input(bsdf, "Emission Color", (*rgb, 1.0))
+        _set_input(bsdf, "Emission Strength", 0.025)
+        _set_input(bsdf, "Emission", (*rgb, 1.0))
+        _set_input(bsdf, "Subsurface Weight", 0.12)
+        _set_input(bsdf, "Subsurface", 0.12)
+    return mat
+
+
+def force_base_color(mat, hex_color):
+    rgb = hex_to_linear(hex_color)
+    srgb = hex_to_srgb(hex_color)
+    mat.diffuse_color = (*srgb, 1.0)
+    bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
+    if not bsdf:
+        return
+    sock = bsdf.inputs.get("Base Color")
+    if sock is None:
+        return
+    for link in list(mat.node_tree.links):
+        if link.to_socket == sock:
+            mat.node_tree.links.remove(link)
+    sock.default_value = (rgb[0], rgb[1], rgb[2], 1.0)
+
+
+def assign_material(obj, mat):
     obj.data.materials.clear()
     obj.data.materials.append(mat)
+
+
+def paint_constant(obj, hex_color):
+    mesh = obj.data
+    attr = mesh.color_attributes.get("Color")
+    if attr is None:
+        attr = mesh.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+    rgb = hex_to_linear(hex_color)
+    for i in range(len(mesh.vertices)):
+        attr.data[i].color = (*rgb, 1.0)
+
+
+def paint_hilum(obj, centres, radius, base_hex, dark_hex):
+    """Darken the medial root so the hilum reads as a different zone."""
+    mesh = obj.data
+    attr = mesh.color_attributes.get("Color")
+    if attr is None:
+        attr = mesh.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+    base = Vector(hex_to_linear(base_hex))
+    dark = Vector(hex_to_linear(dark_hex))
+    r2 = radius * radius
+    for i, v in enumerate(mesh.vertices):
+        w = 0.0
+        for c in centres:
+            d2 = (v.co - c).length_squared
+            w = max(w, math.exp(-d2 / r2))
+        col = base.lerp(dark, min(1.0, w * 1.45))
+        attr.data[i].color = (col.x, col.y, col.z, 1.0)
 
 
 def decimate_to(obj, budget):
@@ -460,6 +537,38 @@ def build_tree():
     return tree
 
 
+def build_pulmonary_vessels():
+    """Lavender pulmonary arteries entering each hilum — a colour zone distinct
+    from the cream bronchi and the pink parenchyma."""
+    parts = []
+    rh = Vector((-5.0, -9.0, -3.0))
+    lh = Vector((5.0, -9.2, -3.0))
+    # Trunk stubs arriving at each hilum, then 2–3 intrapulmonary twigs.
+    parts.append(loft_tube("RPA_hilum",
+        [(-1.6, -8.2, -3.4), (-3.4, -8.7, -3.2), rh],
+        [0.70, 0.62, 0.55], sides=6, n_stations=8))
+    parts.append(loft_tube("RPA_up",
+        [rh + Vector((0.2, 0.1, 0.1)), rh + Vector((-1.0, 2.2, -0.5)), rh + Vector((-1.8, 4.0, -1.1))],
+        [0.38, 0.30, 0.22], sides=5, n_stations=7))
+    parts.append(loft_tube("RPA_dn",
+        [rh + Vector((0.2, -0.1, 0.1)), rh + Vector((-0.9, -2.2, -0.6)), rh + Vector((-1.5, -4.2, -0.9))],
+        [0.38, 0.30, 0.22], sides=5, n_stations=7))
+    parts.append(loft_tube("LPA_hilum",
+        [(1.6, -8.3, -3.4), (3.4, -8.8, -3.2), lh],
+        [0.62, 0.55, 0.48], sides=6, n_stations=8))
+    parts.append(loft_tube("LPA_up",
+        [lh + Vector((-0.2, 0.1, 0.1)), lh + Vector((0.9, 2.4, -0.4)), lh + Vector((1.6, 4.4, -1.0))],
+        [0.34, 0.26, 0.20], sides=5, n_stations=7))
+    parts.append(loft_tube("LPA_dn",
+        [lh + Vector((-0.2, -0.1, 0.1)), lh + Vector((0.8, -2.4, -0.6)), lh + Vector((1.3, -4.4, -0.9))],
+        [0.34, 0.26, 0.20], sides=5, n_stations=7))
+    pulm = join_into(parts[0], parts[1:])
+    pulm.name = "PulmonaryArteries"
+    shade_smooth(pulm)
+    recalc_normals(pulm)
+    return pulm
+
+
 def apply_cm(*objs):
     for obj in objs:
         for v in obj.data.vertices:
@@ -485,6 +594,7 @@ def export(objs):
         export_texcoords=False,
         export_materials="EXPORT",
         export_yup=True,
+        export_vertex_color="ACTIVE",
         export_draco_mesh_compression_enable=True,
         export_draco_mesh_compression_level=6,
         export_draco_position_quantization=12,
@@ -494,7 +604,7 @@ def export(objs):
         bpy.ops.export_scene.gltf(**kwargs)
     except TypeError:
         for k in list(kwargs):
-            if "draco" in k:
+            if "draco" in k or "vertex_color" in k:
                 kwargs.pop(k)
         bpy.ops.export_scene.gltf(**kwargs)
     n = sum(count_tris(o) for o in objs)
@@ -520,23 +630,40 @@ def main():
 
     tree = build_tree()
     report(tree, "bronchial tree")
+    pulm = build_pulmonary_vessels()
+    report(pulm, "pulmonary arteries")
 
-    # Budget 8k across lungs + tree. Keep tree intact; decimate lungs first if needed.
-    total = count_tris(lungs) + count_tris(tree)
+    extras = count_tris(tree) + count_tris(pulm)
+    total = count_tris(lungs) + extras
     print(f"[lungs] pre-budget total {total}")
     if total > TRI_BUDGET:
-        lung_budget = max(3000, TRI_BUDGET - count_tris(tree))
+        lung_budget = max(2800, TRI_BUDGET - extras)
         decimate_to(lungs, lung_budget)
-        total = count_tris(lungs) + count_tris(tree)
-        if total > TRI_BUDGET:
-            decimate_to(tree, TRI_BUDGET - count_tris(lungs))
 
-    assign_material(lungs, "LungTissue", LUNG_HEX)
-    assign_material(tree, "Bronchus", TREE_HEX)
-    apply_cm(lungs, tree)
+    mat_lung = make_mat("Parenchyma", LUNG_HEX)
+    mat_tree = make_mat("Bronchus", TREE_HEX)
+    mat_pulm = make_mat("PulmonaryArtery", PULM_HEX)
+    assign_material(lungs, mat_lung)
+    assign_material(tree, mat_tree)
+    assign_material(pulm, mat_pulm)
+    paint_hilum(
+        lungs,
+        [Vector((-5.0, -9.0, -3.0)), Vector((5.0, -9.2, -3.0))],
+        radius=4.6,
+        base_hex=LUNG_HEX,
+        dark_hex=HILUM_HEX,
+    )
+    paint_constant(tree, TREE_HEX)
+    paint_constant(pulm, PULM_HEX)
+
+    force_base_color(mat_lung, LUNG_HEX)
+    force_base_color(mat_tree, TREE_HEX)
+    force_base_color(mat_pulm, PULM_HEX)
+    apply_cm(lungs, tree, pulm)
     report(lungs, "lungs scene units")
     report(tree, "tree scene units")
-    export([lungs, tree])
+    report(pulm, "pulm scene units")
+    export([lungs, tree, pulm])
 
 
 if __name__ == "__main__":
