@@ -6,3 +6,6 @@
 
 # organ build renders (vision-in-the-loop scratch, never committed)
 .renders/
+
+# Blender loads _bonekit.py by path; the bytecode cache is build scratch
+tools/blender/__pycache__/
