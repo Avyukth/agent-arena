@@ -64,12 +64,17 @@ def pick_color(name, rules):
 
 def build(organ):
     r = RECIPES[organ]
-    src = os.path.join(REF_DIR, r["src"])
+    srcs = r["src"]
+    if isinstance(srcs, str):
+        srcs = [srcs]
     budget = r.get("budget", 9000)
     rules = [tuple(c) for c in r["colors"]]
 
     clear()
-    bpy.ops.import_scene.gltf(filepath=os.path.abspath(src))
+    for s in srcs:
+        path = os.path.join(REF_DIR, s)
+        bpy.ops.import_scene.gltf(filepath=os.path.abspath(path))
+        print(f"[convert] {organ}: imported {s}")
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     print(f"[convert] {organ}: imported {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
 
