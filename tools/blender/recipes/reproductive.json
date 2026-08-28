@@ -1,16 +1,28 @@
 {
-  "src": ["VH_M_Prostate.glb", "VH_M_Urinary_Bladder.glb"],
-  "_note": "Male HRA only. Ejaculatory duct, utricle and prostate ducts are internal and ~191k of 225k triangles — exclude them or a global decimate starves the gland. Seminal vesicles and vasa stay. No uterus in the source set.",
-  "exclude": ["ejaculatory", "utricle", "prostate_duct"],
+  "src": [
+    "bp3d/FJ3138.obj",
+    "bp3d/FJ3142.obj",
+    "bp3d/FJ3136.obj",
+    "bp3d/FJ3141.obj",
+    "bp3d/FJ3135.obj",
+    "bp3d/FJ3140.obj",
+    "bp3d/FJ3137.obj",
+    "bp3d/FJ3143.obj",
+    "bp3d/FJ3139.obj"
+  ],
+  "_builder": "tools/blender/reproductive.py",
+  "_note": "Male tract from BodyParts3D (isa tree), registered with bp3d_register.import_bp3d — do NOT run convert.py on these .obj files, its default OBJ import rotates them. Testes FJ3138/FJ3142, epididymides FJ3136/FJ3141, deferent ducts FJ3135/FJ3140, seminal vesicles FJ3137/FJ3143, prostate FJ3139. HRA prostate+bladder dropped: bladder made the organ read as urinary, and mixing HRA prostate with BP3D ducts leaves the ducts pointing at empty space. One cadaver, translation-only into the HRA frame. ~3.5 cm residual vs HRA pelvis is anatomical; do not nudge.",
   "budget": 6500,
   "colors": [
-    ["seminal_vesicle", "#e8d4a8"],
-    ["vas_deferens", "#d9c49a"],
-    ["colliculus", "#e8d4a8"],
-    ["trigone", "#c9b070"],
-    ["orifice", "#c9b070"],
-    ["neck", "#d4c090"],
-    ["fundus", "#e7d9a6"],
-    ["default", "#c45c64"]
+    ["FJ3138", "#E08A70"],
+    ["FJ3142", "#E08A70"],
+    ["FJ3136", "#C45A62"],
+    ["FJ3141", "#C45A62"],
+    ["FJ3135", "#F0D9B8"],
+    ["FJ3140", "#F0D9B8"],
+    ["FJ3137", "#E0A848"],
+    ["FJ3143", "#E0A848"],
+    ["FJ3139", "#C44A52"],
+    ["default", "#C44A52"]
   ]
 }
