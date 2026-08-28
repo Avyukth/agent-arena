@@ -424,3 +424,35 @@ def resample_radii(radii, per_segment=4):
             out.append(radii[i] * (1.0 - t) + radii[i + 1] * t)
     out.append(radii[-1])
     return out
+
+
+def catmull_closed(points, per_segment=4):
+    """Cyclic Catmull-Rom: a smooth CLOSED loop through the control points. The pelvic brim is
+    a ring, and stitching a smooth loop out of the open version leaves a corner at the seam."""
+    pts = [Vector(p) for p in points]
+    n = len(pts)
+    out = []
+    for i in range(n):
+        p0, p1, p2, p3 = pts[(i - 1) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        for s in range(per_segment):
+            t = s / per_segment
+            t2, t3 = t * t, t * t * t
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t
+                              + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+    return out
+
+
+def resample_radii_closed(radii, per_segment=4):
+    n = len(radii)
+    out = []
+    for i in range(n):
+        for s in range(per_segment):
+            t = s / per_segment
+            out.append(radii[i] * (1.0 - t) + radii[(i + 1) % n] * t)
+    return out
+
+
+def bezier2(p0, p1, p2, t):
+    u = 1.0 - t
+    return Vector(p0) * (u * u) + Vector(p1) * (2.0 * u * t) + Vector(p2) * (t * t)
