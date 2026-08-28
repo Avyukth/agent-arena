@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector, Matrix  # noqa: E402
 import organkit as K  # noqa: E402
 
-TRI_BUDGET = 4400
+TRI_BUDGET = 5400
 
 C_SPLEEN = "#5E2A38"   # spleen is conventionally darker and purpler than the liver
 C_THYMUS = "#C79AA0"
@@ -36,8 +36,8 @@ C_VESSEL = "#7FA98A"
 
 # ------------------------------------------------------------------------------------- spleen
 
-SPLEEN_STATIONS = 22
-SPLEEN_SIDES = 18
+SPLEEN_STATIONS = 20
+SPLEEN_SIDES = 16
 NOTCH_AT = (-2.9, -0.3, 2.3)      # the classic 2-3 notches on the ANTERIOR border
 NOTCH_SIDE = -1.0                 # which border carries them (+1 posterior, -1 anterior)
 
@@ -112,110 +112,153 @@ def build_thymus():
     # the isthmus of tissue that joins them across the midline, high up
     for y, r in ((-3.35, 1.05), (-4.20, 0.86)):
         els.append((K.B(0.0, y, 5.0), r, 2.6))
-    obj = K.metaballs("Thymus", els, resolution=0.32, render_resolution=0.34)
+    obj = K.metaballs("Thymus", els, resolution=0.42, render_resolution=0.44)
     # flatten front-to-back: the thymus is a 1.5 cm-thick sheet, not a pair of sausages
     K.place(obj, scale=(1.0, 0.40, 1.0))
     K.place(obj, offset=K.B(0.0, 0.0, 5.0 * 0.60))     # keep it at z = +5 after the flatten
     return [K.paint(obj, C_THYMUS)]
 
 
-# -------------------------------------------------------------------------------------- nodes
+# ------------------------------------------------------------------- lymphatic chains + nodes
 
-# Fixed offset tables — a cluster has to look like a bunch of grapes, and this is how it does
-# that without touching `random` (BUILD-NOTES 12.7).
-_SPRAY_5 = [(0.0, 0.0, 0.0), (1.15, 1.35, 0.55), (-0.95, 1.05, -0.7),
-            (0.9, -1.45, -0.5), (-1.1, -1.2, 0.8)]
-_SPRAY_8 = _SPRAY_5 + [(0.15, 2.4, 0.95), (2.1, 0.2, -0.9), (-1.9, -0.3, 1.0)]
+# A lymphatic chain is a VESSEL and the NODES strung along it — modelling them separately is
+# what made the first pass read as a stick figure with joints. Each entry below is one
+# drainage route: `ctrl` are control points the loft is smoothed through (so the vessel curves
+# instead of running in straight segments), `r` is its calibre at each control point (lymph
+# vessels get steadily wider toward their drainage point, ending in a duct), and `nodes` are
+# arc-length fractions where a bean sits on the vessel.
+#
+# Routes are the real ones. The thoracic duct is the recognisable member of the family: it
+# begins at the CISTERNA CHYLI around L1-L2, ascends the posterior thorax slightly RIGHT of
+# the midline, crosses to the left at about T4-T5, and drains at the LEFT SUBCLAVIAN vein.
+# The right lymphatic duct is its much shorter mirror, draining only the right head and arm.
 
+LEFT_ANGLE = (4.2, 0.4, -2.2)          # left venous angle: subclavian meets internal jugular
+RIGHT_ANGLE = (-4.2, 0.4, -2.2)
+CISTERNA = (0.6, -30.5, -8.6)          # cisterna chyli, L1-L2, in front of the spine
 
-def _chain(base, step, n):
-    return [(base[0] + step[0] * i, base[1] + step[1] * i, base[2] + step[2] * i)
-            for i in range(n)]
-
-
-def node_sites():
-    sites = []
-    # cervical — a chain down each side of the neck, the cluster everyone has felt
-    for side in (-1.0, 1.0):
-        sites += _chain((side * 3.6, 8.2, 0.9), (side * -0.16, -2.35, 0.3), 4)
-    # axillary — the armpit bunch
-    for side in (-1.0, 1.0):
-        sites += [(side * 16.0 + side * abs(o[0]) * 0.9, -7.0 + o[1], o[2] * 1.1)
-                  for o in _SPRAY_5]
-    # mediastinal — around the trachea, above the heart
-    sites += [(o[0] * 1.05, -6.0 + o[1] * 1.1, -4.0 + o[2] * 0.9) for o in _SPRAY_5]
-    # mesenteric — sprinkled through the gut region
-    sites += [(o[0] * 3.3, -32.0 + o[1] * 2.1, 2.0 + o[2] * 1.4) for o in _SPRAY_8]
-    # inguinal — along each groin crease
-    for side in (-1.0, 1.0):
-        sites += _chain((side * 9.6, -46.8, 4.2), (side * -1.15, -0.95, 0.35), 4)
-    return sites
-
-
-def build_nodes():
-    parts = []
-    for i, p in enumerate(node_sites()):
-        # deterministic per-node tilt so the beans do not all point the same way
-        ang = (i * 0.7391) % (2.0 * math.pi)
-        rot = Matrix.Rotation(ang, 3, "Z") @ Matrix.Rotation(0.42 * math.cos(i * 1.3), 3, "X")
-        parts.append(K.bean(f"Node{i:02d}", K.B(*p), (0.50, 0.82, 0.50), rot=rot))
-    for p in parts:
-        K.paint(p, C_NODE)
-    return parts
-
-
-# ------------------------------------------------------------------------------------ vessels
-
-# The tributary web. Thin, green, and converging upward on the two venous angles at the
-# collarbones — that convergence is what makes it read as lymphatic drainage rather than
-# blood vessels.
-LEFT_ANGLE = (4.0, 0.5, -2.0)
-RIGHT_ANGLE = (-4.0, 0.5, -2.0)
-CISTERNA = (1.0, -31.0, -8.0)
-
-VESSELS = [
-    # thoracic duct — the one thin midline tube climbing the spine to the LEFT collarbone
-    ([CISTERNA, (1.0, -26.0, -8.5), (0.6, -18.0, -8.6), (0.8, -10.0, -8.0),
-      (1.6, -4.0, -7.0), (3.0, -1.0, -4.6), LEFT_ANGLE], 0.34),
-    # right lymphatic duct — short, drains the right head/arm quadrant only
-    ([(-3.2, -4.5, -4.2), (-3.8, -2.0, -3.0), RIGHT_ANGLE], 0.26),
+CHAINS = [
+    dict(name="ThoracicDuct", sides=7, seg=3,
+         ctrl=[CISTERNA, (0.2, -27.0, -8.8), (-0.6, -22.0, -9.0), (-0.9, -16.0, -9.0),
+               (-0.6, -10.0, -8.8), (0.6, -6.0, -8.2), (2.2, -3.0, -6.8),
+               (3.4, -0.6, -4.6), LEFT_ANGLE],
+         r=[0.62, 0.40, 0.34, 0.32, 0.32, 0.34, 0.36, 0.38, 0.44],
+         nodes=[]),
+    dict(name="RightDuct", sides=6, seg=2,
+         ctrl=[(-3.4, -4.2, -4.6), (-3.9, -2.4, -3.6), RIGHT_ANGLE],
+         r=[0.22, 0.28, 0.36], nodes=[]),
 ]
+
 for _s, _angle in ((1.0, LEFT_ANGLE), (-1.0, RIGHT_ANGLE)):
-    VESSELS += [
-        # cervical chain vessel and its drainage into the venous angle
-        ([(_s * 3.1, 1.2, 1.8), (_s * 3.5, 4.2, 1.5), (_s * 3.6, 8.2, 0.9)], 0.20),
-        ([(_s * 3.1, 1.2, 1.8), (_s * 3.7, 0.7, -0.4), _angle], 0.20),
-        # axillary -> mediastinum
-        ([(_s * 15.4, -7.0, 0.2), (_s * 10.0, -6.6, -1.8), (_s * 4.0, -6.2, -3.4),
-          (_s * 1.4, -6.0, -4.0)], 0.20),
-        # inguinal -> iliac -> cisterna chyli
-        ([(_s * 9.4, -47.4, 4.4), (_s * 5.6, -42.0, 1.2), (_s * 2.8, -36.0, -2.2),
-          (_s * 1.4, -32.5, -5.2), CISTERNA], 0.22),
+    _side = "L" if _s > 0 else "R"
+    CHAINS += [
+        # deep cervical chain, running down beside the internal jugular. Long and densely
+        # beaded — this is the chain everyone has felt in their own neck.
+        dict(name=f"Cervical{_side}", sides=6, seg=2,
+             ctrl=[(_s * 3.9, 9.6, 0.2), (_s * 4.1, 6.6, 0.7), (_s * 3.9, 4.0, 0.7),
+                   (_s * 3.6, 1.8, 0.0), _angle],
+             r=[0.13, 0.17, 0.21, 0.26, 0.33],
+             nodes=[0.04, 0.13, 0.22, 0.32, 0.43, 0.54, 0.66, 0.78]),
+        # axillary group and the subclavian trunk that carries it to the venous angle
+        dict(name=f"Axillary{_side}", sides=6, seg=2,
+             ctrl=[(_s * 17.8, -10.2, 1.0), (_s * 16.4, -8.0, 0.6), (_s * 13.6, -5.6, -0.4),
+                   (_s * 9.6, -3.6, -1.4), (_s * 6.2, -1.6, -2.0), _angle],
+             r=[0.13, 0.19, 0.24, 0.28, 0.31, 0.35],
+             nodes=[0.02, 0.09, 0.16, 0.24, 0.33, 0.47]),
+        # arm -f tributaries feeding the axilla, so the armpit reads as a drainage basin
+        dict(name=f"ArmMed{_side}", sides=5, seg=2,
+             ctrl=[(_s * 20.2, -16.4, 2.2), (_s * 19.2, -13.4, 1.7), (_s * 17.8, -10.2, 1.0)],
+             r=[0.09, 0.11, 0.14], nodes=[0.14, 0.42]),
+        dict(name=f"ArmLat{_side}", sides=5, seg=2,
+             ctrl=[(_s * 15.2, -15.0, -0.6), (_s * 16.1, -12.4, -0.1), (_s * 17.2, -10.6, 0.5)],
+             r=[0.08, 0.10, 0.13], nodes=[0.20, 0.55]),
+        # bronchomediastinal trunk: the nodes around the trachea and carina, dropping onto
+        # the thoracic duct
+        dict(name=f"Mediastinal{_side}", sides=5, seg=2,
+             ctrl=[(_s * 2.8, -3.8, -3.2), (_s * 2.0, -6.2, -4.4), (_s * 1.2, -8.4, -6.6),
+                   (_s * 0.3, -10.2, -8.7)],
+             r=[0.11, 0.15, 0.18, 0.21],
+             nodes=[0.05, 0.20, 0.36, 0.55]),
+        # inguinal group, then the iliac and lumbar trunks climbing to the cisterna chyli
+        dict(name=f"Inguinal{_side}", sides=6, seg=2,
+             ctrl=[(_s * 10.6, -49.6, 5.0), (_s * 8.2, -46.4, 4.0), (_s * 6.2, -42.6, 1.0),
+                   (_s * 4.2, -38.0, -3.0), (_s * 2.2, -33.6, -6.6), CISTERNA],
+             r=[0.14, 0.20, 0.24, 0.28, 0.32, 0.38],
+             nodes=[0.01, 0.06, 0.12, 0.19, 0.28, 0.42, 0.60, 0.78]),
+        # a faint tributary running up the thigh into the groin group
+        dict(name=f"Leg{_side}", sides=5, seg=2,
+             ctrl=[(_s * 7.2, -62.5, 3.0), (_s * 8.9, -56.0, 3.8), (_s * 10.6, -49.6, 5.0)],
+             r=[0.09, 0.12, 0.14], nodes=[0.30, 0.68]),
     ]
-VESSELS += [
-    # mediastinum down onto the duct
-    ([(0.0, -6.4, -4.2), (0.8, -7.6, -6.4), (0.9, -9.0, -8.0)], 0.20),
-    # mesenteric bunch -> cisterna
-    ([(0.0, -32.6, 1.6), (0.6, -31.8, -2.2), CISTERNA], 0.20),
-    # splenic lymphatics: spleen hilum -> cisterna (ties the spleen into the network)
-    ([(9.6, -19.6, -5.2), (5.0, -22.0, -6.6), (1.6, -26.0, -7.6), (1.0, -30.0, -8.0)], 0.20),
-    # thymus -> left venous angle
-    ([(1.0, -4.2, 4.6), (2.6, -2.0, 1.0), LEFT_ANGLE], 0.18),
+
+CHAINS += [
+    # intestinal trunks: the mesenteric fan converging on the cisterna chyli
+    dict(name="MesentericA", sides=6, seg=2,
+         ctrl=[(-4.8, -34.8, 4.6), (-2.8, -33.2, 1.4), (-0.8, -31.6, -4.0), CISTERNA],
+         r=[0.12, 0.18, 0.26, 0.34], nodes=[0.03, 0.13, 0.25, 0.40, 0.58]),
+    dict(name="MesentericB", sides=6, seg=2,
+         ctrl=[(4.4, -33.6, 4.2), (2.6, -32.4, 1.2), (1.0, -31.2, -4.2), CISTERNA],
+         r=[0.12, 0.18, 0.26, 0.34], nodes=[0.05, 0.17, 0.30, 0.46]),
+    dict(name="MesentericC", sides=6, seg=2,
+         ctrl=[(0.2, -37.4, 3.4), (0.3, -34.6, 0.6), (0.5, -32.0, -4.6), CISTERNA],
+         r=[0.12, 0.18, 0.26, 0.34], nodes=[0.02, 0.12, 0.24, 0.38, 0.55]),
+    # splenic lymphatics, which tie the spleen into the same network
+    dict(name="Splenic", sides=6, seg=2,
+         ctrl=[(9.6, -19.8, -5.4), (6.2, -22.5, -6.6), (3.0, -26.0, -7.6), (0.9, -29.4, -8.4)],
+         r=[0.12, 0.16, 0.20, 0.26], nodes=[0.22, 0.46, 0.70]),
+    # thymic drainage into the left venous angle
+    dict(name="Thymic", sides=5, seg=2,
+         ctrl=[(1.0, -4.6, 4.4), (2.4, -2.6, 1.2), (3.6, -1.0, -1.2), LEFT_ANGLE],
+         r=[0.10, 0.14, 0.18, 0.24], nodes=[]),
 ]
 
+NODE_RADII = (0.50, 0.80, 0.50)      # a 1.6 x 1.0 x 1.0 cm bean; nodes run 0.5-1.5 cm
 
-def build_vessels():
-    parts = []
-    for i, (path, radius) in enumerate(VESSELS):
-        obj = K.loft(f"Lymphatic{i:02d}", K.Bpath(path), radius, sides=6)
-        parts.append(K.paint(obj, C_VESSEL))
-    return parts
+
+def _along(tan):
+    """Basis whose local +y follows the tangent, so a bean's long axis lies along the vessel."""
+    y = Vector(tan).normalized()
+    ref = Vector((0.0, 0.0, 1.0))
+    if abs(y.dot(ref)) > 0.95:
+        ref = Vector((1.0, 0.0, 0.0))
+    x = y.cross(ref).normalized()
+    z = x.cross(y).normalized()
+    return Matrix(((x.x, y.x, z.x), (x.y, y.y, z.y), (x.z, y.z, z.z)))
+
+
+def _sample(path, t):
+    """Position and tangent at fraction t of a station list."""
+    f = t * (len(path) - 1)
+    i0 = max(0, min(len(path) - 2, int(f)))
+    p = path[i0].lerp(path[i0 + 1], f - i0)
+    return p, (path[i0 + 1] - path[i0])
+
+
+def build_chains():
+    """One loft per drainage route, with its nodes beaded along it."""
+    vessels, nodes = [], []
+    for spec in CHAINS:
+        path = K.catmull(K.Bpath(spec["ctrl"]), spec["seg"])
+        radii = K.resample_radii(spec["r"], spec["seg"])
+        vessels.append(K.paint(
+            K.loft(spec["name"], path, radii, sides=spec["sides"]), C_VESSEL))
+        for j, t in enumerate(spec["nodes"]):
+            p, tan = _sample(path, t)
+            rot = _along(tan)
+            # nudge alternate nodes off the axis: a chain of beads threaded slightly to
+            # either side of the vessel reads as tissue, dead-centre reads as a bamboo stalk
+            side = rot @ Vector((0.30 * (1 if j % 2 else -1), 0.0, 0.16 * (j % 3 - 1)))
+            nodes.append(K.paint(
+                K.bean(f"{spec['name']}Node{j}", p + side, NODE_RADII, rot=rot, dent=0.28, u=6, v=3),
+                C_NODE))
+    return vessels, nodes
 
 
 def main():
     K.clear_scene()
+    vessels, nodes = build_chains()
     groups = {"spleen": [build_spleen()], "thymus": build_thymus(),
-              "nodes": build_nodes(), "vessels": build_vessels()}
+              "nodes": nodes, "vessels": vessels}
     parts = []
     for name, g in groups.items():
         print(f"[immune] {name}: {len(g)} objects, {sum(K.tri_count(o) for o in g)} triangles")
