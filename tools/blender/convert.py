@@ -230,6 +230,78 @@ def cap_groups(meshes, caps):
     return meshes
 
 
+def weld_groups(meshes, specs):
+    """Join and merge-by-distance a named group so unfused HRA surface patches
+    become a closed shell. Recalc outward normals while the group is still
+    isolated. dist is metres (0.0005 = 0.5 mm)."""
+    import bmesh
+    for spec in specs:
+        match = spec["match"].lower()
+        dist = float(spec.get("dist", 0.0005))
+        group = [o for o in meshes if match in o.name.lower()]
+        if len(group) < 2:
+            continue
+        keep = [o for o in meshes if o not in group]
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in group:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = group[0]
+        bpy.ops.object.join()
+        obj = bpy.context.view_layer.objects.active
+        bpy.ops.object.mode_set(mode="EDIT")
+        bm = bmesh.from_edit_mesh(obj.data)
+        before = sum(1 for e in bm.edges if len(e.link_faces) == 1)
+        bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=dist)
+        bmesh.update_edit_mesh(obj.data)
+        after = sum(1 for e in bm.edges if len(e.link_faces) == 1)
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.normals_make_consistent(inside=False)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        print(f"[convert] weld '{spec['match']}' dist={dist}: boundary {before} -> {after}, "
+              f"{tris(obj)} tris")
+        meshes = keep + [obj]
+    return meshes
+
+
+def make_tubes(meshes, tubes):
+    """Optional recipe.tubes: cheap authored polylines with a circular bevel.
+
+    Used for the thoracic duct / right lymphatic duct — there is no HRA vessel
+    mesh for them. Deterministic. Radius in metres.
+    """
+    from mathutils import Vector
+    extras = []
+    for spec in tubes:
+        name = spec["name"]
+        pts = [Vector(p) for p in spec["points"]]
+        if len(pts) < 2:
+            continue
+        radius = float(spec.get("radius", 0.002))
+        segs = int(spec.get("segs", 8))
+        curve = bpy.data.curves.new(name, "CURVE")
+        curve.dimensions = "3D"
+        curve.resolution_u = 4
+        curve.bevel_depth = radius
+        curve.bevel_resolution = max(0, (segs // 4) - 1)
+        curve.fill_mode = "FULL"
+        spline = curve.splines.new("NURBS")
+        spline.points.add(len(pts) - 1)
+        spline.use_endpoint_u = True
+        spline.order_u = min(4, len(pts))
+        for i, p in enumerate(pts):
+            spline.points[i].co = (p.x, p.y, p.z, 1.0)
+        obj = bpy.data.objects.new(name, curve)
+        bpy.context.collection.objects.link(obj)
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.convert(target="MESH")
+        obj = bpy.context.view_layer.objects.active
+        extras.append(obj)
+        print(f"[convert] tube {name}: {tris(obj)} tris radius={radius}")
+    return meshes + extras
+
+
 def pick_color(name, rules):
     low = name.lower()
     for pattern, hexcolor in rules:
@@ -276,9 +348,9 @@ def build(organ):
         meshes = apply_scatter(meshes, r["scatter"])
         print(f"[convert] {organ}: after scatter {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
 
-    if r.get("cap"):
-        meshes = cap_groups(meshes, r["cap"])
-        print(f"[convert] {organ}: after cap {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+    if r.get("tubes"):
+        meshes = make_tubes(meshes, r["tubes"])
+        print(f"[convert] {organ}: after tubes {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
 
     # One shared material that reads the vertex-colour layer. Every part gets the same material;
     # the colour variation rides in the mesh data, so the whole organ stays a single draw call.
@@ -310,6 +382,15 @@ def build(organ):
         o.data.materials.clear()
         o.data.materials.append(mat)
     print(f"[convert] {organ}: colours {tally}")
+
+    # Weld after colour so per-part vertex colours (hilum vs capsule) survive the join.
+    if r.get("weld"):
+        meshes = weld_groups(meshes, r["weld"])
+        print(f"[convert] {organ}: after weld {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+
+    if r.get("cap"):
+        meshes = cap_groups(meshes, r["cap"])
+        print(f"[convert] {organ}: after cap {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
 
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshes:
