@@ -25,14 +25,20 @@ from neuro_lib import (
 )
 
 TRI_BUDGET = 12000
-GYRUS = hex_rgb(0xC9938B)
-SULCUS = hex_rgb(0x4A2420)  # dark fake-AO; shallow folds only read if the valleys are *dark*
-CEREBELLUM_COL = hex_rgb(0xB57F76)
-CEREBELLUM_GROOVE = hex_rgb(0x6E4038)
-STEM_COL = hex_rgb(0xD9B49A)
-CALLOSUM_COL = hex_rgb(0xC4A090)
+# Anatomy Atelier palette: muted dusty peach, cream, maroon, lavender — not a red blob.
+GYRUS = hex_rgb(0xD4B5AB)          # dusty peach cortex
+SULCUS = hex_rgb(0xA57C74)         # duskier rose in the valleys (fake AO, not black)
+CEREBELLUM_COL = hex_rgb(0xC4A090) # warmer, slightly browner than cortex
+CEREBELLUM_GROOVE = hex_rgb(0xA88878)
+STEM_COL = hex_rgb(0xE6D9C8)       # cream-ivory — reads as a different tissue
+PONS_COL = hex_rgb(0xD9C4B0)       # pons a touch duskier than medulla
+CALLOSUM_COL = hex_rgb(0xE8DCC8)   # cream white-matter
+ARTERY = hex_rgb(0x6B3A4E)         # deep maroon — the coronary-tree equivalent
+VEIN = hex_rgb(0x9B93B8)           # pale lavender-grey
 HIPPO_COL = hex_rgb(0xC9A090)
-HIPPO_GROOVE = hex_rgb(0x8E5E56)
+HIPPO_HEAD = hex_rgb(0xC09890)     # head / grey matter, duskier
+HIPPO_TAIL = hex_rgb(0xE8DCC8)     # tail / fimbria, cream white-matter
+HIPPO_GROOVE = hex_rgb(0xA07A72)
 
 # Local modelling frame: origin at the cerebrum centre, cm, +x left +y up +z anterior.
 SX, SY, SZ = 7.05, 4.80, 8.30  # half-extents → 14.1 × 9.6 × 16.6 cm before displacement
@@ -137,8 +143,9 @@ def hemisphere(side, seed):
         elif t > 1.0:
             t = 1.0
         rgb = lerp_rgb(SULCUS, GYRUS, t)
+        # Medial wall reads as cream white-matter, not a dark hole.
         if side * v.co.x < 0.7:
-            rgb = lerp_rgb(rgb, SULCUS, 0.25)
+            rgb = lerp_rgb(rgb, CALLOSUM_COL, 0.55)
         v[color_layer] = (rgb[0], rgb[1], rgb[2], 1.0)
 
     bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.22, use_axis_x=True, use_axis_y=True, use_axis_z=True)
@@ -190,6 +197,10 @@ def brainstem():
     radii = [0.90, 1.00, 1.38, 1.55, 1.18, 0.90, 0.68]
     sampled, rads = resample_arc(pts, radii, 16)
     add_loft(bm, layer, sampled, rads, sides=10, color=STEM_COL, cap=True)
+    pons = (*PONS_COL, 1.0)
+    cream = (*STEM_COL, 1.0)
+    for v in bm.verts:
+        v[layer] = pons if -6.3 < v.co.y < -3.7 else cream
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return mesh_from_bm(bm, "Brainstem")
 
@@ -234,21 +245,98 @@ def one_hippocampus(side):
         rads.append(radii[k] * (1 - f) + radii[k + 1] * f)
     bm, layer = bm_with_color()
     add_loft(bm, layer, curve, rads, sides=12, color=HIPPO_COL, rx=1.18, ry=0.84, cap=True)
-    # Pes hippocampi: 3 shallow grooves on the head (fattest third).
     head = pts[3]
+    tail = pts[-1]
     bm.verts.ensure_lookup_table()
     for v in bm.verts:
-        d = (v.co - head).length
-        if d < 1.2:
+        d_head = (v.co - head).length
+        d_tail = (v.co - tail).length
+        if d_head < 1.35:
+            rgb = HIPPO_HEAD
             rel = v.co - head
             ang = math.atan2(rel.y, rel.z)
             groove = math.sin(ang * 3.0 + (0.4 if side > 0 else -0.4))
             if rel.length > 1e-6 and groove > 0.2:
-                v.co -= rel.normalized() * (0.11 * groove * (1.2 - d))
-                rgb = lerp_rgb(HIPPO_COL, HIPPO_GROOVE, 0.55)
-                v[layer] = (rgb[0], rgb[1], rgb[2], 1.0)
+                v.co -= rel.normalized() * (0.11 * groove * (1.2 - d_head))
+                rgb = lerp_rgb(HIPPO_HEAD, HIPPO_GROOVE, 0.45)
+            v[layer] = (rgb[0], rgb[1], rgb[2], 1.0)
+        elif d_tail < 1.6 or v.co.y > 20.6:
+            v[layer] = (*HIPPO_TAIL, 1.0)
+        else:
+            v[layer] = (*HIPPO_COL, 1.0)
+    # Fimbria: cream white-matter ridge along the inner curve.
+    fimb = [p + Vector((-side * 0.26, 0.14, 0.04)) for p in curve[8:]]
+    if len(fimb) >= 2:
+        add_loft(bm, layer, fimb, [0.09] * len(fimb), sides=4, color=HIPPO_TAIL, cap=True)
+    # Anterior choroidal artery — the raised maroon vessel that stops it reading as a bean.
+    chor = [p + Vector((-side * 0.18, 0.10, 0.12)) for p in curve[2:-2]]
+    if len(chor) >= 2:
+        add_loft(bm, layer, chor, [0.09] * len(chor), sides=4, color=ARTERY, cap=True)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return mesh_from_bm(bm, "HippoL" if side > 0 else "HippoR")
+
+
+def on_cortex(p, extra=0.32):
+    """Project a local-cm point onto the cerebral ellipsoid plus a raised offset."""
+    u = Vector((p.x / SX, p.y / SY, p.z / SZ))
+    if u.length < 1e-8:
+        return Vector(p)
+    u.normalize()
+    return Vector((u.x * SX, u.y * SY, u.z * SZ)) + u * extra
+
+
+def _vessel(bm, layer, pts, radii, color, sides=4, samples=None):
+    sampled, rads = resample_arc(pts, radii, samples or max(6, len(pts) * 3))
+    add_loft(bm, layer, sampled, rads, sides=sides, color=color, cap=True)
+
+
+def cerebral_vessels():
+    """MCA tree sitting in the Sylvian, basilar on the pons, sagittal sinus in the fissure.
+    Raised maroon/lavender tubes — the 'this is an organ, not a rock' cue."""
+    bm, layer = bm_with_color()
+    for side in (-1.0, 1.0):
+        s = side
+        # MCA follows the lateral fissure then fans — the Atelier tell.
+        a = on_cortex(Vector((s * 3.4, -0.3, 3.5)))
+        b = on_cortex(Vector((s * 5.3, 0.15, 2.6)))
+        c = on_cortex(Vector((s * 6.4, 0.75, 1.4)))
+        d = on_cortex(Vector((s * 6.55, 1.45, 0.15)))
+        _vessel(bm, layer, [a, b, c, d], [0.15, 0.13, 0.12, 0.10], ARTERY)
+        _vessel(bm, layer, [d, on_cortex(Vector((s * 6.15, 2.9, 0.2))), on_cortex(Vector((s * 5.4, 4.05, -0.7)))],
+                [0.09, 0.07, 0.055], ARTERY)
+        _vessel(bm, layer, [d, on_cortex(Vector((s * 6.2, 1.85, -1.6))), on_cortex(Vector((s * 5.5, 2.2, -3.5)))],
+                [0.09, 0.07, 0.055], ARTERY)
+        _vessel(bm, layer, [b, on_cortex(Vector((s * 6.4, -0.55, 2.3))), on_cortex(Vector((s * 5.9, -1.65, 3.2)))],
+                [0.10, 0.08, 0.06], ARTERY)
+        _vessel(bm, layer, [c, on_cortex(Vector((s * 5.9, 2.05, 3.0))), on_cortex(Vector((s * 5.0, 2.9, 4.3)))],
+                [0.08, 0.06, 0.05], ARTERY)
+        # Twigs off the superior and temporal divisions.
+        _vessel(bm, layer, [on_cortex(Vector((s * 5.4, 4.05, -0.7))), on_cortex(Vector((s * 4.4, 4.3, -1.8)))],
+                [0.055, 0.04], ARTERY)
+        _vessel(bm, layer, [on_cortex(Vector((s * 5.9, -1.65, 3.2))), on_cortex(Vector((s * 5.2, -2.3, 3.8)))],
+                [0.055, 0.04], ARTERY)
+        # One cortical vein per side, more superior, lavender.
+        _vessel(bm, layer, [
+            on_cortex(Vector((s * 5.6, 3.5, 1.6)), extra=0.38),
+            on_cortex(Vector((s * 3.8, 4.35, 0.3)), extra=0.38),
+            Vector((s * 0.55, 4.7, -0.15)),
+        ], [0.08, 0.09, 0.08], VEIN)
+    # Basilar on the anterior pons (not on the ellipsoid).
+    _vessel(bm, layer, [
+        Vector((0.0, -3.0, -0.85)),
+        Vector((0.0, -4.8, -0.65)),
+        Vector((0.0, -6.4, -1.15)),
+        Vector((0.0, -7.6, -1.85)),
+    ], [0.12, 0.13, 0.11, 0.09], ARTERY)
+    # Superior sagittal sinus in the fissure.
+    _vessel(bm, layer, [
+        Vector((0.0, 4.55, 5.2)),
+        Vector((0.0, 4.85, 1.2)),
+        Vector((0.0, 4.55, -2.4)),
+        Vector((0.0, 3.9, -5.4)),
+    ], [0.13, 0.14, 0.13, 0.11], VEIN, sides=5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return mesh_from_bm(bm, "Vessels")
 
 
 def build_brain():
@@ -257,20 +345,22 @@ def build_brain():
     cb = cerebellum()
     stem = brainstem()
     cc = corpus_callosum()
+    ves = cerebral_vessels()
     bpy.context.view_layer.update()
     # Apply cerebellum location before join.
     bpy.ops.object.select_all(action="DESELECT")
     cb.select_set(True)
     bpy.context.view_layer.objects.active = cb
     bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
-    brain = join_objects(left, [right, cb, stem, cc])
+    brain = join_objects(left, [right, cb, stem, cc, ves])
     brain.name = "brain"
     # Pitch nose-down and sit at the reference centre, then bake cm → scene units.
     apply_body_transform(brain, (0.0, 22.0, -1.0), rotation_xyz_deg=(-10.0, 0.0, 0.0))
     tris = count_tris(brain)
     print(f"[brain] joined {tris} triangles")
     if tris > TRI_BUDGET:
-        decimate_to(brain, TRI_BUDGET)
+        # Thin vessels vanish under collapse decimate — keep them, report the overage.
+        print(f"[brain] WARNING {tris - TRI_BUDGET} over budget (not decimating vessels)")
     return brain
 
 
