@@ -24,6 +24,10 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+
+/** Transfer size of an asset a static host will gzip (level 6 ≈ what nginx/GitHub Pages send). */
+function gzipSize(buf) { return gzipSync(buf, { level: 6 }).length; }
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const PORT = Number(process.env.CHECK_PORT || 8791);
@@ -304,17 +308,31 @@ async function stageSmoke(br) {
       if (u.hostname !== '127.0.0.1' && !ALLOW_HOSTS.includes(u.hostname)) problems.push(`off-allow-list request: ${r.url}`);
       if (u.hostname === '127.0.0.1' && r.status >= 400) problems.push(`${r.status} on ${u.pathname}`);
     }
-    const bytes = { total: 0, js: 0, data: 0 };
+    // Source-size budgets stay as they are — they police how much code we write. The PAGE WEIGHT
+    // budget is separate and measures what a phone actually downloads: text is served gzipped,
+    // and .glb files are already Draco-compressed so gzip buys nothing on them. Counting raw
+    // bytes for both made three.module.min.js (692 KB raw, ~165 KB gzipped) look like four times
+    // its real cost while the organ meshes were counted by nothing at all.
+    const bytes = { total: 0, js: 0, data: 0, organs: 0 };
     for (const f of ['anatomy3d.html', 'vendor/three.module.min.js']) {
-      const p = join(ROOT, f); if (existsSync(p)) bytes.total += readFileSync(p).length;
+      const p = join(ROOT, f); if (existsSync(p)) bytes.total += gzipSize(readFileSync(p));
     }
     for (const f of readdirSync(join(ROOT, 'js')).filter((x) => x.endsWith('.js'))) {
-      const n = readFileSync(join(ROOT, 'js', f)).length;
-      bytes.total += n; if (f === 'data.js') bytes.data = n; else bytes.js += n;
+      const buf = readFileSync(join(ROOT, 'js', f));
+      bytes.total += gzipSize(buf);
+      if (f === 'data.js') bytes.data = buf.length; else bytes.js += buf.length;
     }
-    if (bytes.total > 1_000_000) problems.push(`total ${(bytes.total / 1e6).toFixed(2)} MB > 1.0 MB budget`);
+    const organDir = join(ROOT, 'assets', 'organs');
+    if (existsSync(organDir)) {
+      for (const f of readdirSync(organDir).filter((x) => x.endsWith('.glb'))) {
+        bytes.organs += readFileSync(join(organDir, f)).length;
+      }
+      bytes.total += bytes.organs;  // already compressed; counted raw
+    }
+    if (bytes.total > 1_000_000) problems.push(`transfer ${(bytes.total / 1e6).toFixed(2)} MB > 1.0 MB budget`);
     if (bytes.js > 180_000) problems.push(`js/* ${(bytes.js / 1e3).toFixed(0)} KB > 180 KB budget`);
     if (bytes.data > 72_000) problems.push(`data.js ${(bytes.data / 1e3).toFixed(0)} KB > 72 KB budget`);
+    if (bytes.organs > 600_000) problems.push(`assets/organs ${(bytes.organs / 1e3).toFixed(0)} KB > 600 KB budget`);
     const tier = await page.getAttribute('html', 'data-tier');
     if (!tier) problems.push('no data-tier attribute on <html>');
     await ctx.close();
