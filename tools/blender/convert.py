@@ -6,7 +6,7 @@
 # split into named anatomical submeshes, so the geometry is real and the parts arrive already
 # separated for per-part colouring.
 #
-# Run one recipe from organs.json:
+# Run one recipe:
 #   Blender --background --python tools/blender/convert.py -- <organ> [out_dir] [refmodel_dir]
 #
 # Pipeline: import -> select parts -> bake per-part vertex colour -> join -> decimate to budget
@@ -23,7 +23,17 @@ REF_DIR = argv[2] if len(argv) > 2 else os.path.expanduser(
     "~/Documents/Projects/Rust/mouchak/harness-exploration/anatomy/refmodels")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RECIPES = json.load(open(os.path.join(HERE, "organs.json")))
+# One recipe file per organ, not one shared file. Several agents build organs in parallel and a
+# single organs.json made every one of them edit the same file; per-organ files remove the
+# merge conflict entirely.
+RECIPE_DIR = os.path.join(HERE, "recipes")
+
+
+def load_recipe(organ):
+    path = os.path.join(RECIPE_DIR, f"{organ}.json")
+    if not os.path.exists(path):
+        raise SystemExit(f"[convert] no recipe at {path}")
+    return json.load(open(path))
 
 
 def hex_to_linear(h):
@@ -38,6 +48,20 @@ def hex_to_linear(h):
 
 def tris(o):
     return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def import_any(path):
+    """HRA ships glTF; BodyParts3D (the gap-filler for parts HRA lacks) ships Wavefront OBJ."""
+    path = os.path.abspath(path)
+    if path.lower().endswith(".obj"):
+        bpy.ops.wm.obj_import(filepath=path)
+        # BodyParts3D OBJs name every object "mesh"/the filename, which loses the part identity
+        # the colour rules key off. Stamp the file's stem so recipes can still match on it.
+        stem = os.path.splitext(os.path.basename(path))[0]
+        for o in bpy.context.selected_objects:
+            o.name = stem
+    else:
+        bpy.ops.import_scene.gltf(filepath=path)
 
 
 def clear():
@@ -62,19 +86,12 @@ def pick_color(name, rules):
     return "#cccccc"
 
 
-def make_mat(organ):
-    # One shared material that reads the vertex-colour layer. Every part gets the same
-    # material; the colour variation rides in the mesh data, so the organ stays one draw call.
-    mat = bpy.data.materials.new(f"{organ}_mat")
-    mat.use_nodes = True
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
-    attr = mat.node_tree.nodes.new("ShaderNodeVertexColor")
-    attr.layer_name = "Col"
-    mat.node_tree.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.42
-    if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.45
-    return mat
+def filter_meshes(meshes, inc, exc):
+    if inc:
+        meshes = [o for o in meshes if any(p in o.name.lower() for p in inc)]
+    if exc:
+        meshes = [o for o in meshes if not any(p in o.name.lower() for p in exc)]
+    return meshes
 
 
 def paint(meshes, rules, mat):
@@ -83,9 +100,9 @@ def paint(meshes, rules, mat):
         col = pick_color(o.name, rules)
         tally[col] = tally.get(col, 0) + 1
         rgba = hex_to_linear(col)
-        # The reference models ship their own (all-white) colour attribute. Leaving it in
-        # place makes ours a second layer, and the glTF exporter then writes the wrong one
-        # as COLOR_0 -- the organ exports white. Strip first, then create ours as active.
+        # The reference models ship their own (all-white) colour attribute. Leaving it in place
+        # makes ours a second layer, and the glTF exporter then writes the wrong one as COLOR_0 --
+        # the whole organ exports white. Strip first, then create ours as the active/render layer.
         for existing in list(o.data.color_attributes):
             o.data.color_attributes.remove(existing)
         layer = o.data.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
@@ -108,10 +125,10 @@ def join_meshes(meshes):
     return bpy.context.view_layer.objects.active
 
 
-def decimate_to(obj, budget):
+def decimate_to(obj, budget, label):
     before = tris(obj)
     if before <= budget:
-        print(f"[convert] {obj.name}: {before} tris (under budget {budget})")
+        print(f"[convert] {label}: {before} tris (under budget {budget})")
         return before
     dec = obj.modifiers.new("Decimate", "DECIMATE")
     dec.decimate_type = "COLLAPSE"
@@ -120,7 +137,7 @@ def decimate_to(obj, budget):
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.modifier_apply(modifier=dec.name)
-    print(f"[convert] {obj.name}: decimated {before} -> {tris(obj)} tris")
+    print(f"[convert] {label}: decimated {before} -> {tris(obj)} tris")
     return tris(obj)
 
 
@@ -138,43 +155,89 @@ def bbox_report(obj, label):
     return lo, hi, ctr
 
 
-def process_source(spec, mat, organ):
-    """Import one reference glb, filter, colour, join, decimate. Leaves the object in the scene."""
-    src = os.path.join(REF_DIR, spec["src"])
-    existing = set(bpy.context.scene.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.abspath(src))
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in existing]
-    print(f"[convert] {organ}/{spec['src']}: imported {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+def build(organ):
+    r = load_recipe(organ)
+    # "src" may be one filename or a list. Several organs on the page are anatomically more than
+    # one reference model -- digestive is small plus large intestine, nervous is brain plus cord,
+    # immune is spleen plus thymus plus nodes -- and because every HRA model is registered to the
+    # same body frame, importing them together already places them correctly relative to one
+    # another. No repositioning required, and none should be added.
+    srcs = r["src"] if isinstance(r["src"], list) else [r["src"]]
+    budget = r.get("budget", 9000)
+    source_budgets = r.get("source_budgets")
+    rules = [tuple(c) for c in r["colors"]]
+    inc, exc = r.get("include"), r.get("exclude", [])
 
-    inc, exc = spec.get("include"), spec.get("exclude", [])
-    if inc:
-        meshes = [o for o in meshes if any(p in o.name.lower() for p in inc)]
-    if exc:
-        meshes = [o for o in meshes if not any(p in o.name.lower() for p in exc)]
-    drop = [o for o in bpy.context.scene.objects
-            if o.type == "MESH" and o not in existing and o not in meshes]
-    for o in drop:
-        bpy.data.objects.remove(o, do_unlink=True)
-    if not meshes:
-        print(f"[convert] {organ}/{spec['src']}: NO PARTS SELECTED")
-        return None
-    print(f"[convert] {organ}/{spec['src']}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+    clear()
+    mat = bpy.data.materials.new(f"{organ}_mat")
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    attr = mat.node_tree.nodes.new("ShaderNodeVertexColor")
+    attr.layer_name = "Col"
+    mat.node_tree.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.42
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.45
 
-    rules = [tuple(c) for c in spec["colors"]]
-    tally = paint(meshes, rules, mat)
-    print(f"[convert] {organ}/{spec['src']}: colours {tally}")
+    # Import each source on its own so we can optionally decimate each to its own budget
+    # before joining (trap: a global decimate spends the budget where the triangles already
+    # are — 340k of gyri would starve a 16k cord).
+    groups = []
+    for s in srcs:
+        existing = set(bpy.context.scene.objects)
+        import_any(os.path.join(REF_DIR, s))
+        group = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in existing]
+        print(f"[convert] {organ}/{s}: imported {len(group)} parts, {sum(tris(o) for o in group)} tris")
+        groups.append((s, group))
 
-    obj = join_meshes(meshes)
-    obj.name = spec.get("name") or os.path.splitext(spec["src"])[0]
-    bbox_report(obj, obj.name)
-    if spec.get("budget"):
-        decimate_to(obj, spec["budget"])
-    return obj
+    if source_budgets:
+        if len(source_budgets) != len(srcs):
+            raise SystemExit("[convert] source_budgets length must match src list")
+        pieces = []
+        for (s, group), sb in zip(groups, source_budgets):
+            meshes = filter_meshes(group, inc, exc)
+            drop = [o for o in group if o not in meshes]
+            for o in drop:
+                bpy.data.objects.remove(o, do_unlink=True)
+            if not meshes:
+                print(f"[convert] {organ}/{s}: NO PARTS SELECTED")
+                continue
+            print(f"[convert] {organ}/{s}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+            tally = paint(meshes, rules, mat)
+            print(f"[convert] {organ}/{s}: colours {tally}")
+            obj = join_meshes(meshes)
+            obj.name = os.path.splitext(os.path.basename(s))[0]
+            bbox_report(obj, obj.name)
+            decimate_to(obj, sb, obj.name)
+            pieces.append(obj)
+        if not pieces:
+            print(f"[convert] {organ}: NO PARTS SELECTED")
+            return
+        obj = join_meshes(pieces) if len(pieces) > 1 else pieces[0]
+        bbox_report(obj, f"{organ} JOINED")
+    else:
+        meshes = [o for _, g in groups for o in g]
+        print(f"[convert] {organ}: imported {len(meshes)} parts from {len(srcs)} model(s), "
+              f"{sum(tris(o) for o in meshes)} tris")
+        meshes = filter_meshes(meshes, inc, exc)
+        drop = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in meshes]
+        for o in drop:
+            bpy.data.objects.remove(o, do_unlink=True)
+        if not meshes:
+            print(f"[convert] {organ}: NO PARTS SELECTED")
+            return
+        print(f"[convert] {organ}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+        tally = paint(meshes, rules, mat)
+        print(f"[convert] {organ}: colours {tally}")
+        obj = join_meshes(meshes)
+        before = tris(obj)
+        if before > budget:
+            decimate_to(obj, budget, organ)
 
-
-def export_obj(obj, organ):
+    obj.name = organ
     for poly in obj.data.polygons:
         poly.use_smooth = True
+
     out = os.path.abspath(os.path.join(OUT_DIR, f"{organ}.glb"))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
@@ -197,35 +260,6 @@ def export_obj(obj, organ):
         export_draco_color_quantization=10,
     )
     print(f"[convert] {organ}: EXPORTED {out} ({os.path.getsize(out)} bytes, {tris(obj)} tris)")
-
-
-def build(organ):
-    r = RECIPES[organ]
-    sources = r.get("sources")
-    if not sources:
-        sources = [{
-            "src": r["src"],
-            "include": r.get("include"),
-            "exclude": r.get("exclude", []),
-            "budget": r.get("budget", 9000),
-            "colors": r["colors"],
-            "name": organ,
-        }]
-
-    clear()
-    mat = make_mat(organ)
-    pieces = []
-    for spec in sources:
-        obj = process_source(spec, mat, organ)
-        if obj is not None:
-            pieces.append(obj)
-    if not pieces:
-        print(f"[convert] {organ}: NO PARTS SELECTED")
-        return
-    obj = join_meshes(pieces) if len(pieces) > 1 else pieces[0]
-    obj.name = organ
-    bbox_report(obj, f"{organ} JOINED")
-    export_obj(obj, organ)
 
 
 build(ORGAN)

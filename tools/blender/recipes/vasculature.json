@@ -1,0 +1,30 @@
+{
+  "src": "VH_M_Blood_Vasculature.glb",
+  "budget": 12000,
+  "colors": [
+    [
+      "vein",
+      "#5b6e9a"
+    ],
+    [
+      "vena_cava",
+      "#5b6e9a"
+    ],
+    [
+      "pulmonary_artery",
+      "#5b6e9a"
+    ],
+    [
+      "artery",
+      "#a8323c"
+    ],
+    [
+      "aorta",
+      "#a8323c"
+    ],
+    [
+      "default",
+      "#a8323c"
+    ]
+  ]
+}
