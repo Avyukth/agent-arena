@@ -25,13 +25,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 import organkit as K  # noqa: E402
 
-TRI_BUDGET = 2800
+TRI_BUDGET = 3600
 
-C_THYROID = "#B0524B"
-C_PARATHYROID = "#D2A05F"
-C_ADRENAL = "#DFA54C"     # conventionally yellowish — they are fatty
-C_PANCREAS = "#E3C28D"
-C_PITUITARY = "#C06858"
+# PALETTE — Anatomy Atelier register: muted and desaturated, an illustration plate rather than
+# raw meat. Reference hue relationships kept; every value lifted and greyed off the raw hex.
+C_THYROID = "#B96B60"
+C_PARATHYROID = "#D9AE76"
+C_ADRENAL = "#E2B268"     # conventionally yellowish — they are fatty
+C_PANCREAS = "#E6C99B"
+C_PITUITARY = "#C67E6E"
+C_TRUNK = "#9B93B8"       # arteries — pale blue-grey, the great-vessel family
+C_BRANCH = "#6B3A4E"      # small surface vessels — deep maroon-purple
 
 
 # ------------------------------------------------------------------------------------ thyroid
@@ -71,7 +75,41 @@ def build_thyroid():
     for x, r in ((-1.40, 0.92), (-0.80, 1.02), (0.0, 1.08), (0.80, 1.02), (1.40, 0.92)):
         els.append((K.B(x, 2.15, TRACHEA_Z + 0.70), r, 2.6))
     obj = K.metaballs("Thyroid", els, resolution=0.38, render_resolution=0.40)
-    return [K.paint(obj, C_THYROID)]
+    K.paint(obj, C_THYROID)
+    # the two grooves where the isthmus meets each lobe read deep instead of vanishing
+    K.shade_cavity(obj, strength=0.44)
+    return [obj]
+
+
+# SUPERIOR and INFERIOR THYROID ARTERIES on the gland's front. A pair of pale vessels crossing
+# the lobes is what separates "thyroid" from "two red lumps and a bar" at a glance — and they
+# are the reason the gland is drawn with vessels in every atlas plate.
+def build_thyroid_vessels():
+    parts = []
+    for side in (-1.0, 1.0):
+        tag = "L" if side > 0 else "R"
+        sup = K.loft(f"SupThyroidA{tag}",
+                     K.catmull(K.Bpath([(side * 1.85, 6.00, 4.60), (side * 2.30, 4.90, 5.10),
+                                        (side * 3.00, 3.70, 5.05), (side * 3.35, 2.60, 4.75),
+                                        (side * 3.30, 1.70, 4.35)]), 2),
+                     K.resample_radii([0.13, 0.19, 0.19, 0.16, 0.11], 2), sides=5,
+                     up=K.B(0.0, 0.0, 1.0))
+        parts.append(K.paint(sup, C_TRUNK))
+        inf = K.loft(f"InfThyroidA{tag}",
+                     K.catmull(K.Bpath([(side * 3.95, -1.30, 2.40), (side * 3.60, 0.20, 3.70),
+                                        (side * 3.20, 1.10, 4.60), (side * 2.70, 1.60, 5.00)]), 2),
+                     K.resample_radii([0.12, 0.18, 0.18, 0.13], 2), sides=5,
+                     up=K.B(0.0, 0.0, 1.0))
+        parts.append(K.paint(inf, C_TRUNK))
+        # a small maroon branch peeling off across the lobe's face — one branching junction is
+        # what makes a vessel read as a vessel rather than as piping laid on the surface
+        twig = K.loft(f"ThyroidTwig{tag}",
+                      K.catmull(K.Bpath([(side * 2.55, 4.45, 5.15), (side * 1.95, 3.45, 5.25),
+                                         (side * 1.55, 2.55, 5.10)]), 2),
+                      K.resample_radii([0.13, 0.11, 0.08], 2), sides=5,
+                      up=K.B(0.0, 0.0, 1.0))
+        parts.append(K.paint(twig, C_BRANCH))
+    return parts
 
 
 def build_parathyroids():
@@ -113,6 +151,16 @@ def build_adrenals():
                   [0.26, 0.98, 1.08, 0.86, 0.24], sides=8, profile=(1.0, 0.82),
                   up=K.B(0.0, 0.0, 1.0))
     parts.append(K.paint(left, C_ADRENAL))
+    for p in parts:
+        K.shade_cavity(p, strength=0.30)
+    # adrenal veins draining medially — small, but they stop the caps reading as loose beads
+    for side, y in ((-1.0, -23.4), (1.0, -21.6)):
+        tag = "L" if side > 0 else "R"
+        v = K.loft(f"AdrenalVein{tag}",
+                   K.catmull(K.Bpath([(side * 5.0, y, -7.95), (side * 3.3, y - 0.5, -7.85),
+                                      (side * 1.6, y - 1.1, -7.90)]), 2),
+                   K.resample_radii([0.20, 0.18, 0.15], 2), sides=5, up=K.B(0.0, 0.0, 1.0))
+        parts.append(K.paint(v, C_TRUNK))
     return parts
 
 
@@ -134,14 +182,21 @@ PANCREAS_CTRL = [(-4.85, -27.35, -3.05), (-2.60, -26.70, -3.30), (-1.10, -26.25,
 PANCREAS_R = [1.30, 1.16, 1.02, 1.28, 1.22, 0.90, 0.24]
 
 
+def _pancreas_spine():
+    """The smoothed path and per-station radius, shared by the parenchyma and by the vessels
+    that ride on its superior border."""
+    path = K.catmull(K.Bpath(PANCREAS_CTRL), PANCREAS_SEG)
+    radii = K.resample_radii(PANCREAS_R, PANCREAS_SEG)
+    radii[-1] *= 0.45
+    return path, radii
+
+
 def build_pancreas():
     """Tadpole / flattened fish, 15 cm long, 3-4 cm tall, 2 cm thick, retroperitoneal at
     z ~ -4, tilted up ~15 degrees toward the left. Profile (1.5, 0.85) is what flattens it:
     a round tube here would read -r as a length of bowel. Note the NECK — the waist between head
     and body — which is what makes the outline a tadpole rather than a sausage."""
-    path = K.catmull(K.Bpath(PANCREAS_CTRL), PANCREAS_SEG)
-    radii = K.resample_radii(PANCREAS_R, PANCREAS_SEG)
-    radii[-1] *= 0.45
+    path, radii = _pancreas_spine()
 
     def bump(i, k, r):
         # lobulation: the pancreas surface is visibly lumpy, unlike the smooth gut beside it.
@@ -162,7 +217,42 @@ def build_pancreas():
                        subdiv=2, deform=lumpy)
     # uncinate process: the hook of head tissue that tucks left-and-down behind the vessels
     unc = K.ellipsoid("Uncinate", K.B(-3.10, -29.15, -3.50), (1.30, 0.72, 0.98), subdiv=2)
-    return [K.paint(o, C_PANCREAS) for o in (body, head, unc)]
+    parts = [K.paint(o, C_PANCREAS) for o in (body, head, unc)]
+    # the lobulation is modelled as a 5% radius ripple; without darkened valleys it is invisible
+    # under diffuse light, which is most of why the pancreas first read as a smooth sausage
+    K.shade_cavity(body, strength=0.34)
+    K.shade_cavity(head, strength=0.26)
+    return parts
+
+
+def build_pancreas_vessels():
+    """The SPLENIC ARTERY riding the pancreas's superior border — famously tortuous, and the
+    single detail that makes a pancreas plate recognisable — plus the pancreaticoduodenal
+    arcade curling round the head where the duodenum wraps it.
+
+    Built by offsetting the parenchyma's own spine along the SUPERIOR direction by that
+    station's radius, so the vessel tracks the border however the body curves. Body +y is
+    Blender +z, and the loft's profile scales the superior half-extent by 1.50.
+    """
+    path, radii = _pancreas_spine()
+    up = Vector((0.0, 0.0, 1.0))          # Blender +z == body superior
+    fwd = Vector((0.0, -1.0, 0.0))        # Blender -y == body anterior
+    pts, rr = [], []
+    for i in range(4, len(path), 2):
+        wave = 0.26 * math.sin(i * 0.85)                    # the tortuous loops
+        # 0.94, not 1.02: the artery lies IN the groove along the border. Riding proud of it
+        # left visible gaps under the tube where the border fell away.
+        pts.append(path[i] + up * (radii[i] * 1.50 * 0.94 + wave) + fwd * (0.20 * math.cos(i * 0.7)))
+        rr.append(0.36 - 0.10 * (i / (len(path) - 1)))
+    splenic = K.loft("SplenicArtery", pts, rr, sides=6, up=fwd)
+
+    arcade = K.loft("PancreaticoduodenalArcade",
+                    K.catmull(K.Bpath([(-6.14, -28.08, -2.05), (-5.13, -29.18, -2.00),
+                                       (-3.97, -29.18, -2.00), (-3.09, -28.37, -2.10),
+                                       (-2.55, -27.00, -2.50)]), 2),
+                    K.resample_radii([0.15, 0.22, 0.22, 0.19, 0.14], 2), sides=5,
+                    up=K.B(0.0, 0.0, 1.0))
+    return [K.paint(splenic, C_TRUNK), K.paint(arcade, C_BRANCH)]
 
 
 # ---------------------------------------------------------------------- pituitary and pineal
@@ -187,9 +277,11 @@ def main():
     K.clear_scene()
     groups = {
         "thyroid": build_thyroid(),
+        "thyroid vessels": build_thyroid_vessels(),
         "parathyroids": build_parathyroids(),
         "adrenals": build_adrenals(),
         "pancreas": build_pancreas(),
+        "pancreas vessels": build_pancreas_vessels(),
         "pituitary": build_pituitary(),
     }
     parts = []

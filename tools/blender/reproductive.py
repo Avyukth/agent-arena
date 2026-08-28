@@ -25,13 +25,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 import organkit as K  # noqa: E402
 
-TRI_BUDGET = 2300
+TRI_BUDGET = 2900
 
-C_BONE = "#EAE3D0"        # bone ivory, the convention
+# PALETTE — Anatomy Atelier register: muted, desaturated, cream-and-rose rather than raw meat.
+C_BONE = "#E6DCC6"        # bone ivory, the convention; joint recesses darken via shade_cavity
 C_GONAD = "#E0A8A0"
-C_DUCT = "#D08A88"
-C_MIDLINE = "#C4646B"
+C_GONAD_HILUM = "#BE8582"  # the medial face where the duct and vessels enter — a second zone
+C_DUCT = "#CE8C8A"
+C_MIDLINE = "#C47279"
 C_BLADDER = "#E7D9A6"
+C_TRUNK = "#9B93B8"       # iliac vessels — pale blue-grey, the great-vessel family
+C_BRANCH = "#6B3A4E"      # smaller surface vessels — deep maroon-purple
 
 
 # --------------------------------------------------------------------------------- the bowl
@@ -53,7 +57,11 @@ def build_brim():
     path = K.catmull_closed(K.Bpath(BRIM), 3)
     radii = K.resample_radii_closed(BRIM_R, 3)
     obj = K.loft("PelvicBrim", path, radii, sides=9, closed=True)
-    return [K.paint(obj, C_BONE)]
+    K.paint(obj, C_BONE)
+    # bone is one hue, but a skeleton reads as bone because the recesses around each joint are
+    # darker and warmer than the shafts — that value break is the whole cue
+    K.shade_cavity(obj, strength=0.34)
+    return [obj]
 
 
 def build_sacrum():
@@ -99,7 +107,42 @@ def build_wings():
     for side in (-1.0, 1.0):
         w = K.grid_surface(f"Ilium{'L' if side > 0 else 'R'}", 11, 5,
                            _wing_surface(side), thickness=0.55)
-        parts.append(K.paint(w, C_BONE))
+        K.paint(w, C_BONE)
+        K.shade_cavity(w, strength=0.36)     # the iliac fossa reads concave, the gluteal face convex
+        parts.append(w)
+    return parts
+
+
+# The iliac vessels crossing the pelvic brim, and the gonadal vessels descending to each gonad.
+# Vessels running over the bone are what stops the bowl reading as a moulded plastic ring — and
+# the iliacs genuinely follow the brim, so this is anatomy rather than decoration.
+def build_pelvic_vessels():
+    parts = []
+    for side in (-1.0, 1.0):
+        tag = "L" if side > 0 else "R"
+        iliac = K.loft(f"Iliac{tag}",
+                       K.catmull(K.Bpath([(side * 1.80, -39.90, -7.30),
+                                          (side * 4.20, -42.00, -5.60),
+                                          (side * 6.40, -44.60, -1.60),
+                                          (side * 6.60, -47.00, 1.00)]), 2),
+                       K.resample_radii([0.45, 0.40, 0.34, 0.28], 2), sides=6,
+                       up=K.B(0.0, 0.0, 1.0))
+        parts.append(K.paint(iliac, C_TRUNK))
+        internal = K.loft(f"IliacInternal{tag}",
+                          K.catmull(K.Bpath([(side * 5.20, -43.20, -4.20),
+                                             (side * 6.00, -46.00, -4.00),
+                                             (side * 6.20, -48.60, -2.60)]), 2),
+                          K.resample_radii([0.26, 0.21, 0.15], 2), sides=5,
+                          up=K.B(0.0, 0.0, 1.0))
+        parts.append(K.paint(internal, C_BRANCH))
+        gonadal = K.loft(f"Gonadal{tag}",
+                         K.catmull(K.Bpath([(side * 2.60, -38.60, -6.60),
+                                            (side * 4.20, -40.80, -4.40),
+                                            (side * 5.40, -42.60, -2.20),
+                                            (side * 5.90, -43.60, -1.40)]), 2),
+                         K.resample_radii([0.20, 0.18, 0.15, 0.12], 2), sides=5,
+                         up=K.B(0.0, 0.0, 1.0))
+        parts.append(K.paint(gonadal, C_BRANCH))
     return parts
 
 
@@ -113,7 +156,17 @@ def build_gonads():
         tag = "L" if side > 0 else "R"
         g = K.ellipsoid(f"Gonad{tag}", K.B(side * 6.0, -44.0, -1.0),
                         (1.05, 1.75, 0.55), subdiv=3)
-        parts.append(K.paint(g, C_GONAD))
+        # second zone: the medial face, where the duct and the gonadal vessels arrive, is
+        # darker than the free surface — the same hilum logic as the spleen and the kidneys
+        pale, hil = K.hex_linear(C_GONAD), K.hex_linear(C_GONAD_HILUM)
+        centre_x = side * 6.0
+
+        def medial(co, _cx=centre_x, _s=side):
+            t = max(0.0, min(1.0, -_s * (co.x - _cx) / 1.05))
+            return K.lerp_rgb(pale, hil, t * t)
+
+        K.paint_fn(g, medial)
+        parts.append(g)
         duct = K.loft(f"Duct{tag}",
                       K.catmull(K.Bpath([(side * 5.6, -42.6, -1.0), (side * 4.4, -41.9, -0.4),
                                          (side * 2.4, -42.4, 0.1), (side * 0.9, -44.0, 0.2)]),
@@ -148,6 +201,7 @@ def main():
         "brim": build_brim(),
         "sacrum": build_sacrum(),
         "wings": build_wings(),
+        "vessels": build_pelvic_vessels(),
         "gonads": build_gonads(),
         "midline": build_midline(),
         "bladder": build_bladder(),

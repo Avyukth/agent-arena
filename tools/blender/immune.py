@@ -26,20 +26,52 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector, Matrix  # noqa: E402
 import organkit as K  # noqa: E402
 
-TRI_BUDGET = 5400
+TRI_BUDGET = 5800
 
-C_SPLEEN = "#5E2A38"   # spleen is conventionally darker and purpler than the liver
-C_THYMUS = "#C79AA0"
-C_NODE = "#5F8F6A"
-C_VESSEL = "#7FA98A"
+# PALETTE — Anatomy Atelier register: muted, desaturated, closer to an illustration plate than
+# to raw meat. The reference's hue RELATIONSHIPS are kept (spleen purpler than any liver, lymph
+# green) but every value is lifted and greyed off the raw reference hex.
+C_SPLEEN = "#8E5B68"        # parenchyma: dusty purple-rose (was #5E2A38, too dark and saturated)
+C_SPLEEN_HILUM = "#5C3444"  # the hilar face reads as a second zone, not a shadow
+C_THYMUS = "#D3A9AC"
+C_NODE = "#6E9A78"
+C_VESSEL = "#93BAA0"
+C_TRUNK = "#9B93B8"         # splenic artery and vein — pale blue-grey, the great-vessel family
+C_BRANCH = "#6B3A4E"        # small surface vessels — deep maroon-purple
 
 
 # ------------------------------------------------------------------------------------- spleen
 
 SPLEEN_STATIONS = 20
 SPLEEN_SIDES = 16
+SPLEEN_HALF = 6.0
+SPLEEN_PROFILE = (2.05, 3.55)     # (hilum-to-diaphragm half-thickness, border half-width)
 NOTCH_AT = (-2.9, -0.3, 2.3)      # the classic 2-3 notches on the ANTERIOR border
 NOTCH_SIDE = -1.0                 # which border carries them (+1 posterior, -1 anterior)
+
+
+def _spleen_taper(u):
+    """Blunt ends, fattest just below the middle — an orange-segment, not a rugby ball."""
+    s = u / (SPLEEN_HALF * 1.045)
+    return math.sqrt(max(0.0, 1.0 - s * s)) ** 0.62 * (1.0 + 0.05 * s)
+
+
+def _spleen_placement():
+    """Rotation and offset taking the spleen's local frame into the body frame. Shared, so the
+    surface vessels are built in the SAME local frame and land exactly on the parenchyma."""
+    return (K.basis(K.B(6.0, -10.0, 6.0),      # upper postero-medial -> lower antero-lateral
+                    K.B(-0.88, 0.05, 0.47)),   # hilum looks antero-medially, at the stomach
+            K.B(11.0, -19.0, -6.0))
+
+
+def spleen_surface(u, a, lift=1.0):
+    """A point on the spleen's surface at station `u` (cm along the long axis) and angle `a`
+    (0 = the hilar face), in the spleen's LOCAL frame — matching `loft`'s own ring formula,
+    offset = nrm*cos(a)*r*p0 + b*sin(a)*r*p1 with nrm = +z and b = -y."""
+    r = _spleen_taper(u) * lift
+    return Vector((u,
+                   -math.sin(a) * r * SPLEEN_PROFILE[1],
+                   math.cos(a) * r * SPLEEN_PROFILE[0]))
 
 
 def build_spleen():
@@ -53,16 +85,10 @@ def build_spleen():
 
     Local frame: +x = long axis, +z = hilum (medial), +y = anterior border.
     """
-    half = 6.0
+    half = SPLEEN_HALF
     path = [Vector((-half + 2 * half * i / (SPLEEN_STATIONS - 1), 0.0, 0.0))
             for i in range(SPLEEN_STATIONS)]
-
-    def taper(u):
-        # blunt ends, fattest just below the middle — an orange-segment, not a rugby ball
-        s = u / (half * 1.045)
-        return math.sqrt(max(0.0, 1.0 - s * s)) ** 0.62 * (1.0 + 0.05 * s)
-
-    radii = [taper(p.x) for p in path]
+    radii = [_spleen_taper(p.x) for p in path]
     # round the two poles off hard — a loft cap left at full radius renders as a flat disc,
     # which is what the first spleen render showed at its lower end
     for i, f in ((0, 0.20), (1, 0.62), (-2, 0.62), (-1, 0.20)):
@@ -85,10 +111,61 @@ def build_spleen():
 
     obj = K.loft("Spleen", path, radii, sides=SPLEEN_SIDES, profile=(2.05, 3.55),
                  up=Vector((0.0, 0.0, 1.0)), bump=bump)
-    rot = K.basis(K.B(6.0, -10.0, 6.0),          # upper postero-medial -> lower antero-lateral
-                  K.B(-0.88, 0.05, 0.47))        # hilum looks antero-medially, at the stomach
-    K.place(obj, rot=rot, offset=K.B(11.0, -19.0, -6.0))
-    return K.paint(obj, C_SPLEEN)
+
+    # TWO MATERIAL ZONES on one mesh: the convex diaphragmatic parenchyma, and the darker
+    # hilar face where the vessels enter. Painted here, in the LOCAL frame, before placement —
+    # +z is the hilum by construction, so the zone boundary is exact rather than eyeballed.
+    par, hil = K.hex_linear(C_SPLEEN), K.hex_linear(C_SPLEEN_HILUM)
+
+    def zone(co):
+        face = max(0.0, min(1.0, co.z / 2.05))       # 0 at the equator, 1 on the hilar face
+        along = math.exp(-(co.x / 4.6) ** 2)         # concentrated at the hilum, not the poles
+        return K.lerp_rgb(par, hil, face * face * (0.35 + 0.65 * along))
+
+    K.paint_fn(obj, zone)
+    K.shade_cavity(obj, strength=0.40)               # deepens the three anterior notches
+    rot, offset = _spleen_placement()
+    K.place(obj, rot=rot, offset=offset)
+    return obj
+
+
+# The splenic artery reaching the hilum, dividing, and its branches fanning ACROSS the surface.
+# Vessels crossing an organ's face are a huge recognition cue — branching tubes say "organ, not
+# rock" before the shape has even registered.
+#
+# Each branch is authored in (station, angle) on the spleen's own surface and lifted 6%, so the
+# tube lies PROUD of the parenchyma along its whole length. The first attempt authored them in
+# body coordinates and every one of them ended up buried inside the organ, invisible: on a
+# curved surface you cannot eyeball an offset in the world frame.
+SPLENIC_LIFT = 1.06
+SPLENIC_BRANCHES = [
+    [(0.2, 0.06), (-1.4, 0.46), (-2.8, 0.88), (-4.1, 1.20)],
+    [(0.2, -0.06), (1.7, -0.42), (3.1, -0.82), (4.3, -1.08)],
+    [(0.0, 0.10), (0.7, 0.78), (1.0, 1.48), (0.8, 2.05)],
+    [(-0.2, -0.10), (-0.7, -0.82), (-1.1, -1.52), (-1.0, -2.10)],
+    [(0.1, 0.02), (2.3, 0.58), (3.7, 1.24)],
+]
+SPLENIC_BRANCH_R = [0.30, 0.23, 0.16, 0.10]
+
+
+def build_splenic_vessels():
+    rot, offset = _spleen_placement()
+    parts = []
+
+    # the artery running in along the top of the pancreas tail to the hilum
+    hilum = rot @ spleen_surface(0.0, 0.0, SPLENIC_LIFT) + offset
+    trunk_ctrl = K.Bpath([(3.4, -22.8, -7.0), (5.6, -21.8, -6.5), (7.4, -20.8, -6.0)])
+    trunk = K.loft("SplenicTrunk", K.catmull(trunk_ctrl + [hilum], 2),
+                   K.resample_radii([0.30, 0.34, 0.38, 0.36], 2), sides=6)
+    parts.append(K.paint(trunk, C_TRUNK))
+
+    for i, ua in enumerate(SPLENIC_BRANCHES):
+        pts = [rot @ spleen_surface(u, a, SPLENIC_LIFT) + offset for (u, a) in ua]
+        radii = SPLENIC_BRANCH_R[:len(ua)]
+        b = K.loft(f"SplenicBranch{i}", K.catmull(pts, 2),
+                   K.resample_radii(radii, 2), sides=5)
+        parts.append(K.paint(b, C_BRANCH))
+    return parts
 
 
 # ------------------------------------------------------------------------------------- thymus
@@ -116,7 +193,9 @@ def build_thymus():
     # flatten front-to-back: the thymus is a 1.5 cm-thick sheet, not a pair of sausages
     K.place(obj, scale=(1.0, 0.40, 1.0))
     K.place(obj, offset=K.B(0.0, 0.0, 5.0 * 0.60))     # keep it at z = +5 after the flatten
-    return [K.paint(obj, C_THYMUS)]
+    K.paint(obj, C_THYMUS)
+    K.shade_cavity(obj, strength=0.46)                 # the cleft between the lobes reads deep
+    return [obj]
 
 
 # ------------------------------------------------------------------- lymphatic chains + nodes
@@ -257,8 +336,8 @@ def build_chains():
 def main():
     K.clear_scene()
     vessels, nodes = build_chains()
-    groups = {"spleen": [build_spleen()], "thymus": build_thymus(),
-              "nodes": nodes, "vessels": vessels}
+    groups = {"spleen": [build_spleen()], "splenic": build_splenic_vessels(),
+              "thymus": build_thymus(), "nodes": nodes, "vessels": vessels}
     parts = []
     for name, g in groups.items():
         print(f"[immune] {name}: {len(g)} objects, {sum(K.tri_count(o) for o in g)} triangles")

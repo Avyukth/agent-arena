@@ -456,3 +456,70 @@ def resample_radii_closed(radii, per_segment=4):
 def bezier2(p0, p1, p2, t):
     u = 1.0 - t
     return Vector(p0) * (u * u) + Vector(p1) * (2.0 * u * t) + Vector(p2) * (t * t)
+
+
+# --------------------------------------------------------------- multi-zone colour + cavity
+
+def lerp_rgb(a, b, t):
+    t = max(0.0, min(1.0, t))
+    return tuple(a[i] * (1.0 - t) + b[i] * t for i in range(3))
+
+
+def _as_rgb(c):
+    return hex_linear(c) if isinstance(c, str) else c
+
+
+def paint_fn(obj, fn):
+    """Per-vertex colour from a PURE function of the vertex position (Blender cm, local to the
+    object as it stands now). This is how one part gets more than one material zone — a hilum
+    darker than the parenchyma, a fat pad paler than the muscle — without splitting the mesh
+    and paying an extra draw call.
+
+    `fn(co)` may return a '#rrggbb' string or a linear rgb triple.
+    """
+    me = obj.data
+    attr = me.color_attributes.get("Col")
+    if attr is None:
+        attr = me.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="POINT")
+    for v in me.vertices:
+        r, g, b = _as_rgb(fn(v.co))
+        attr.data[v.index].color = (r, g, b, 1.0)
+    return obj
+
+
+def shade_cavity(obj, strength=0.42, floor=0.5, bias=2.0):
+    """Darken concave regions in the baked vertex colours — the dark-sulci trick from the
+    modelling guide, generalised. A shallow groove that would otherwise disappear under diffuse
+    light (the spleen's notches, the thymic cleft, the pancreas's lobulation, the recesses
+    around a joint) reads deep once its valleys carry their own shadow.
+
+    Concavity is estimated per vertex as the component, along the vertex normal, of the offset
+    to its neighbours' centroid, normalised by mean edge length: positive is a valley, negative
+    a ridge. Cheap, local, and free at render time — there is no texture space at this budget.
+    """
+    me = obj.data
+    attr = me.color_attributes.get("Col")
+    if attr is None:
+        return obj
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    bm.normal_update()
+    for v in bm.verts:
+        if not v.link_edges:
+            continue
+        acc = Vector((0.0, 0.0, 0.0))
+        span = 0.0
+        for e in v.link_edges:
+            other = e.other_vert(v)
+            acc += other.co
+            span += (other.co - v.co).length
+        n = len(v.link_edges)
+        span = (span / n) or 1.0
+        valley = ((acc / n) - v.co).dot(v.normal) / span
+        k = max(0.0, min(1.0, valley * bias))
+        f = max(floor, 1.0 - strength * k)
+        col = attr.data[v.index].color
+        attr.data[v.index].color = (col[0] * f, col[1] * f, col[2] * f, col[3])
+    bm.free()
+    return obj
