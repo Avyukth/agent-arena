@@ -102,12 +102,45 @@ def aabb_axis(world_pts):
     return Vector((0.0, 0.0, 1.0))
 
 
+def chain_scale(base, i, n, spec):
+    """Per-copy scale from the chain index. No RNG — check.mjs requires determinism."""
+    along = spec.get("scale_along")
+    alt = float(spec.get("scale_alt", 0.0))
+    t = 0.0 if n <= 1 else i / (n - 1)
+    s = base
+    if along and len(along) >= 2:
+        s *= (1.0 - t) * float(along[0]) + t * float(along[1])
+    if alt:
+        s *= (1.0 + alt) if (i % 2 == 0) else (1.0 - alt)
+    return s
+
+
+def bunch_offset(direction, i, bunch):
+    """Two staggered rows beside the chain axis, driven by index. Units metres."""
+    from mathutils import Vector
+    if bunch <= 0:
+        return Vector((0.0, 0.0, 0.0))
+    up = Vector((0.0, 0.0, 1.0))
+    if direction is None:
+        side, lift = Vector((1.0, 0.0, 0.0)), up
+    else:
+        side = direction.cross(up)
+        side = Vector((1.0, 0.0, 0.0)) if side.length < 1e-6 else side.normalized()
+        lift = direction.cross(side)
+        lift = up if lift.length < 1e-6 else lift.normalized()
+    row = 1.0 if (i % 2 == 0) else -1.0
+    stack = 1.0 if ((i // 2) % 2 == 0) else -0.45
+    return bunch * row * side + bunch * 0.4 * stack * lift
+
+
 def apply_scatter(meshes, spec):
     """Optional recipe.scatter: duplicate a named part along deterministic chains.
 
     Used when HRA ships one lymph node but the page needs beaded chains (cervical,
     axillary, mesenteric, inguinal) so spleen + thymus + nodes read as one system.
-    Copies stay in the HRA body frame. Absent from a recipe, this is a no-op.
+    Copies are authored in the HRA body frame (they have no registration of their
+    own). Size and bunch offsets come from the chain index, never from RNG.
+    Absent from a recipe, this is a no-op.
     """
     from mathutils import Matrix, Vector
     match = spec["match"].lower()
@@ -119,6 +152,7 @@ def apply_scatter(meshes, spec):
     scale = float(spec.get("scale", 1.0))
     keep = spec.get("keep_template", True)
     orient = spec.get("orient", "none")
+    bunch = float(spec.get("bunch", 0.0))
     pts = []
     for ch in spec.get("chains", []):
         a, b, n = Vector(ch["from"]), Vector(ch["to"]), int(ch["n"])
@@ -126,9 +160,9 @@ def apply_scatter(meshes, spec):
         direction = direction.normalized() if direction.length > 1e-8 else None
         for i in range(n):
             t = 0.0 if n == 1 else i / (n - 1)
-            pts.append((a.lerp(b, t), direction))
+            pts.append((a.lerp(b, t), direction, i, n))
     for p in spec.get("copies", []):
-        pts.append((Vector(p), None))
+        pts.append((Vector(p), None, 0, 1))
     extras = []
     for tmpl in templates:
         if cap and tris(tmpl) > cap:
@@ -143,21 +177,23 @@ def apply_scatter(meshes, spec):
         ctr = bbox_center(tmpl)
         world = [tmpl.matrix_world @ v.co for v in tmpl.data.vertices]
         src_axis = aabb_axis(world)
-        for i, (dest, direction) in enumerate(pts):
+        for i, (dest, direction, ci, cn) in enumerate(pts):
             new = tmpl.copy()
             new.data = tmpl.data.copy()
             bpy.context.collection.objects.link(new)
-            new.name = f"{tmpl.name}_n{i:02d}"
+            new.name = f"{tmpl.name}_n{i:03d}"
             new.matrix_world = Matrix.Identity(4)
             R = Matrix.Identity(3)
             if orient == "chain" and direction is not None:
                 R = src_axis.rotation_difference(direction).to_matrix()
+            s = chain_scale(scale, ci, cn, spec)
+            dest = dest + bunch_offset(direction, ci, bunch)
             for vi, v in enumerate(new.data.vertices):
-                v.co = dest + scale * (R @ (world[vi] - ctr))
+                v.co = dest + s * (R @ (world[vi] - ctr))
             new.data.update()
             extras.append(new)
     print(f"[convert] scatter: {len(templates)} template(s) x {len(pts)} sites = {len(extras)} copies"
-          f" scale={scale} keep_template={keep} orient={orient}")
+          f" scale={scale} bunch={bunch} keep_template={keep} orient={orient}")
     if not keep:
         remaining = [o for o in meshes if o not in templates]
         for tmpl in templates:
