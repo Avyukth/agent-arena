@@ -32,12 +32,13 @@ BACKBONE_R = 0.28
 MINOR_ANGLE = math.radians(135.0)   # strand angular separation = minor groove
 # 135° minor / 225° major is the textbook B-DNA split.
 
-BACKBONE = hex_rgb(0x4E88A0)
-BACKBONE_5 = hex_rgb(0x3A6F86)
-BASE_A = hex_rgb(0xE8C14A)  # adenine  gold
-BASE_T = hex_rgb(0x3D8FD1)  # thymine  blue
-BASE_G = hex_rgb(0x3CB371)  # guanine  green
-BASE_C = hex_rgb(0xE85D5D)  # cytosine red
+# Muted rose / mauve / cream / slate — no saturated primaries.
+BACKBONE = hex_rgb(0x8A92A0)      # slate sugar-phosphate
+BACKBONE_5 = hex_rgb(0x9B93B8)    # the antiparallel strand in lavender-grey
+BASE_A = hex_rgb(0xD8C090)        # dusty sand
+BASE_T = hex_rgb(0x8B9AB8)        # dusty periwinkle
+BASE_G = hex_rgb(0x8AAA90)        # dusty sage
+BASE_C = hex_rgb(0xC89090)        # dusty rose
 
 # Deterministic "gene": recurrence, ATGC.
 def base_at(i):
@@ -129,7 +130,7 @@ def main():
     apply_body_transform(obj, (0.0, 0.0, 0.0))
     print(f"[dna] {count_tris(obj)} triangles")
     export_glb(obj, "dna.glb")
-    render_look("/tmp/brain-look/dna", views=4, vertex_color=True, single=(0.30, 0.53, 0.63))
+    render_look("/tmp/brain-look/dna", views=4, vertex_color=True, single=(0.55, 0.57, 0.62))
 
 
 if __name__ == "__main__":
