@@ -1,0 +1,16 @@
+{
+  "src": ["VH_M_Spleen.glb", "VH_M_Thymus.glb", "NIH_M_Lymph_Node.glb"],
+  "budget": 8000,
+  "_note": "Lymph node is a real HRA object (~2 cm, already in the body frame) but 131k of its 254k tris are internal blood vasculature and 88k are medulla — both steal the spleen's budget (trap 3). Drop them. Capsule + cortex/follicles + afferent/efferent stay so the node still reads as a node. Spleen hilum before the bare 'spleen' rule.",
+  "exclude": ["blood_vasculature", "medulla_of_lymph"],
+  "colors": [
+    ["hilum_of_spleen", "#6a2430"],
+    ["spleen", "#9a3048"],
+    ["thymus", "#e0b8b0"],
+    ["follicle", "#8fb06a"],
+    ["paracortex", "#6a8a50"],
+    ["capsule_of_lymph", "#7a9a58"],
+    ["lymph", "#6a8f4e"],
+    ["default", "#9a3048"]
+  ]
+}
