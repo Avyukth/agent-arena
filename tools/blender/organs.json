@@ -62,5 +62,39 @@
       ["aorta", "#a8323c"],
       ["default", "#a8323c"]
     ]
+  },
+
+  "immune": {
+    "src": ["VH_M_Spleen.glb", "VH_M_Thymus.glb", "NIH_M_Lymph_Node.glb"],
+    "budget": 8000,
+    "_note": "Lymph node is a real HRA object (~2 cm, already in the body frame) but 131k of its 254k tris are internal blood vasculature and 88k are medulla — both steal the spleen's budget (trap 3). Drop them. Capsule + cortex/follicles + afferent/efferent stay so the node still reads as a node. Spleen hilum before the bare 'spleen' rule. There is no thyroid in this recipe.",
+    "exclude": ["blood_vasculature", "medulla_of_lymph"],
+    "colors": [
+      ["hilum_of_spleen", "#6a2430"],
+      ["spleen", "#9a3048"],
+      ["thymus", "#e0b8b0"],
+      ["follicle", "#8fb06a"],
+      ["paracortex", "#6a8a50"],
+      ["capsule_of_lymph", "#7a9a58"],
+      ["lymph", "#6a8f4e"],
+      ["default", "#9a3048"]
+    ]
+  },
+
+  "endocrine": {
+    "src": ["VH_M_Pancreas.glb", "VH_M_Kidney_L.glb", "VH_M_Kidney_R.glb"],
+    "budget": 10000,
+    "_note": "HRA has NO thyroid gland and NO adrenal on either kidney (checked: adrenal keyword 0 hits on L and R). Pyramid/papilla are medulla — paler, matched before cortex. Do not report thyroid_cartilage as a thyroid; it is not in these sources.",
+    "colors": [
+      ["pyramid", "#c4786e"],
+      ["papilla", "#d09080"],
+      ["hilum", "#d4a090"],
+      ["capsule", "#8a3838"],
+      ["column", "#9a4040"],
+      ["cortex", "#7a2828"],
+      ["uncinate", "#d4b47a"],
+      ["pancreas", "#e8c990"],
+      ["default", "#8a3030"]
+    ]
   }
 }
