@@ -2,23 +2,38 @@
 <meta charset="utf-8">
 <title>organload check</title>
 <!--
-  In-page proof for js/organload.js. A clean build log is not evidence and neither is a green
-  promise: this loads every organ through the real loader, renders them with vertex colours in
-  three.js, and prints what actually came back.
+  In-page proof for js/organload.js. A clean build log is not evidence and neither is a resolved
+  promise: this loads organs through the real loader, renders them with the real material, and
+  prints what actually came back.
 
   Serve the repo root and open /tools/organload-check.html — e.g.
       python3 -m http.server 8799 --bind 127.0.0.1
-  Checks: synchronous placeholders, Draco decode from our own origin, per-organ arrival
-  callbacks, deterministic manifest ordering, the load cache, and graceful degradation to a
-  placeholder when a glb is missing.
+  Query params:
+      ?dir=.fixtures     load from somewhere other than assets/organs
+      ?organs=heart,brain restrict the set
+
+  To check the loader before the real organs are committed, build throwaway fixtures first:
+      BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
+      for o in heart lungs brain; do
+        "$BLENDER" --background --python tools/blender/convert.py -- $o .fixtures
+      done
+      # then open  /tools/organload-check.html?dir=.fixtures
+
+  Checks: synchronous placeholders, Draco decode from our own origin, PER-PART COLOUR SURVIVING
+  INTO COLOR_0 (the failure that renders every organ as one flat blob), the single body offset
+  landing organs on the page's landmarks, arrival callbacks, deterministic manifest ordering,
+  the load cache, and graceful degradation when a glb is missing.
+
+  The measured size/centre lines it prints are in exactly the form MEASURED_BOUNDS wants, so
+  extending the placeholder table is copy-paste.
 -->
 <style>
-  html,body{margin:0;height:100%;background:#14151c;color:#dfe2ee;font:12px/1.5 ui-monospace,monospace}
+  html,body{margin:0;height:100%;background:#0a0a0f;color:#dfe2ee;font:12px/1.55 ui-monospace,monospace}
   #wrap{display:flex;height:100%}
-  #out{width:44ch;padding:12px;overflow:auto;white-space:pre-wrap;border-right:1px solid #2a2c3a}
+  #out{width:52ch;padding:12px;overflow:auto;white-space:pre-wrap;border-right:1px solid #23252f}
   #stage{flex:1;position:relative}
   canvas{display:block}
-  .ok{color:#6ee7b7}.bad{color:#fb7185}
+  .ok{color:#6ee7b7}.bad{color:#fb7185}.dim{color:#7c7d98}
 </style>
 <script type="importmap">
 {"imports":{"three":"../vendor/three.module.min.js","three/addons/":"../vendor/addons/"}}
@@ -26,7 +41,14 @@
 <div id="wrap"><pre id="out"></pre><div id="stage"></div></div>
 <script type="module">
 import * as THREE from 'three';
-import { loadOrgans, placeholders, ready, peek, DEFAULT_MANIFEST, CM } from '../js/organload.js';
+import {
+  loadOrgans, placeholders, ready, peek, tissueMaterial,
+  DEFAULT_MANIFEST, MEASURED_BOUNDS, BODY_Y_OFFSET, CM, ATTRIBUTION,
+} from '../js/organload.js';
+
+const params = new URLSearchParams(location.search);
+const dir = params.get('dir') || 'assets/organs';
+const only = (params.get('organs') || 'heart,lungs,brain').split(',').filter(Boolean);
 
 const out = document.getElementById('out');
 const log = (s, cls) => {
@@ -38,74 +60,113 @@ const log = (s, cls) => {
 };
 const cm = (n) => (n / CM).toFixed(1);
 
+// Landmark expectations from the page's own table, used to prove the ONE body offset is right.
+// If these drift, the offset is wrong — not the individual organ.
+const LANDMARK_Y_CM = { brain: 22, heart: -11, lungs: -8 };
+
 function view(map) {
   const stage = document.getElementById('stage');
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(stage.clientWidth, stage.clientHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
   stage.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x14151c);
-  const cam = new THREE.PerspectiveCamera(38, stage.clientWidth / stage.clientHeight, 0.01, 20);
-  cam.position.set(0.35, -0.15, 1.25);
-  cam.lookAt(0, -0.2, 0);
-  scene.add(new THREE.HemisphereLight(0xffe8dd, 0x30202a, 1.1));
-  const key = new THREE.DirectionalLight(0xffffff, 2.0);
-  key.position.set(1, 1.2, 1.6);
-  scene.add(key);
-  const rim = new THREE.DirectionalLight(0x88bbff, 0.9);
-  rim.position.set(-1.4, 0.3, -1);
-  scene.add(rim);
+  scene.background = new THREE.Color(0x0a0a0f);
 
-  const tinted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
-  const plain = new THREE.MeshStandardMaterial({ color: 0xa53d35, roughness: 0.45 });
+  const box = new THREE.Box3();
+  const meshes = [];
+  const material = tissueMaterial(THREE);      // vertexColors: true lives in here
   for (const r of Object.values(map)) {
-    scene.add(new THREE.Mesh(r.geometry, r.vertexColors ? tinted : plain));
+    if (r.error) continue;
+    const mesh = new THREE.Mesh(r.geometry, material);
+    meshes.push(mesh);
+    scene.add(mesh);
+    box.expandByObject(mesh);
   }
-  renderer.render(scene, cam);   // one frame: this module owns no RAF loop
+  const centre = box.getCenter(new THREE.Vector3());
+  const span = Math.max(...box.getSize(new THREE.Vector3()).toArray()) || 1;
+
+  const cam = new THREE.PerspectiveCamera(36, stage.clientWidth / stage.clientHeight, 0.01, 40);
+  cam.position.set(centre.x + span * 0.55, centre.y + span * 0.12, centre.z + span * 2.0);
+  cam.lookAt(centre);
+
+  // glossy tissue needs light with direction in it, plus enough fill not to go muddy on black
+  scene.add(new THREE.HemisphereLight(0xffe6dd, 0x241a20, 1.25));
+  const key = new THREE.DirectionalLight(0xfff4ec, 2.4);
+  key.position.set(1.0, 1.4, 1.8);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x9fc4ff, 1.5);
+  rim.position.set(-1.6, 0.4, -1.2);
+  scene.add(rim);
+  renderer.render(scene, cam);   // ONE frame: this module owns no RAF loop
 }
 
 try {
-  const ph = placeholders(THREE, DEFAULT_MANIFEST);
+  const manifest = {};
+  for (const id of only) manifest[id] = `${dir}/${id}.glb`;
+  log(`manifest dir=${dir}  organs=${only.join(',')}`, 'dim');
+  log(`BODY_Y_OFFSET=${BODY_Y_OFFSET}`, 'dim');
+  log('');
+
+  const ph = placeholders(THREE, manifest);
   log('SYNCHRONOUS PLACEHOLDERS (frame 0):');
   for (const [id, r] of Object.entries(ph)) {
-    log(`  ${id}: ${r.triangles} tris, ${r.size.map(cm).join(' x ')} cm`);
+    const known = MEASURED_BOUNDS[id] ? 'measured' : 'generic';
+    log(`  ${id}: ${r.triangles} tris, ${r.size.map(cm).join(' x ')} cm  (${known})`);
   }
 
   const arrived = [];
-  const map = await loadOrgans(THREE, DEFAULT_MANIFEST, { onOrgan: (r) => arrived.push(r.id) });
+  const map = await loadOrgans(THREE, manifest, { onOrgan: (r) => arrived.push(r.id) });
   await ready();
 
   log('');
   log('LOADED:');
   let fails = 0;
+  let flat = 0;
+  let offBy = 0;
   for (const [id, r] of Object.entries(map)) {
     if (r.error) { fails++; log(`  ${id}: FAILED ${r.error.message}`, 'bad'); continue; }
-    log(`  ${id}: ${r.triangles} tris  vertexColors=${r.vertexColors}`);
-    log(`     size ${r.size.map(cm).join(' x ')} cm   centre ${r.center.map(cm).join(', ')} cm`);
+    const zones = r.colorZones;
+    if (!r.vertexColors || zones < 2) flat++;
+    log(`  ${id}: ${r.triangles} tris  COLOR_0=${r.vertexColors} zones=${zones}`,
+        (r.vertexColors && zones > 1) ? 'ok' : 'bad');
+    log(`     { at: [${r.center.map(cm).join(', ')}], `
+        + `box: [${r.size.map(cm).join(', ')}] }`, 'dim');
+    if (LANDMARK_Y_CM[id] !== undefined) {
+      const d = Math.abs(r.center[1] / CM - LANDMARK_Y_CM[id]);
+      if (d > 8) offBy++;
+      log(`     landmark y: got ${cm(r.center[1])} cm, table says ${LANDMARK_Y_CM[id]} cm`
+          + `  (delta ${d.toFixed(1)})`, d > 8 ? 'bad' : 'ok');
+    }
   }
 
   log('');
-  log('arrival order (onOrgan): ' + arrived.join(', '));
-  log('map order (deterministic): ' + Object.keys(map).join(', '));
+  log('arrival order (onOrgan):    ' + arrived.join(', '), 'dim');
+  log('map order (deterministic):  ' + Object.keys(map).join(', '), 'dim');
 
-  const again = await loadOrgans(THREE, DEFAULT_MANIFEST);
+  const again = await loadOrgans(THREE, manifest);
   const cached = Object.keys(map).every((id) => again[id] === map[id]);
-  const seen = peek('immune');
-  const bad = await loadOrgans(THREE, { missing: 'assets/organs/does-not-exist.glb' });
+  const seen = peek(only[0], manifest);
+  const bad = await loadOrgans(THREE, { missing: `${dir}/does-not-exist.glb` });
 
   log('');
-  log('cache returns identical records: ' + cached, cached ? 'ok' : 'bad');
-  log('peek() sees a settled organ: ' + (!!seen && !seen.placeholder), seen ? 'ok' : 'bad');
-  log('missing glb degrades to placeholder: '
+  log('per-part colour survived:            ' + (flat === 0), flat === 0 ? 'ok' : 'bad');
+  log('single offset hits page landmarks:   ' + (offBy === 0), offBy === 0 ? 'ok' : 'bad');
+  log('cache returns identical records:     ' + cached, cached ? 'ok' : 'bad');
+  log('peek() sees a settled organ:         ' + (!!seen && !seen.placeholder), seen ? 'ok' : 'bad');
+  log('missing glb -> placeholder, no throw: '
       + (bad.missing.placeholder && !!bad.missing.error),
       bad.missing.placeholder ? 'ok' : 'bad');
 
   view(map);
-  const pass = !fails && cached && seen && bad.missing.placeholder;
+  const pass = !fails && !flat && !offBy && cached && seen && bad.missing.placeholder;
   log('');
   log(pass ? 'RESULT OK' : 'RESULT FAIL', pass ? 'ok' : 'bad');
+  log('');
+  log('LICENCE (CC BY 4.0 requires this on the page):', 'dim');
+  log('  ' + ATTRIBUTION.text, 'dim');
   document.title = pass ? 'organload check OK' : 'organload check FAIL';
 } catch (e) {
   log('RESULT FAIL ' + (e && e.stack || e), 'bad');
