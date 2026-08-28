@@ -32,7 +32,11 @@ from mathutils import Vector, Matrix
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "organs")
 TRI_BUDGET = 9000
 CM = 0.01
-MYO_HEX = "#8E3B34"
+# Anatomy Atelier palette — muted, desaturated, four distinct zones.
+MYO_HEX = "#c98b85"          # dusty rose myocardium
+VESSEL_HEX = "#9b93b8"       # pale blue-grey / lavender great vessels
+FAT_HEX = "#e8dcc8"          # cream-ivory auricles and fat pads
+CORONARY_HEX = "#6b3a4e"     # deep maroon-purple coronary tree
 
 
 # ---------------------------------------------------------------------------
@@ -188,16 +192,78 @@ def hex_to_linear(h):
     return tuple(lin(c) for c in srgb)
 
 
-def assign_material(obj, name, hex_color):
+def hex_to_srgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def _set_input(bsdf, key, value):
+    sock = bsdf.inputs.get(key)
+    if sock is not None:
+        sock.default_value = value
+
+
+def make_mat(name, hex_color):
+    """Matte-to-satin clay/wax: high roughness, faint sheen, no clearcoat,
+    a whisper of warm emission as cheap SSS. Not a plastic toy."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     rgb = hex_to_linear(hex_color)
+    srgb = hex_to_srgb(hex_color)
+    mat.diffuse_color = (*srgb, 1.0)
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     if bsdf:
-        bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
-    mat.diffuse_color = (*rgb, 1.0)
+        _set_input(bsdf, "Base Color", (*rgb, 1.0))
+        _set_input(bsdf, "Roughness", 0.78)
+        _set_input(bsdf, "Metallic", 0.0)
+        _set_input(bsdf, "Specular IOR Level", 0.16)
+        _set_input(bsdf, "Specular", 0.16)
+        _set_input(bsdf, "Sheen Weight", 0.20)
+        _set_input(bsdf, "Sheen Roughness", 0.55)
+        _set_input(bsdf, "Sheen Color", (0.92, 0.82, 0.78, 1.0))
+        _set_input(bsdf, "Coat Weight", 0.0)
+        _set_input(bsdf, "Clearcoat", 0.0)
+        _set_input(bsdf, "Emission Color", (*rgb, 1.0))
+        _set_input(bsdf, "Emission Strength", 0.03)
+        _set_input(bsdf, "Emission", (*rgb, 1.0))
+        _set_input(bsdf, "Subsurface Weight", 0.10)
+        _set_input(bsdf, "Subsurface", 0.10)
+    return mat
+
+
+def force_base_color(mat, hex_color):
+    """Blender 5 glTF export has been seen to drop Principled Base Color;
+    re-stamp it (and unlink any rogue input) immediately before export."""
+    rgb = hex_to_linear(hex_color)
+    srgb = hex_to_srgb(hex_color)
+    mat.diffuse_color = (*srgb, 1.0)
+    bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
+    if not bsdf:
+        return
+    sock = bsdf.inputs.get("Base Color")
+    if sock is None:
+        return
+    nt = mat.node_tree
+    for link in list(nt.links):
+        if link.to_socket == sock:
+            nt.links.remove(link)
+    sock.default_value = (rgb[0], rgb[1], rgb[2], 1.0)
+
+
+def assign_material(obj, mat):
     obj.data.materials.clear()
     obj.data.materials.append(mat)
+
+
+def paint_constant(obj, hex_color):
+    """Vertex colours so a merge-later still keeps the zone."""
+    mesh = obj.data
+    attr = mesh.color_attributes.get("Color")
+    if attr is None:
+        attr = mesh.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+    rgb = hex_to_linear(hex_color)
+    for i in range(len(mesh.vertices)):
+        attr.data[i].color = (*rgb, 1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -425,13 +491,26 @@ def build_ventricle():
 
 
 def build_atria():
-    # Two rounded bumps sitting on the ventricular base, slightly posterior,
-    # each with a dog-ear auricle wrapping forward. Gap at y≈2.5 is the sulcus.
+    # Two rounded bumps sitting on the ventricular base, slightly posterior.
+    # Auricles are built separately so they can keep the cream fat-pad colour.
     la = ellipsoid("LA", (1.70, 3.35, -1.25), (1.90, 1.35, 1.45), u=20, v=12)
     ra = ellipsoid("RA", (-2.20, 3.20, 0.10), (1.55, 1.70, 1.40), u=20, v=12)
+    return [la, ra]
+
+
+def build_auricles():
     lau = ellipsoid("LAuricle", (2.60, 2.50, 1.20), (0.95, 0.55, 1.20), u=14, v=10)
     rau = ellipsoid("RAuricle", (-1.50, 2.40, 1.80), (0.82, 0.50, 1.10), u=14, v=10)
-    return [la, ra, lau, rau]
+    return [lau, rau]
+
+
+def build_fat_pads():
+    """Cream pads in the atrioventricular groove — the pale fat that frames the sulcus."""
+    return [
+        ellipsoid("FatAnt", (0.45, 1.95, 2.35), (0.75, 0.32, 0.58), u=12, v=8),
+        ellipsoid("FatLeft", (2.45, 2.05, 0.55), (0.58, 0.30, 0.50), u=12, v=8),
+        ellipsoid("FatRight", (-2.15, 1.90, 1.35), (0.50, 0.28, 0.48), u=12, v=8),
+    ]
 
 
 def groove_segment(obj, p0, p1, width, depth):
@@ -556,31 +635,69 @@ def build_vessels():
         [(-2.05, 7.10, 0.05), (-2.10, 5.20, 0.08), (-2.15, 3.40, 0.18)],
         [1.00, 1.00, 1.05], sides=8, n_stations=10,
     ))
-
-    # Anterior interventricular (LAD) coronary — stays ON the groove, stops short of the apex.
-    vessels.append(loft_tube(
-        "LAD",
-        [(0.50, 1.55, 2.50), (0.80, 0.05, 2.45), (1.15, -2.00, 2.00),
-         (1.40, -3.80, 1.40), (1.55, -5.40, 0.85)],
-        [0.26, 0.24, 0.22, 0.20, 0.18], sides=6, n_stations=14,
-    ))
     return vessels
+
+
+def build_coronaries():
+    """Raised dark branching tree on the surface — the cue that this is an organ, not a rock.
+    LAD down the anterior interventricular groove, circumflex around the left AV groove,
+    RCA around the right AV groove. Small diagonals / marginals for the branching read."""
+    tubes = []
+
+    def twig(name, pts, radii, sides=5, stations=8):
+        tubes.append(loft_tube(name, pts, radii, sides=sides, n_stations=stations))
+
+    # LAD — anterior interventricular, base → near apex.
+    twig("LAD",
+         [(0.50, 1.55, 2.50), (0.80, 0.05, 2.45), (1.15, -2.00, 2.00),
+          (1.40, -3.80, 1.40), (1.55, -5.40, 0.85)],
+         [0.22, 0.20, 0.18, 0.16, 0.13], sides=6, stations=14)
+    twig("LAD_D1",
+         [(0.80, 0.05, 2.45), (1.70, -0.35, 2.05), (2.35, -1.10, 1.45)],
+         [0.14, 0.12, 0.09])
+    twig("LAD_D2",
+         [(1.15, -2.00, 2.00), (1.95, -2.55, 1.45), (2.50, -3.30, 0.85)],
+         [0.13, 0.11, 0.08])
+    twig("LAD_D3",
+         [(1.40, -3.80, 1.40), (1.95, -4.35, 0.90), (2.20, -5.05, 0.40)],
+         [0.11, 0.09, 0.07])
+
+    # Circumflex — left atrioventricular groove, wrapping the left border.
+    twig("LCx",
+         [(0.55, 1.70, 2.35), (1.85, 1.95, 1.55), (2.75, 1.85, 0.25),
+          (2.45, 1.65, -1.15), (1.55, 1.45, -2.05)],
+         [0.20, 0.18, 0.16, 0.14, 0.12], sides=6, stations=12)
+    twig("OM1",
+         [(2.75, 1.85, 0.25), (2.90, 0.35, 0.45), (2.65, -1.50, 0.35), (2.35, -3.10, 0.15)],
+         [0.13, 0.11, 0.09, 0.07])
+    twig("OM2",
+         [(2.45, 1.65, -1.15), (2.50, 0.10, -1.00), (2.20, -1.80, -0.85)],
+         [0.12, 0.10, 0.08])
+
+    # RCA — right atrioventricular groove.
+    twig("RCA",
+         [(0.15, 1.55, 2.20), (-1.45, 1.80, 1.75), (-2.55, 1.70, 0.40),
+          (-2.35, 1.45, -1.05), (-1.40, 1.25, -2.00)],
+         [0.20, 0.18, 0.16, 0.14, 0.12], sides=6, stations=12)
+    twig("AM",
+         [(-1.45, 1.80, 1.75), (-1.70, 0.20, 1.55), (-1.50, -1.70, 1.15), (-1.15, -3.20, 0.70)],
+         [0.13, 0.11, 0.09, 0.07])
+    twig("PDA",
+         [(-2.35, 1.45, -1.05), (-1.10, -0.80, -1.35), (0.15, -2.70, -0.95), (0.85, -4.40, -0.45)],
+         [0.13, 0.11, 0.09, 0.07])
+    return tubes
 
 
 # ---------------------------------------------------------------------------
 # anatomical placement (body frame, then * CM)
 # ---------------------------------------------------------------------------
-def place_anatomically(obj):
+def placement_matrix(body):
     """Scale cm → scene units and put the apex at (+9, -16, +4) cm with the
     long axis pointing down-forward-left. Spin so the RV faces the viewer."""
-    # Local apex = lowest-Y vertex, biased to the left (LV).
-    verts = [v.co.copy() for v in obj.data.vertices]
+    verts = [v.co.copy() for v in body.data.vertices]
     y_lo = min(p.y for p in verts)
     band = [p for p in verts if p.y < y_lo + 0.6]
     apex_local = max(band, key=lambda p: p.x) if band else min(verts, key=lambda p: p.y)
-
-    # Rotations from the reference: spin about long axis so RV (+Z) is anterior,
-    # then lean left ~40° about Z, then tip the apex forward ~25° about X.
     rot = (
         Matrix.Rotation(math.radians(-24.0), 4, "X")
         @ Matrix.Rotation(math.radians(42.0), 4, "Z")
@@ -591,17 +708,25 @@ def place_anatomically(obj):
     apex_h = Vector((apex_local.x, apex_local.y, apex_local.z, 1.0))
     transformed = (rot @ scale @ apex_h).to_3d()
     trans = Matrix.Translation(world_apex - transformed)
-    obj.matrix_world = trans @ rot @ scale
+    return trans @ rot @ scale
+
+
+def apply_placement(obj, mat):
+    obj.matrix_world = mat
     select_only(obj)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     recalc_normals(obj)
-    return obj
+    shade_smooth(obj)
 
 
-def export(obj):
+def export(objs):
     os.makedirs(OUT_DIR, exist_ok=True)
     out = os.path.abspath(os.path.join(OUT_DIR, "heart.glb"))
-    select_only(obj)
+    ensure_object_mode()
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
     kwargs = dict(
         filepath=out,
         export_format="GLB",
@@ -617,42 +742,75 @@ def export(obj):
         export_draco_normal_quantization=8,
     )
     try:
-        bpy.ops.export_scene.gltf(**kwargs)
+        bpy.ops.export_scene.gltf(**kwargs, export_vertex_color="ACTIVE")
     except TypeError:
-        kwargs.pop("export_draco_mesh_compression_enable", None)
-        kwargs.pop("export_draco_mesh_compression_level", None)
-        kwargs.pop("export_draco_position_quantization", None)
-        kwargs.pop("export_draco_normal_quantization", None)
-        bpy.ops.export_scene.gltf(**kwargs)
-    print(f"[heart] EXPORTED {out} ({os.path.getsize(out)} bytes, {count_tris(obj)} triangles)")
+        try:
+            bpy.ops.export_scene.gltf(**kwargs)
+        except TypeError:
+            for k in list(kwargs):
+                if "draco" in k:
+                    kwargs.pop(k)
+            bpy.ops.export_scene.gltf(**kwargs)
+    n = sum(count_tris(o) for o in objs)
+    print(f"[heart] EXPORTED {out} ({os.path.getsize(out)} bytes, {n} triangles, {len(objs)} parts)")
     return out
+
+
+def color_part(obj, mat, hex_color):
+    assign_material(obj, mat)
+    paint_constant(obj, hex_color)
+    shade_smooth(obj)
 
 
 def main():
     clear_scene()
     body = build_body()
-    vessels = build_vessels()
-    heart = join_into(body, vessels)
-    heart.name = "Heart"
-    # Do not merge-by-distance here: thin coronaries would collapse.
-    # Do not decimate here: that is what turned round tubes into ribbons.
-    shade_smooth(heart)
-    recalc_normals(heart)
-    report(heart, "joined body+vessels")
-    tris = count_tris(heart)
-    if tris > TRI_BUDGET * 1.12:
-        print(f"[heart] WARNING over budget after vessels ({tris}); leaving tubes intact")
-    shade_smooth(heart)
-    heart = place_anatomically(heart)
-    assign_material(heart, "Myocardium", MYO_HEX)
-    report(heart, "placed (scene units)")
-    # extents in cm for the log
-    xs = [v.co for v in heart.data.vertices]
-    lo = Vector((min(p.x for p in xs), min(p.y for p in xs), min(p.z for p in xs)))
-    hi = Vector((max(p.x for p in xs), max(p.y for p in xs), max(p.z for p in xs)))
-    print(f"[heart] cm extent=({(hi.x-lo.x)/CM:.2f}, {(hi.y-lo.y)/CM:.2f}, {(hi.z-lo.z)/CM:.2f})")
-    print(f"[heart] cm centre=({((lo.x+hi.x)/2)/CM:.2f}, {((lo.y+hi.y)/2)/CM:.2f}, {((lo.z+hi.z)/2)/CM:.2f})")
-    export(heart)
+    body.name = "Myocardium"
+    auricles = build_auricles()
+    fats = build_fat_pads()
+    great = build_vessels()
+    coronaries = build_coronaries()
+
+    mat_myo = make_mat("Myocardium", MYO_HEX)
+    mat_fat = make_mat("FatPad", FAT_HEX)
+    mat_ves = make_mat("GreatVessel", VESSEL_HEX)
+    mat_cor = make_mat("Coronary", CORONARY_HEX)
+
+    color_part(body, mat_myo, MYO_HEX)
+    for o in auricles + fats:
+        color_part(o, mat_fat, FAT_HEX)
+    for o in great:
+        color_part(o, mat_ves, VESSEL_HEX)
+    for o in coronaries:
+        color_part(o, mat_cor, CORONARY_HEX)
+
+    # Keep colour zones as named parts — do not join them into one mesh.
+    fat = join_into(auricles[0], auricles[1:] + fats)
+    fat.name = "FatPads"
+    vessels = join_into(great[0], great[1:])
+    vessels.name = "GreatVessels"
+    tree = join_into(coronaries[0], coronaries[1:])
+    tree.name = "Coronaries"
+
+    parts = [body, fat, vessels, tree]
+    mat = placement_matrix(body)
+    for p in parts:
+        apply_placement(p, mat)
+        report(p, p.name)
+
+    total = sum(count_tris(p) for p in parts)
+    print(f"[heart] total tris={total} (budget {TRI_BUDGET})")
+    if total > TRI_BUDGET * 1.12:
+        print("[heart] WARNING over budget; leaving coronary tree intact")
+    force_base_color(mat_myo, MYO_HEX)
+    force_base_color(mat_fat, FAT_HEX)
+    force_base_color(mat_ves, VESSEL_HEX)
+    force_base_color(mat_cor, CORONARY_HEX)
+    for mat, hx in ((mat_myo, MYO_HEX), (mat_fat, FAT_HEX), (mat_ves, VESSEL_HEX), (mat_cor, CORONARY_HEX)):
+        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        bc = bsdf.inputs["Base Color"].default_value
+        print(f"[heart] mat {mat.name} base=({bc[0]:.3f},{bc[1]:.3f},{bc[2]:.3f}) hex={hx}")
+    export(parts)
 
 
 if __name__ == "__main__":
