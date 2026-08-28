@@ -212,7 +212,24 @@ export function idle(pose, t, state, data, idx) {
 /**
  * Scripted sequences, evaluated at progress u ∈ [0,1]. Pure: arguments fully determine output.
  * 'assemble' — organs converge from explode 1 into the current pose; the brain ignites at u≈0.9.
- * 'turn'     — one tool call travels brain → nervous → immune → hands → liver → lungs → memory.
+ * 'turn'     — one tool call travels brain → nervous → immune → hands → liver → lungs →
+ *              memory → brain. Seven legs, and the last one is the point: the packet RETURNS
+ *              to the brain, which is why TURN_ROUTE opens and closes on the same station and
+ *              why TURN_LEG_END has seven entries for eight route entries.
+ *
+ *              'brain' here is NOT the body's nervous system. It is the external thought-core
+ *              scene.js builds as 'external-model-brain', sited deliberately OUTSIDE the body —
+ *              the whole piece's thesis, per tour.js: "The model is the brain. Everything else
+ *              is the body." That is also what `brainIgnition` below lights on the final leg,
+ *              consumed by scene.js as brainMaterial.emissiveIntensity.
+ *
+ *              Consequence, and it is intended: 'brain' is not in the ORGANS registry and has
+ *              no data.turn / data.standouts entry, so the first and last legs resolve
+ *              `variant` and `caption` to null. The variant branches are all `=== 'literal'`
+ *              tests, so null is a clean "no special effect" default. Do not "fix" this by
+ *              substituting 'nervous': it would put the tour's opening and closing beats inside
+ *              the body, and it would kill brainIgnition permanently — while NOT supplying a
+ *              variant either, because data.turn covers only immune, liver, lungs and memory.
  *
  * Assembly also exposes `colorProgress` (0 = neutral gray, 1 = harness color) and
  * `labelOpacity`, allowing scene.js to keep the reverse-explode choreography in this module.
