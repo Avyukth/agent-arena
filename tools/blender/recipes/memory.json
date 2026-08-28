@@ -1,14 +1,8 @@
 {
-  "src": "Allen_M_Brain.glb",
-  "budget": 6000,
-  "_note": "Page memory is the hippocampus (BUILD-NOTES 12.4), not the kidneys. Allen_M_Brain has head/body/tail of hippocampus L+R, fornix L+R, and amygdaloid_complex L+R. It has no parts named dentate or subiculum — do not claim them. 'hippocamp' also matches parahippocampal gyri; those are adjacent cortex and would hide the seahorse, so the include is of_hippocampus. Do not inflate: a few centimetres is correct.",
-  "include": ["of_hippocampus", "fornix", "amygdaloid_complex"],
+  "src": "DO_NOT_CONVERT_see_note.glb",
+  "budget": 3000,
+  "_note": "memory.glb is a copy of the unreproducible orphan hippocampus.glb (7657fe0, 2688 tris). Allen_M_Brain hippocampal formation was built (of_hippocampus + fornix + amygdaloid_complex, 5540 tris, HRA centre z=0.825) and rendered at 6 turntable views. It loses the naming test: superior view is two open cups plus a disconnected fornix arch; the atlas has no dentate, subiculum or fimbria, so the remainder is a C-trough with part seams, not a seahorse. The orphan reads as paired tapering seahorses from every angle. An honest unreproducible organ beats a reproducible one that fails the bar. Do not run convert.py on this organ — it would look for a missing src and, if pointed at Allen, overwrite the passing mesh. Frame warning: orphan centre is (0, 0.194, 0.006) in Blender after glTF import, not the HRA brain site; placement is an assembler concern. hippocampus.glb has no page id and can be deleted once this copy is the page organ.",
   "colors": [
-    ["fornix", "#e4d6bc"],
-    ["amygdaloid", "#b06860"],
-    ["head", "#c87878"],
-    ["tail", "#d4a090"],
-    ["body", "#d49088"],
-    ["default", "#d49088"]
+    ["default", "#c9a99a"]
   ]
 }
