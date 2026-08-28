@@ -16,6 +16,13 @@
 # This is NOT part of tools/check.mjs: it needs Blender and takes ~30 s per organ, far too slow
 # for the fast gate. Run it before a deploy, and after any change to convert.py.
 #
+# COVERAGE GAP, stated so nobody reads a clean run as more than it is: this verifies the organs
+# built from recipes via convert.py. The four built by their own scripts -- skeleton, hands, dna,
+# memory, which exist because no atlas has those parts -- are only checked for HAVING a builder,
+# not for still matching it. Their builders take no output directory, so re-running one would
+# overwrite the committed mesh rather than let it be compared. Closing this means teaching those
+# four scripts an out-dir argument.
+#
 #   tools/verify-organs.sh            # check every organ that has a recipe
 #   tools/verify-organs.sh --fix      # rebuild stale ones in place (review the diff, then commit)
 set -u
@@ -30,12 +37,16 @@ FIX=0
 TMP=$(mktemp -d) || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-stale=(); ok=(); norecipe=()
+stale=(); ok=(); norecipe=(); unbuilt=()
 
 for recipe in tools/blender/recipes/*.json(N); do
   organ=${${recipe:t}:r}
   asset="assets/organs/$organ.glb"
-  [[ -f "$asset" ]] || { print "  $organ: recipe but no built asset"; stale+=($organ); continue; }
+  # A recipe with no asset is NOT stale. brain and vasculature are built from real reference
+  # models but are not page organs -- js/organs.js loads only the 13 registry ids -- so their
+  # meshes were deleted as dead weight while the recipes stay, keeping the option to surface
+  # them later. Counting these as failures would push someone toward re-adding unreachable files.
+  [[ -f "$asset" ]] || { unbuilt+=($organ); continue; }
 
   "$BLENDER" --background --python tools/blender/convert.py -- "$organ" "$TMP" >/dev/null 2>&1
   if [[ ! -f "$TMP/$organ.glb" ]]; then
@@ -58,6 +69,7 @@ done
 
 print ""
 print "reproducible: ${#ok[@]}  stale: ${#stale[@]}  unreproducible: ${#norecipe[@]}"
+(( ${#unbuilt[@]} )) && print "  recipe kept, mesh not shipped (not a page organ): ${unbuilt[*]}"
 (( ${#norecipe[@]} )) && print "  no recipe and no builder script: ${norecipe[*]}"
 (( ${#stale[@]} && !FIX )) && { print "  run with --fix to rebuild, then review the diff and commit"; exit 1 }
 (( ${#norecipe[@]} )) && exit 1
