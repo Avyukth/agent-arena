@@ -72,13 +72,23 @@ const BODY_FIT = 1.24;
 // Offset alone put the pelvis at 0.046; including the body-height scale puts it at 0.006.
 const REF_FRAME_SCALE = 1.04571;
 const REF_FRAME_Y = 0.59083;
-const STERNAL_NOTCH_FRAME = new Set(['skeleton', 'hands', 'immune', 'endocrine', 'dna']);
+// immune and endocrine LEFT this set when they were rebuilt from HRA — they are now in
+// the atlas frame (measured y 0.073..0.663 and 0.229..0.382) and correcting them would
+// throw them 0.59 m too high. dna left it too; see FRAME_FIX.
+const STERNAL_NOTCH_FRAME = new Set(['skeleton', 'hands']);
 
-/** Assets in neither frame. Empty: the one entry here corrected hippocampus.glb, which was
- *  centred on its own origin rather than sited in the temporal lobe. The registered memory.glb
- *  has since landed, measured at z 0.826 in the atlas frame -- the medial temporal site -- so it
- *  needs no correction and hippocampus.glb is gone. */
-const FRAME_FIX = {};
+/**
+ * Assets in neither frame, which therefore need an explicit site rather than a conversion.
+ *
+ *  dna  tools/blender/dna.py builds the helix ORIGIN-CENTRED on purpose and says so: it expects
+ *       the page to place it, and its comment still points at the retired LAYOUT.dna.pos
+ *       ([0, 0.07, -0.29], "behind the thorax"). That layout is gone, so the site is restated
+ *       here in the atlas frame: mid-thorax, behind the heart and lungs (which sit at y 0.476
+ *       and 0.543). It is a metaphor organ, so this is a placement decision, not anatomy.
+ */
+const FRAME_FIX = {
+  dna: [0, 0.50, -0.12],
+};
 
 /** Page organ id -> the file that carries it. Only ids whose filename differs need a line. */
 const ORGAN_FILES = {};
