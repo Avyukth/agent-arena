@@ -50,6 +50,20 @@ def tris(o):
     return sum(len(p.vertices) - 2 for p in o.data.polygons)
 
 
+def import_any(path):
+    """HRA ships glTF; BodyParts3D (the gap-filler for parts HRA lacks) ships Wavefront OBJ."""
+    path = os.path.abspath(path)
+    if path.lower().endswith(".obj"):
+        bpy.ops.wm.obj_import(filepath=path)
+        # BodyParts3D OBJs name every object "mesh"/the filename, which loses the part identity
+        # the colour rules key off. Stamp the file's stem so recipes can still match on it.
+        stem = os.path.splitext(os.path.basename(path))[0]
+        for o in bpy.context.selected_objects:
+            o.name = stem
+    else:
+        bpy.ops.import_scene.gltf(filepath=path)
+
+
 def clear():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
@@ -85,7 +99,7 @@ def build(organ):
 
     clear()
     for s in srcs:
-        bpy.ops.import_scene.gltf(filepath=os.path.abspath(os.path.join(REF_DIR, s)))
+        import_any(os.path.join(REF_DIR, s))
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     print(f"[convert] {organ}: imported {len(meshes)} parts from {len(srcs)} model(s), "
           f"{sum(tris(o) for o in meshes)} tris")
