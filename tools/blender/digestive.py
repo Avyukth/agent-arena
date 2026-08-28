@@ -20,10 +20,14 @@ OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "
 TRI_BUDGET = 8500  # stomach 2k + intestines 6.5k
 CM = 0.01
 
-STOMACH = "#D98E76"
-SMALL = "#D6836E"
-COLON = "#C98D80"
-ESOPHAGUS = "#C08A78"
+STOMACH = "#D4A090"          # warm dusty salmon — distinct from the frame
+STOMACH_PALE = "#E0C4B6"
+SMALL = "#C07068"            # deeper dusty rose coils
+COLON = "#E0C8BE"            # paler pink-beige frame
+COLON_VALLEY = "#C8A098"
+COLON_TENIA = "#F0E4D4"      # cream tenia coli
+ESOPHAGUS = "#B0908C"
+MESENTERY = "#D4C090"        # gold mesenteric threads
 
 
 def hex_rgb(h):
@@ -56,7 +60,7 @@ def set_vertex_color(obj, hex_color):
     me = obj.data
     while me.color_attributes:
         me.color_attributes.remove(me.color_attributes[0])
-    attr = me.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
+    attr = me.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
     r, g, b = hex_rgb(hex_color)
     col = (r, g, b, 1.0)
     for i in range(len(me.vertices)):
@@ -165,12 +169,30 @@ def align_greater(N, B, T, preferred):
     return v, w
 
 
-def loft(pts, stations, sides, profile, name, preferred=None):
+def lerp_rgb(a, b, u):
+    u = max(0.0, min(1.0, u))
+    return (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u)
+
+
+def colon_color(t, a, s, length):
+    tenia = max(0.0, math.cos(3.0 * a)) ** 2
+    ring = abs(math.sin(math.pi * s / 2.0))
+    rgb = lerp_rgb(hex_rgb(COLON_VALLEY), hex_rgb(COLON), 0.45 + 0.55 * ring)
+    return lerp_rgb(rgb, hex_rgb(COLON_TENIA), 0.55 * tenia)
+
+
+def stomach_color(t, a, s, length):
+    g = 0.5 + 0.5 * math.cos(a)  # 1 at greater curve
+    return lerp_rgb(hex_rgb(STOMACH_PALE), hex_rgb(STOMACH), g)
+
+
+def loft(pts, stations, sides, profile, name, preferred=None, color_fn=None, hex_color=None):
     samples = catmull_samples(pts, 16)
     rings, length = resample_arc(samples, stations + 1)
     T, N, B = parallel_frames(rings)
     bm = bmesh.new()
     verts = []
+    meta = []
     for i, P in enumerate(rings):
         t = i / max(1, stations)
         s = t * length
@@ -183,6 +205,7 @@ def loft(pts, stations, sides, profile, name, preferred=None):
             a = (j / sides) * math.pi * 2.0
             r = profile(t, a, s, length)
             ring.append(bm.verts.new(P + n * math.cos(a) * r + b * math.sin(a) * r))
+            meta.append((t, a, s))
         verts.append(ring)
     for i in range(stations):
         for j in range(sides):
@@ -190,12 +213,29 @@ def loft(pts, stations, sides, profile, name, preferred=None):
             bm.faces.new((verts[i][j], verts[i][j1], verts[i + 1][j1], verts[i + 1][j]))
     c0 = bm.verts.new(rings[0])
     c1 = bm.verts.new(rings[-1])
+    meta.append((0.0, 0.0, 0.0))
+    meta.append((1.0, 0.0, length))
     for j in range(sides):
         j1 = (j + 1) % sides
         bm.faces.new((c0, verts[0][j1], verts[0][j]))
         bm.faces.new((c1, verts[-1][j], verts[-1][j1]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj = mesh_from_bm(bm, name)
+    me = obj.data
+    while me.color_attributes:
+        me.color_attributes.remove(me.color_attributes[0])
+    attr = me.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
+    if color_fn is not None:
+        for i, v in enumerate(me.vertices):
+            t, a, s = meta[i] if i < len(meta) else (0.5, 0.0, 0.0)
+            r, g, b = color_fn(t, a, s, length)
+            attr.data[i].color = (r, g, b, 1.0)
+    else:
+        r, g, b = hex_rgb(hex_color or "#C9A094")
+        col = (r, g, b, 1.0)
+        for i in range(len(me.vertices)):
+            attr.data[i].color = col
+    me.color_attributes.active_color = attr
     print(f"[digestive] {name}: length={length:.1f} cm  tris={count_tris(obj)}")
     return obj
 
@@ -388,7 +428,7 @@ def export(obj):
         export_draco_mesh_compression_level=6,
         export_draco_position_quantization=12,
         export_draco_normal_quantization=8,
-        export_draco_color_quantization=8,
+        export_draco_color_quantization=10,
     )
     print(f"[digestive] EXPORTED {out} ({os.path.getsize(out)} bytes, {count_tris(obj)} tris)")
 
@@ -400,23 +440,25 @@ def main():
         up = max(0.0, 1.0 - t / 0.40)
         return Vector((0.55 + 0.45 * (1.0 - up), 0.75 * up - 0.35 * (1.0 - up), 0.18))
 
-    eso = loft(esophagus_pts(), 22, 8, eso_profile, "Esophagus")
-    set_vertex_color(eso, ESOPHAGUS)
+    eso = loft(esophagus_pts(), 22, 8, eso_profile, "Esophagus", hex_color=ESOPHAGUS)
+    stom = loft(stomach_pts(), 48, 16, stomach_profile, "Stomach", preferred=greater, color_fn=stomach_color)
+    col = loft(colon_pts(), 160, 12, colon_profile, "Colon", color_fn=colon_color)
+    si = loft(small_intestine_pts(), 150, 8, small_profile, "SmallIntestine", hex_color=SMALL)
+    app = loft(appendix_pts(), 12, 6, appendix_profile, "Appendix", hex_color=COLON)
 
-    stom = loft(stomach_pts(), 48, 16, stomach_profile, "Stomach", preferred=greater)
-    set_vertex_color(stom, STOMACH)
+    # Gold mesenteric threads over the coil pack — vessel-detail equivalent.
+    mesentery = []
+    strands = [
+        [(-4.5, -31.5, 5.4), (0.0, -32.5, 6.2), (4.5, -31.8, 5.2)],
+        [(-5.0, -34.8, 4.6), (0.2, -35.6, 5.5), (5.0, -34.6, 4.4)],
+        [(-3.5, -37.5, 3.8), (0.0, -38.2, 4.6), (3.8, -37.4, 3.6)],
+        [(-6.0, -33.0, 3.2), (-1.0, -34.0, 6.4), (5.5, -33.2, 3.0)],
+    ]
+    for i, pts in enumerate(strands):
+        m = loft(pts, 10, 5, lambda t, a, s, L: 0.07, f"Mesen{i}", hex_color=MESENTERY)
+        mesentery.append(m)
 
-    # Colon spends the triangles: 12 sides lands cos(3a) on the lobe peaks.
-    col = loft(colon_pts(), 160, 12, colon_profile, "Colon")
-    set_vertex_color(col, COLON)
-
-    si = loft(small_intestine_pts(), 150, 8, small_profile, "SmallIntestine")
-    set_vertex_color(si, SMALL)
-
-    app = loft(appendix_pts(), 12, 6, appendix_profile, "Appendix")
-    set_vertex_color(app, COLON)
-
-    root = join_and_budget([stom, col, si, eso, app])
+    root = join_and_budget([stom, col, si, eso, app] + mesentery)
     print_bbox(root, "digestive")
     export(root)
 
