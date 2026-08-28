@@ -27,8 +27,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _bonekit import (ball, bone_tube, clear_scene, curves_to_mesh, enforce_budget, export,
-                      ivory_material, join_all, scale_to_scene, seg, smooth, tri_count)
+from _bonekit import (BONE, CARTILAGE, RECESS, bake_zone_colors, ball, bone_tube, clear_scene,
+                      curves_to_mesh, enforce_budget, export, join_all, scale_to_scene, seg,
+                      smooth, tri_count, zone_material, zone_object)
 
 TAG = "hands"
 TRI_BUDGET = 7000  # skeleton/limb share of the "remaining systems" pool, BUILD-NOTES 12.5
@@ -73,8 +74,11 @@ def to_body(frame, p):
 
 
 # --- the arm ------------------------------------------------------------------------------------
-def build_arm(bm, side, objs):
+def build_arm(bm_cart, side, objs):
+    """Every ball here is an ARTICULAR SURFACE and goes into the cartilage zone: the pale
+    blue-white against ivory is what turns a row of tubes into a jointed limb."""
     s = side
+    bm = bm_cart
     # HUMERUS — one bone: ball head, narrow shaft, flared at the elbow.
     objs.append(bone_tube(f"Humerus_{int(s)}", [
         (s * 18.9, -2.8, -1.1), (s * 19.6, -10.0, -1.4), (s * 20.6, -20.0, -1.7),
@@ -95,6 +99,10 @@ def build_arm(bm, side, objs):
         (s * 23.2, -32.6, -1.2), (s * 23.4, -36.0, -0.9), (s * 24.0, -45.0, 0.1),
         (s * 24.6, -53.0, 0.9), (s * 24.9, -57.2, 1.3),
     ], [0.82, 0.68, 0.72, 0.92, 1.12], sides=12))
+    # Distal ends of both forearm -f bones: the wrist joint. Without these the tube end-caps sit
+    # in shadow and read as a black gap between the forearm -f and the carpal row.
+    ball(bm, (s * 23.2, -57.2, 0.5), 0.78, 1)
+    ball(bm, (s * 24.9, -57.4, 1.3), 1.2, 1)
 
 
 # --- the hand -----------------------------------------------------------------------------------
@@ -138,10 +146,11 @@ def finger_bones(frame, uk, vk, wk, scale, spread_deg):
     return out
 
 
-def build_hand(bm, side, objs):
+def build_hand(bm_carpal, bm_cart, side, objs):
     frame = hand_frame(side)
+    # The carpal cluster is cancellous bone and reads warmer than the cortical shafts around it.
     for c in CARPALS:
-        ball(bm, to_body(frame, c), 0.82, 1)
+        ball(bm_carpal, to_body(frame, c), 0.82, 1)
 
     for (name, ub, uk, vk, wk, scale, spread) in FINGERS:
         # metacarpal: base packed at the carpal row, waisted shaft, bulged head = the knuckle
@@ -151,8 +160,16 @@ def build_hand(bm, side, objs):
         objs.append(bone_tube(f"MC_{name}_{int(side)}",
                               [to_body(frame, base), to_body(frame, mid), to_body(frame, head)],
                               [0.7, 0.56, 0.8], sides=12))
-        for (pts, r) in finger_bones(frame, uk, vk, wk, scale, spread):
+        # A pale cartilage bead at the knuckle and at each interphalangeal joint. Twenty of
+        # these per hand are the equivalent of the reference heart's coronary tree: small,
+        # repeating, differently-coloured surface detail is what says "anatomy, not a rock",
+        # and here it doubles as the knuckle line the eye looks for.
+        ball(bm_cart, to_body(frame, (uk, vk, wk)), 0.92 * scale ** 0.4, 1)
+        bones = finger_bones(frame, uk, vk, wk, scale, spread)
+        for j, (pts, r) in enumerate(bones):
             objs.append(bone_tube(f"Ph_{name}_{int(side)}", pts, r, sides=12))
+            if j < len(bones) - 1:      # a fingertip is not a joint
+                ball(bm_cart, pts[-1], r[-1] * 1.28, 0)
 
     # THUMB. Its metacarpal leaves the trapezium low on the radial side and swings out AND
     # forward out of the palm plane (+w); the two phalanges then angle back MEDIALLY so the tip
@@ -170,31 +187,34 @@ def build_hand(bm, side, objs):
                           [0.82, 0.66, 0.74], sides=12))
     objs.append(bone_tube(f"Ph2_thumb_{int(side)}", [to_body(frame, p) for p in thumb[4:7]],
                           [0.7, 0.58, 0.34], sides=12))
+    ball(bm_cart, to_body(frame, thumb[0]), 0.82, 1)       # carpometacarpal — the saddle joint
+    ball(bm_cart, to_body(frame, thumb[2]), 0.88, 1)       # metacarpophalangeal
+    ball(bm_cart, to_body(frame, thumb[4]), 0.74, 1)       # interphalangeal
 
 
 def main():
     clear_scene()
-    bm = bmesh.new()
+    # THREE MATERIAL ZONES: ivory cortical shafts, pale blue-white articular cartilage at every
+    # joint, and warmer cancellous bone in the carpal cluster.
+    bm_cart, bm_carpal = bmesh.new(), bmesh.new()
     objs = []
     for side in (-1.0, 1.0):
-        build_arm(bm, side, objs)
-        build_hand(bm, side, objs)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new("HandsSolid")
-    bm.to_mesh(mesh)
-    bm.free()
-    solid = bpy.data.objects.new("HandsSolid", mesh)
-    bpy.context.collection.objects.link(solid)
+        build_arm(bm_cart, side, objs)
+        build_hand(bm_carpal, bm_cart, side, objs)
+    cartilage = zone_object(bm_cart, "ArticularCartilage", CARTILAGE)
+    carpals = zone_object(bm_carpal, "Carpals", RECESS)
 
     # NOTE: no voxel remesh here. It is the obvious way to unify the bones into one shell and
     # it is exactly wrong — any voxel coarse enough to be affordable fuses adjacent fingers
     # into a mitten (BUILD-NOTES 12.11, traps 1 and 4). The bones stay separate closed shells.
     curves_to_mesh(objs)
-    obj = join_all([solid] + objs, "Hands")
+    for o in objs:
+        zone_material(o, BONE, "CorticalBone")
+    obj = join_all([cartilage, carpals] + objs, "Hands")
     print(f"[{TAG}] joined: {tri_count(obj)} triangles")
     enforce_budget(obj, TRI_BUDGET, TAG)
     smooth(obj, 52.0)
-    ivory_material(obj, "BoneIvory")
+    bake_zone_colors(obj, TAG, roughness=0.62)
     scale_to_scene(obj)
     export(obj, "hands.glb", TAG)
 
