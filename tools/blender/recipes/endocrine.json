@@ -16,8 +16,8 @@
     {"match": "fj3130", "tris": 700}
   ],
   "colors": [
-    ["fj3129", "#dfa54c"],
-    ["fj3130", "#dfa54c"],
+    ["fj3129", "#f0dc82"],
+    ["fj3130", "#f0dc82"],
     ["uncinate", "#d4b47a"],
     ["tail", "#dcc07a"],
     ["head", "#e8c990"],
