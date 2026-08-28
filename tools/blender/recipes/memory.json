@@ -1,19 +1,14 @@
 {
-  "src": ["VH_M_Kidney_L.glb", "VH_M_Kidney_R.glb", "VH_M_Blood_Vasculature.glb"],
-  "budget": 8000,
-  "_note": "Page 'memory' is the kidneys. Right kidney is already ~2 cm lower in the HRA frame — do not offset. Vein/artery live on the vasculature model (same frame); ureter is absent from HRA. include keeps kidney parenchyma plus the four renal vessels and drops the rest of the 360k vasculature tree.",
-  "include": ["kidney", "renal"],
-  "exclude": ["column", "papilla"],
+  "src": "Allen_M_Brain.glb",
+  "budget": 6000,
+  "_note": "Page memory is the hippocampus (BUILD-NOTES 12.4), not the kidneys. Allen_M_Brain has head/body/tail of hippocampus L+R, fornix L+R, and amygdaloid_complex L+R. It has no parts named dentate or subiculum — do not claim them. 'hippocamp' also matches parahippocampal gyri; those are adjacent cortex and would hide the seahorse, so the include is of_hippocampus. Do not inflate: a few centimetres is correct.",
+  "include": ["of_hippocampus", "fornix", "amygdaloid_complex"],
   "colors": [
-    ["renal_vein", "#5b6e9a"],
-    ["renal_artery", "#a8323c"],
-    ["ureter", "#e8dcc8"],
-    ["pyramid", "#c4786e"],
-    ["papilla", "#d09080"],
-    ["hilum", "#d4a090"],
-    ["capsule", "#8a3838"],
-    ["column", "#9a4040"],
-    ["cortex", "#7a2828"],
-    ["default", "#8a3030"]
+    ["fornix", "#e4d6bc"],
+    ["amygdaloid", "#b06860"],
+    ["head", "#c87878"],
+    ["tail", "#d4a090"],
+    ["body", "#d49088"],
+    ["default", "#d49088"]
   ]
 }
