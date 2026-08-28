@@ -38,16 +38,31 @@ import {
 const BODY_FIT = 1.24;
 
 /**
- * Assets NOT registered to the HRA body frame, and the correction each needs. A bridge, not a
- * feature: every entry is a bug in an asset and should be deleted when that asset is rebuilt.
- *  immune, endocrine  built by this pane under the retired procedural pipeline, in the page's
- *                     sternal-notch frame; HRA puts the sternal notch at y = +0.605.
- *  memory             hippocampus.glb is centred on the origin rather than in the temporal
- *                     lobe (measured centre y +0.006, z -0.194). Delete when memory.glb lands.
+ * TWO FRAMES ARE IN PLAY, and this reconciles them.
+ *
+ * The nine HRA-sourced meshes (skin, nervous, lungs, heart, liver, digestive, reproductive,
+ * brain, vasculature) are registered to the atlas body frame, origin at MID-BODY. The six
+ * procedural ones — HRA has no skeleton, hands, thyroid gland or stomach, so those were built
+ * by hand — were authored to the page's DECLARED frame from BUILD-NOTES 12.2, origin at the
+ * STERNAL NOTCH. Both are correct by their own lights; they differ by one constant.
+ *
+ * That constant is 0.605 m, the same figure derived and checked for BODY_Y_OFFSET. Adding it
+ * lands every procedural asset where it belongs: skeleton 0.046..0.742 (pelvis to shoulders,
+ * against lungs topping out at 0.700), hands -0.164..0.617 (shoulder to mid-thigh), endocrine
+ * 0.304..0.818 (pancreas to thyroid), immune -0.020..0.703 (inguinal to cervical nodes).
+ * Before this the skeleton topped out at 0.137 — below the liver — which is what made the
+ * ribcage sit under the abdominal organs at any tether.
+ *
+ * This is a bridge, not a feature. Each id leaves this table when its asset is rebuilt from
+ * HRA or re-exported in the atlas frame.
  */
+const STERNAL_NOTCH_Y = 0.605;
+const STERNAL_NOTCH_FRAME = new Set(['skeleton', 'hands', 'immune', 'endocrine', 'dna']);
+
+/** Assets in neither frame. hippocampus.glb is centred on its own origin (measured y +0.006,
+ *  z -0.194) rather than sited in the temporal lobe; delete when the registered memory.glb
+ *  lands. */
 const FRAME_FIX = {
-  immune: [0, 0.605, 0],
-  endocrine: [0, 0.605, 0],
   memory: [0, 0.775, 0.19],
 };
 
@@ -70,7 +85,8 @@ function organTables() {
   for (const id of ORGANS) {
     const file = ORGAN_FILES[id] || id;
     const b = MEASURED_BOUNDS[file] || { at: [0, 0, 0], box: [10, 10, 10] };
-    const fix = FRAME_FIX[id] || [0, 0, 0];
+    const fix = FRAME_FIX[id]
+      || (STERNAL_NOTCH_FRAME.has(id) ? [0, STERNAL_NOTCH_Y, 0] : [0, 0, 0]);
     at[id] = [0, 1, 2].map((i) => b.at[i] * CM * BODY_FIT + fix[i] * BODY_FIT);
     box[id] = b.box.map((n) => n * CM * BODY_FIT);
     manifest[id] = "assets/organs/" + file + ".glb";
@@ -214,10 +230,9 @@ function addSkinArmor(THREE, mesh) {
     roughness: 0.34, metalness: 0.35, wireframe: true, transparent: true,
     opacity: 0, depthWrite: false, depthTest: false,
   });
-  const seams = new THREE.Mesh(
-    place(new THREE.CapsuleGeometry(0.565, 1.15, 4, 8), [0, 0, 0], [1, 1, 0.68]),
-    seamMaterial,
-  );
+  // Shares the skin mesh's geometry rather than owning a capsule, so it becomes the real body
+  // silhouette the moment skin.glb lands (see the swap in createOrgans).
+  const seams = new THREE.Mesh(mesh.geometry, seamMaterial);
   seams.scale.setScalar(1.018);
   seams.renderOrder = 21;
   seams.name = 'organ:skin:armor-seams';
@@ -354,6 +369,22 @@ function syncOuterSkinPresentation(entry) {
     if (!shell || !seams) return;
     presentation = { shell, seams };
     entry.outerSkinPresentation = presentation;
+  }
+
+  // scene.js builds its showcase shell from CapsuleGeometry(0.72, 0.82) inside a group squashed
+  // to (1.08, 1, 0.68) and nudged +0.08 in y — all tuned for the retired stylised body. Now that
+  // skin.glb is a real 1.83 m human silhouette, that capsule is the one thing making the page
+  // read as "organs in a pill". scene.js is not ours to edit, but this hook has always been the
+  // organ side of the skin's presentation, so it adopts the real geometry and neutralises the
+  // capsule-era transform. Idempotent, and it re-runs for free when the glb swaps in.
+  if (presentation.shell.geometry !== entry.mesh.geometry
+      && entry.mesh.geometry.getAttribute('position').count > 200) {
+    presentation.shell.geometry = entry.mesh.geometry;
+    presentation.seams.geometry = entry.mesh.geometry;
+    presentation.shell.position.y = 0;
+    presentation.seams.position.y = 0;
+    const shellGroup = presentation.shell.parent;
+    if (shellGroup && shellGroup.scale) shellGroup.scale.set(1, 1, 1);
   }
 
   const armor = clamp01(finite(entry.mesh.userData.armor, 0));
@@ -533,6 +564,7 @@ export function createOrgans(THREE) {
       entry.mesh.geometry = geometry;
       if (entry.parts.outline) entry.parts.outline.geometry = geometry;
       if (entry.parts.shell) entry.parts.shell.geometry = geometry;
+      if (entry.parts.armor) entry.parts.armor.geometry = geometry;
       if (old !== geometry) old.dispose();
       entry.syncVisuals?.();
     },
