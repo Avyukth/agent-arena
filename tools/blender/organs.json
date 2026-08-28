@@ -51,15 +51,41 @@
     ]
   },
 
+  "skin": {
+    "src": "VH_M_Skin.glb",
+    "_note": "One mesh, 185k triangles, the whole 1.83 m body. Per-part colour does not apply. The page drives its opacity from a per-harness armor value, so this shell has to hold up twice: as an opaque plated carapace, where every dent in the silhouette shows, and as a bare membrane you read the other organs through, where only the outline survives.",
+    "budget": 16000,
+    "colors": [
+      ["default", "#d9a886"]
+    ]
+  },
+
   "vasculature": {
     "src": "VH_M_Blood_Vasculature.glb",
+    "_note_budget": "104 vessels, 359k triangles. 96k of them -- 27 percent -- are the orbital and retinal vessels behind the eyes: millimetre-scale, sub-pixel at page scale, and buried inside the skull where the brain organ sits. Excluding them is what leaves the coronary tree enough budget to survive decimation, per the pipeline's trap 3.",
     "budget": 12000,
+    "exclude": ["ophthalmic", "opthalmic", "retinal"],
+    "_note_colors": [
+      "Arteries red, veins blue-grey -- but the convention follows the BLOOD, not the vessel",
+      "name, and four parts here break the naive rule. They are ordered specific-first because",
+      "pick_color returns the first pattern found in the name:",
+      "  pulmonary veins  carry OXYGENATED blood -> red, though they are veins",
+      "  pulmonary artery carries DEOXYGENATED blood -> blue, though it is an artery",
+      "  pulmonary trunk  is the main pulmonary artery -> blue (matches neither 'artery' nor",
+      "                   'vein', so without its own rule it fell through to the red default)",
+      "  coronary sinus   is the great cardiac vein -> blue (same fall-through problem)",
+      "'trunk' comes after 'pulmonary_trunk' so the celiac trunk still reads as the artery it is."
+    ],
     "colors": [
-      ["vein", "#5b6e9a"],
-      ["vena_cava", "#5b6e9a"],
+      ["pulmonary_vein", "#a8323c"],
       ["pulmonary_artery", "#5b6e9a"],
-      ["artery", "#a8323c"],
+      ["pulmonary_trunk", "#5b6e9a"],
+      ["coronary_sinus", "#5b6e9a"],
+      ["vena_cava", "#5b6e9a"],
+      ["vein", "#5b6e9a"],
       ["aorta", "#a8323c"],
+      ["artery", "#a8323c"],
+      ["trunk", "#a8323c"],
       ["default", "#a8323c"]
     ]
   }
