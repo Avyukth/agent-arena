@@ -314,6 +314,24 @@ Exactly what was dissected, and how. Claude Code is the one caveat row: no publi
 
 Method for every "source" row: the repository at the listed commit, read by parallel dissection agents (eight per harness for the original field; five organ-cluster agents for Grok Build, whose checkout is a synced monorepo snapshot — commit 07b2f71, in-tree SOURCE_REV 956313d4, snapshot 2026-08-24) and then adversarially re-verified against that same source.
 
+### 6.1 3D organ geometry
+
+The organ meshes on the 3D page are **not** our own modelling. They come from the **Human
+Reference Atlas** (HuBMAP Consortium) 3D Reference Object Library, sculpted from the National
+Library of Medicine's **Visible Human Project** cryosection data and expert-reviewed. We select
+named anatomical parts, colour them, and decimate them to a web triangle budget; the anatomy
+itself is theirs.
+
+> 3D organ models from the Human Reference Atlas (HuBMAP Consortium), derived from the National
+> Library of Medicine's Visible Human Project. Used under [CC-BY
+> 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+This attribution is a licence condition, not a courtesy, and must appear on any published page
+carrying the meshes.
+
+Where the atlas has no model — it has no full skeleton, no hands, no thyroid gland and no
+stomach — the geometry is ours, built procedurally, and is marked as such in the build notes.
+
 ---
 
 *Every claim above is drawn from nine dissection records — claude-code.json, codex.json, deepseek-harness.json, grok.md, hermes-agent.json, kimi-cli.json, oh-my-pi.json, opencode.json, pi.json — each dated August 2026. Those records are **not** in this repository; they live alongside it in `harness-exploration/anatomy/`. The tables in this file are the only in-repo record of the dissection; see §6 for the exact ref behind each one.*

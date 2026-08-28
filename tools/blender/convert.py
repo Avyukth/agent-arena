@@ -23,7 +23,17 @@ REF_DIR = argv[2] if len(argv) > 2 else os.path.expanduser(
     "~/Documents/Projects/Rust/mouchak/harness-exploration/anatomy/refmodels")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RECIPES = json.load(open(os.path.join(HERE, "organs.json")))
+# One recipe file per organ, not one shared file. Several agents build organs in parallel and a
+# single organs.json made every one of them edit the same file; per-organ files remove the
+# merge conflict entirely.
+RECIPE_DIR = os.path.join(HERE, "recipes")
+
+
+def load_recipe(organ):
+    path = os.path.join(RECIPE_DIR, f"{organ}.json")
+    if not os.path.exists(path):
+        raise SystemExit(f"[convert] no recipe at {path}")
+    return json.load(open(path))
 
 
 def hex_to_linear(h):
@@ -63,20 +73,22 @@ def pick_color(name, rules):
 
 
 def build(organ):
-    r = RECIPES[organ]
-    srcs = r["src"]
-    if isinstance(srcs, str):
-        srcs = [srcs]
+    r = load_recipe(organ)
+    # "src" may be one filename or a list. Several organs on the page are anatomically more than
+    # one reference model -- digestive is small plus large intestine, nervous is brain plus cord,
+    # immune is spleen plus thymus plus nodes -- and because every HRA model is registered to the
+    # same body frame, importing them together already places them correctly relative to one
+    # another. No repositioning required, and none should be added.
+    srcs = r["src"] if isinstance(r["src"], list) else [r["src"]]
     budget = r.get("budget", 9000)
     rules = [tuple(c) for c in r["colors"]]
 
     clear()
     for s in srcs:
-        path = os.path.join(REF_DIR, s)
-        bpy.ops.import_scene.gltf(filepath=os.path.abspath(path))
-        print(f"[convert] {organ}: imported {s}")
+        bpy.ops.import_scene.gltf(filepath=os.path.abspath(os.path.join(REF_DIR, s)))
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-    print(f"[convert] {organ}: imported {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+    print(f"[convert] {organ}: imported {len(meshes)} parts from {len(srcs)} model(s), "
+          f"{sum(tris(o) for o in meshes)} tris")
 
     inc, exc = r.get("include"), r.get("exclude", [])
     if inc:

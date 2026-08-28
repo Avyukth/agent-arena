@@ -1,0 +1,31 @@
+{
+  "src": "VH_M_Lung.glb",
+  "budget": 12000,
+  "_note2": "The airway tree is ~250k of this model's 288k triangles, so a global decimate spends the budget on bronchi and leaves the lobes visibly faceted. Dropping the distal bronchial cartilage -- 63k triangles of tiny rings that decimate into noise anyway -- gives the parenchyma its budget back. Tracheal cartilage stays: those rings read on the trachea.",
+  "exclude": [
+    "bronchial_cartilage"
+  ],
+  "_note": "Order matters: 'bronchopulmonary_segment' is lung parenchyma, not bronchus, so it must be matched before the bare 'bronch' rule that colours the airway tree.",
+  "colors": [
+    [
+      "hilum",
+      "#9a5f6b"
+    ],
+    [
+      "bronchopulmonary",
+      "#d99aa4"
+    ],
+    [
+      "bronch",
+      "#e0d3bd"
+    ],
+    [
+      "trachea",
+      "#e0d3bd"
+    ],
+    [
+      "default",
+      "#d99aa4"
+    ]
+  ]
+}
