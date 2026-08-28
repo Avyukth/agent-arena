@@ -334,3 +334,25 @@ two page loads are identical by construction.
 **Loading**: `GLTFLoader` + `DRACOLoader` must be vendored (orchestrator task) and the decoder
 served from our own origin. Organ load is async — the boot sequence must handle it without
 breaking the opening sequence or the `?test=1` determinism hook.
+
+### 12.12 VISUAL REFERENCE — Anatomy Atelier
+
+Target style: **https://anatomyatelier.vercel.app/** — stylized-illustrative, not photoreal.
+Five rules, taken from studying their heart render:
+
+1. **Organs are multi-coloured.** Their heart shows four distinct material zones in one organ:
+   myocardium dusty rose `#c98b85`, great vessels pale blue-grey `#9b93b8`, fat pads/auricles
+   cream `#e8dcc8`, coronary vessels deep maroon `#6b3a4e`. A single flat colour per organ is
+   the main reason primitive organs read as blobs. Bake per-part colour (vertex colours or
+   named parts) into every exported glb.
+2. **Surface vessel detail carries recognition.** The coronary tree running across their heart
+   says "organ, not rock" before the viewer even registers the chambers. Add the equivalent per
+   organ — hilar vessels on lungs and kidneys, portal vessels on the liver.
+3. **Matte-to-satin finish**, closer to soft clay or wax than wet meat. High roughness, minimal
+   specular, subtle sheen, faint warm emissive as cheap fake-SSS. A strong clearcoat reads as
+   plastic.
+4. **Muted, desaturated palette** — no saturated primary red; medical-illustration plate, not
+   raw meat.
+5. **Soft even light.** Their background is cream and ours is `#0a0a0f`, so we adapt: keep the
+   diffuse key, raise the fill so organs do not go muddy against black, add a rim to separate
+   the silhouette. Do **not** compensate for the dark ground by raising saturation or contrast.
