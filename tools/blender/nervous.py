@@ -24,10 +24,13 @@ from neuro_lib import (
 )
 
 TRI_BUDGET = 5500
-CORD = hex_rgb(0xEFE8C8)
-NERVE = hex_rgb(0xE9DA96)
-ROOT = hex_rgb(0xE6D8A0)
-CAUDA = hex_rgb(0xEDE6C4)
+# Atelier-muted zones: ivory cord, dusty yellow nerves, warmer roots, maroon artery.
+CORD = hex_rgb(0xEFE6D8)       # ivory white-matter
+NERVE = hex_rgb(0xE2D09A)      # dusty cream-yellow
+ROOT = hex_rgb(0xD4C4A8)       # warmer khaki at the ladder
+CAUDA = hex_rgb(0xF2EADC)      # paler ivory splay
+SCIATIC = hex_rgb(0xD9C48A)    # slightly deeper yellow on the thick trunks
+ARTERY = hex_rgb(0x6B3A4E)     # anterior spinal — the surface-vessel cue
 
 
 def spine_point(y):
@@ -100,6 +103,14 @@ def build_cord(bm, layer):
             p.z += ( -5.4 - p.z) * (f * f)
     radii = [cord_radius(p.y) for p in pts]
     add_loft(bm, layer, pts, radii, sides=8, color=CORD, cap=True)
+    # Anterior spinal artery: a raised maroon thread down the front of the cord.
+    art = []
+    y = 12.4
+    while y >= -26.4:
+        p = spine_point(y)
+        art.append(Vector((0.0, p.y, p.z + 0.62)))
+        y -= 1.8
+    add_loft(bm, layer, art, [0.16] * len(art), sides=5, color=ARTERY, cap=True)
     return pts
 
 
@@ -281,7 +292,7 @@ def build_sciatic(bm, layer):
         knee = Vector((side * 9.0, -93.0, -5.0))
         add_loft(
             bm, layer, [exit_pelvis, mid_thigh, knee],
-            [0.38, 0.34, 0.28], sides=6, color=NERVE, cap=True,
+            [0.38, 0.34, 0.28], sides=6, color=SCIATIC, cap=True,
         )
         # Fork at the knee into tibial (posterior) and common peroneal (lateral).
         foot_tib = Vector((side * 8.4, -126.0, -3.6))
@@ -289,12 +300,12 @@ def build_sciatic(bm, layer):
         add_loft(
             bm, layer,
             [knee, Vector((side * 8.6, -110.0, -4.4)), foot_tib],
-            [0.18, 0.15, 0.11], sides=5, color=NERVE, cap=True,
+            [0.18, 0.15, 0.11], sides=5, color=SCIATIC, cap=True,
         )
         add_loft(
             bm, layer,
             [knee, Vector((side * 10.4, -108.0, -3.2)), foot_per],
-            [0.16, 0.13, 0.10], sides=5, color=NERVE, cap=True,
+            [0.16, 0.13, 0.10], sides=5, color=SCIATIC, cap=True,
         )
 
 
