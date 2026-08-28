@@ -1,0 +1,44 @@
+{
+  "src": "VH_M_Blood_Vasculature.glb",
+  "budget": 12000,
+
+  "_note_exclude": [
+    "104 vessels, 359,592 triangles. 96,060 of them -- 27 percent -- are the orbital and",
+    "retinal vessels behind the eyes: ophthalmic arteries 18,432 each, superior ophthalmic",
+    "veins 13,080 each, plus the inferior ophthalmic and central retinal pairs. They are",
+    "millimetre-scale, sub-pixel at page scale, and buried inside the skull where the brain",
+    "organ sits. Dropping them is trap 2 from the README applied here: it is what leaves the",
+    "coronary tree enough budget to survive a global decimate. Note 'opthalmic' is spelled",
+    "without the h in this model's artery names -- both spellings are matched deliberately."
+  ],
+  "exclude": ["ophthalmic", "opthalmic", "retinal"],
+
+  "_note_colors": [
+    "Arteries red, veins blue-grey per illustration convention -- but the convention follows",
+    "the BLOOD, not the vessel name, and four groups here break the naive reading. Rules are",
+    "ordered specific-first because pick_color returns the first pattern FOUND IN the name:",
+    "",
+    "  pulmonary_vein_*   oxygenated   -> red   (4 parts; 'vein' alone would have made them blue)",
+    "  pulmonary_artery_* deoxygenated -> blue  (2 parts)",
+    "  pulmonary_trunk    deoxygenated -> blue  (1 part; matches neither 'artery' nor 'vein',",
+    "                                            so with no rule of its own it fell through to",
+    "                                            the red default)",
+    "  coronary_sinus     a vein       -> blue  (1 part; same fall-through problem)",
+    "",
+    "'trunk' sits after 'pulmonary_trunk' so the celiac trunk still reads as the artery it is.",
+    "tools/blender/colouraudit.py checks these four by name and fails loudly if a reorder",
+    "breaks one -- the printed tally cannot show it, because a wrong assignment still counts."
+  ],
+  "colors": [
+    ["pulmonary_vein", "#a8323c"],
+    ["pulmonary_artery", "#5b6e9a"],
+    ["pulmonary_trunk", "#5b6e9a"],
+    ["coronary_sinus", "#5b6e9a"],
+    ["vena_cava", "#5b6e9a"],
+    ["vein", "#5b6e9a"],
+    ["aorta", "#a8323c"],
+    ["artery", "#a8323c"],
+    ["trunk", "#a8323c"],
+    ["default", "#a8323c"]
+  ]
+}

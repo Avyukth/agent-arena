@@ -13,7 +13,7 @@ break the naive rule are exactly the ones a count cannot show:
   pulmonary trunk  -> blue (the main pulmonary artery)
   coronary sinus   -> blue (a vein, despite the name)
 
-Run: python3 tools/blender/colouraudit.py <organ> [parts.txt]
+Run: python3 tools/blender/colouraudit.py <organ> [parts.txt]   (reads recipes/<organ>.json)
 where parts.txt is one part name per line (from inspect/dump). With no file it reads stdin.
 """
 import json
@@ -21,7 +21,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RECIPES = json.load(open(os.path.join(HERE, "organs.json")))
+RECIPE_DIR = os.path.join(HERE, "recipes")
 
 # Parts whose correct colour is NOT what the plain artery/vein reading of the name implies.
 # Checked explicitly so a future rule reorder that breaks one of them fails loudly here.
@@ -48,7 +48,7 @@ def pick_color(name, rules):
 
 
 def main(organ, lines):
-    recipe = RECIPES[organ]
+    recipe = json.load(open(os.path.join(RECIPE_DIR, f"{organ}.json")))
     rules = [tuple(c) for c in recipe["colors"]]
     inc = recipe.get("include")
     exc = recipe.get("exclude", [])

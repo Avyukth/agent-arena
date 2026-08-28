@@ -1,0 +1,33 @@
+{
+  "src": "Allen_M_Brain.glb",
+  "_note": "Keep only what is visible from outside: the 66 named gyri give real sulci between them, plus cerebellum and brainstem. Deep nuclei and white matter are hidden inside and would only eat budget.",
+  "include": [
+    "gyrus",
+    "cerebell",
+    "hemisphere_of_cerebellum",
+    "pons",
+    "medulla_oblongata",
+    "cuneus",
+    "operculum",
+    "pole"
+  ],
+  "budget": 14000,
+  "colors": [
+    [
+      "cerebell",
+      "#c69a94"
+    ],
+    [
+      "pons",
+      "#c8b5a0"
+    ],
+    [
+      "medulla",
+      "#c8b5a0"
+    ],
+    [
+      "default",
+      "#d9b3ae"
+    ]
+  ]
+}
