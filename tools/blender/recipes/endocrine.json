@@ -1,16 +1,14 @@
 {
-  "src": ["VH_M_Pancreas.glb", "VH_M_Kidney_L.glb", "VH_M_Kidney_R.glb"],
+  "src": "VH_M_Pancreas.glb",
   "budget": 10000,
-  "_note": "HRA has NO thyroid gland and NO adrenal on either kidney (checked: adrenal keyword 0 hits on L and R). Pyramid/papilla are medulla — paler, matched before cortex. Do not report thyroid_cartilage as a thyroid; it is not in these sources.",
+  "_note": "Kidneys belong to memory, not endocrine — this file is pancreas only so the tadpole silhouette keeps the triangle budget. HRA and BodyParts3D have no thyroid gland (arteries and sternothyroid muscle only; BUILD-NOTES 12.13). Adrenals exist in BP3D (FJ3129/FJ3130) but wait for registration — do not register here.",
   "colors": [
-    ["pyramid", "#c4786e"],
-    ["papilla", "#d09080"],
-    ["hilum", "#d4a090"],
-    ["capsule", "#8a3838"],
-    ["column", "#9a4040"],
-    ["cortex", "#7a2828"],
     ["uncinate", "#d4b47a"],
+    ["tail", "#dcc07a"],
+    ["head", "#e8c990"],
+    ["neck", "#e8c990"],
+    ["body", "#e8c990"],
     ["pancreas", "#e8c990"],
-    ["default", "#8a3030"]
+    ["default", "#e8c990"]
   ]
 }
