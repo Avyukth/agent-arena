@@ -3,3 +3,6 @@
 
 # NTM agent worktrees (nested checkouts — never commit these)
 .ntm/
+
+# organ build renders (vision-in-the-loop scratch, never committed)
+.renders/
