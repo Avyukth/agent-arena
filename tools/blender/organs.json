@@ -68,6 +68,20 @@
     ]
   },
 
+  "digestive": {
+    "src": "SBU_M_Intestine_Large.glb",
+    "budget": 6500,
+    "_note": "convert.py takes a single src. Large intestine (34.2k tris, 10 parts) is slightly larger than small (33.5k). This recipe is the colon frame: caecum, appendix, colon, rectum. Small-bowel coils (VH_M_Small_Intestine.glb) and stomach are NOT in this file — HRA has no stomach at all. Do not fake either.",
+    "colors": [
+      ["appendix", "#d4a07a"],
+      ["ileocecal", "#c8b090"],
+      ["rectum", "#b05648"],
+      ["caecum", "#c46a52"],
+      ["colon", "#c47a5a"],
+      ["default", "#c47a5a"]
+    ]
+  },
+
   "vasculature": {
     "src": "VH_M_Blood_Vasculature.glb",
     "budget": 12000,
