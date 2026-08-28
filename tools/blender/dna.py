@@ -23,7 +23,8 @@ from neuro_lib import (
 )
 import bmesh
 
-# Diagrammatic size: ~28 cm tall teaching helix parked behind the thoracic spine.
+# Diagrammatic size: ~28 cm tall teaching helix. Long axis is vertical (glTF +y)
+# so the page camera at (0, 0.3, 4.2) sees the twist, not a stack of discs.
 TURNS = 8.0
 BP_PER_TURN = 10.5
 PITCH = 3.40          # cm / turn  (B-DNA 3.4 nm)
@@ -55,12 +56,18 @@ def base_color(b):
 
 
 def helix_point(s, theta0):
-    """Right-handed helix about +y. s is arc parameter in turns (0 at the bottom).
-    (cos t, s*pitch, sin t) is right-handed in (x, y, z)."""
+    """Right-handed helix about +z (Blender Z-up).
+
+    Originally authored along +y. `export_yup` maps blender (x, y, z) → glTF (x, z, −y),
+    so a +y helix landed on glTF Z (anterior–posterior). The page camera at (0, 0.3, 4.2)
+    then looked straight down the axis and the molecule read as a stack of discs.
+    This is the same winding rotated +90° about X: long axis → +z → glTF +y (vertical),
+    so a viewer facing the body sees the twist.
+    """
     t = s * math.tau
     ang = t + theta0
-    y = s * PITCH
-    return Vector((RADIUS * math.cos(ang), y, RADIUS * math.sin(ang)))
+    z = s * PITCH
+    return Vector((RADIUS * math.cos(ang), -RADIUS * math.sin(ang), z))
 
 
 def main():
@@ -100,13 +107,13 @@ def main():
 
     # Base-pair rungs. Each rung joins the two backbones at the same s, offset inward
     # so they sit between the sugars rather than spanning outside the helix.
-    up = Vector((0.0, 1.0, 0.0))
+    up = Vector((0.0, 0.0, 1.0))
     for k in range(n_bp):
         s = TURNS * k / n_bp
         p0 = helix_point(s, 0.0)
         p1 = helix_point(s, MINOR_ANGLE)
         # Pull both ends slightly toward the axis so the rung is a chord inside the tubes.
-        axis_pt = Vector((0.0, s * PITCH, 0.0))
+        axis_pt = Vector((0.0, 0.0, s * PITCH))
         a = p0.lerp(axis_pt, 0.22)
         b = p1.lerp(axis_pt, 0.22)
         bname = base_at(k)
@@ -119,10 +126,11 @@ def main():
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj = mesh_from_bm(bm, "dna")
-    # Centre the helix on the thoracic spine, behind the canal (z ≈ −12).
-    # Local y runs 0..TURNS*PITCH; shift so the midpoint sits at y = −10 cm.
-    mid_y = (TURNS * PITCH) * 0.5
-    obj.location = (0.0, -10.0 - mid_y, -12.2)
+    # Origin-centred: LAYOUT.dna.pos [0, 0.07, -0.29] is the page placement (behind
+    # the thorax). A baked body-frame offset here used to put the long axis on AP
+    # after yup, which is exactly the camera-angle accident this rotation fixes.
+    mid_z = (TURNS * PITCH) * 0.5
+    obj.location = (0.0, 0.0, -mid_z)
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
