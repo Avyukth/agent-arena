@@ -1,247 +1,164 @@
 /**
- * organload.js — OWNER: cod-E.  Loads the exported HRA organ .glb files and hands them to the
- * scene.
+ * organload.js — OWNER: cod-E. Loads the exported HRA organ .glb files for js/organs.js.
+ * No state but the load cache, no clocks, no Math.random, no RAF.
  *
- * Responsibility: turn a manifest of organ ids -> .glb urls into `BufferGeometry` in the page's
- * body frame, from OUR OWN ORIGIN, with a synchronous placeholder available the instant the
- * page asks so nothing waits on the network. No state beyond the load cache, no clocks, no
- * `Math.random`, no RAF — `tools/check.mjs` runs 21 steps byte-identical across two fresh
- * loads and the load path must not be what breaks that.
+ * Geometry is decimated from the Human Reference Atlas (HuBMAP) by tools/blender/convert.py.
+ * The CC-BY 4.0 credit is a licence CONDITION: rendered by the #credit footer in
+ * anatomy3d.html, word-for-word identical to ANATOMY.md 6.1.
  *
- * SOURCE OF THE GEOMETRY. Organs are no longer modelled procedurally; they are decimated from
- * the Human Reference Atlas (HuBMAP) 3D Reference Object Library, sculpted from NLM Visible
- * Human cryosection data. See `ATTRIBUTION` at the bottom of this file — CC-BY 4.0 REQUIRES
- * that credit appear on the page, and at the time of writing it does not.
+ * THREE THINGS THAT BITE:
+ * 1. COLOUR IS IN COLOR_0, AND BOTH DIRECTIONS BITE. Per-part colour ships as a vertex
+ *    attribute (the heart has five zones). A material WITHOUT vertexColors ignores it and
+ *    renders the organ in material.color — white. A material WITH it over a geometry that has
+ *    no colour attribute renders black. So: use tissueMaterial(), and this module synthesises
+ *    a white COLOR_0 for anything arriving without one. record.colorZones catches a silently
+ *    lost per-part bake (1 zone = flat blob).
+ * 2. ONE BODY FRAME. Every HRA model is registered to it and export_yup already lands them in
+ *    the page's +x left / +y up / +z front convention, so relative placement is correct and
+ *    free. Only the uniform offsetY/scale are applied. Never move one organ alone.
+ * 3. FINISH IS GLOSSY AND SATURATED, not matte. An earlier direction said otherwise; withdrawn.
  *
- * ── THREE THINGS THAT WILL BITE WHOEVER WIRES THIS UP ────────────────────────────────────────
+ * FRAMING. The assembled body is exactly 1.83 units tall (skin.glb spans y -0.915..+0.915),
+ * centred at y = 0, against the retired procedural body's 2.27 and a camera that sees 3.481 —
+ * so organs.js applies 2.27/1.83 = 1.24 as BODY_FIT. The models' own mid-body origin is what
+ * the page wants: origin-at-the-sternal-notch would centre the body at -0.605 against a camera
+ * looking at +0.15 and drop the legs off frame. BODY_Y_OFFSET is kept for anyone who wants the
+ * page's declared convention; the assembly passes offsetY 0.
  *
- * 1. PER-PART COLOUR LIVES IN COLOR_0, SO THE MATERIAL MUST OPT IN.
- *    Every organ carries its per-part colour as a COLOR_0 vertex attribute — the heart alone
- *    has five (ventricle, septum, atrium, papillary, valve). A material WITHOUT
- *    `vertexColors: true` ignores all of it and renders the organ in `material.color`, i.e.
- *    white by default. Use `tissueMaterial()` below, or set the flag yourself.
- *    The reverse also bites: `vertexColors: true` against a geometry with NO colour attribute
- *    renders black. This module therefore SYNTHESISES a white COLOR_0 for any organ that
- *    arrives without one, so a vertex-colour material is always safe. `record.vertexColors`
- *    reports whether the colour was real or synthesised.
- *
- * 2. ONE BODY FRAME, ONE OFFSET, NO PER-ORGAN REPOSITIONING.
- *    Every HRA model is registered to the same body frame (1.83 m male, origin at mid-body),
- *    and `export_yup=True` already lands them in the page's +x left / +y up / +z front
- *    convention. Relative placement between organs is therefore correct and free. All that
- *    separates them from the page's sternal-notch origin is ONE constant height offset,
- *    `BODY_Y_OFFSET`, applied here in exactly one place.
- *    Do NOT reposition organs individually, and do NOT apply the hand-curated per-organ
- *    coordinates from ANATOMY-REFERENCE.md — those are retired for anything HRA-sourced.
- *    Moving organs one at a time destroys the only thing this pipeline gives away for nothing.
- *
- * 3. SURFACE FINISH IS GLOSSY AND SATURATED.
- *    Wet specular, strong clearcoat, saturated reds and purples. An earlier direction called
- *    for matte and desaturated; that was withdrawn. `tissueMaterial()` encodes the correct one.
- *
- * ── THE ASYNC PROBLEM ────────────────────────────────────────────────────────────────────────
- * Organ load is async but the opening sequence and the `?test=1` determinism hook are not
- * allowed to break while it runs, so there are two entry points:
- *
- *   placeholders(THREE, manifest)   -> synchronous. A record for every organ in the manifest,
- *                                      ready to build meshes from on the very first frame.
- *   loadOrgans(THREE, manifest, {onOrgan})
- *                                   -> Promise of the real records; `onOrgan` fires per organ
- *                                      as it arrives so the page swaps them in one at a time.
- *
- * DETERMINISM: `loadOrgans` resolves its map in MANIFEST ORDER regardless of which glb arrives
- * first, and every geometry is a fixed committed file, so two page loads produce identical
- * geometry by construction. `onOrgan` necessarily fires in arrival order — a `?test=1` run
- * should `await ready()` before snapshotting, and is then looking at the same meshes every run.
+ * DETERMINISM. loadOrgans resolves in MANIFEST order however the network reorders arrivals.
+ * Positions must never come from a loaded bounding box — see the note in organs.js.
  *
  * @typedef {object} OrganRecord
- * @property {string} id                organ id, as keyed in the manifest
- * @property {object} geometry          THREE.BufferGeometry, page body frame, metres
- * @property {boolean} placeholder      true while this is the stand-in, false once the glb landed
- * @property {number[]} center          bounding-box centre [x, y, z]
- * @property {number[]} size            bounding-box size [w, h, d]
- * @property {number} triangles         indexed triangle count
- * @property {boolean} vertexColors     true if the file carried COLOR_0; false if synthesised
- * @property {number} colorZones        distinct COLOR_0 values found (1 = flat, >1 = per-part)
- * @property {string|null} url          resolved glb url, or null for a bare placeholder
- * @property {Error|null} error         set if the glb failed to load and the placeholder stands
+ * @property {string} id
+ * @property {object} geometry       BufferGeometry, body frame, metres
+ * @property {boolean} placeholder   true until the real glb lands
+ * @property {number[]} center       bounding-box centre [x,y,z]
+ * @property {number[]} size         bounding-box size [w,h,d]
+ * @property {number} triangles
+ * @property {boolean} vertexColors  false if COLOR_0 was synthesised rather than baked
+ * @property {number} colorZones     distinct COLOR_0 values (1 = flat, so the bake was lost)
+ * @property {string|null} url
+ * @property {Error|null} error      set when the glb failed and the placeholder stands
  */
 
-/** Scene units per centimetre. 1 scene unit = 1 metre, matching the HRA models' own units. */
+/** Scene units per centimetre. 1 unit = 1 metre, matching the HRA models. */
 export const CM = 0.01;
 
-/**
- * The single constant that moves the HRA body frame onto the page's sternal-notch origin.
- *
- * Derivation: the HRA reference body is 1.83 m with its origin at mid-body height, so mid-body
- * sits 0.915 m above the feet. On the page's landmark table the top of the head is +0.31 m
- * above the sternal notch, which puts the feet at −1.52 m and mid-body at −0.605 m.
- *
- * Checked against three built organs rather than trusted: with this offset the brain centre
- * lands at +0.225 (landmark table says +0.22), the lungs at −0.062 (says −0.08) and the heart
- * at −0.129 (says −0.11). Three independent landmarks agreeing to a few centimetres is what
- * makes this a measurement and not a guess.
- */
+/** HRA mid-body origin -> the page's sternal-notch origin. Derived from the 1.83 m body and
+ *  the landmark table, then checked: brain +22.5 cm (table +22), lungs -6.2 (-8), heart -12.9
+ *  (-11). The assembly does not use it. */
 export const BODY_Y_OFFSET = -0.605;
 
-/**
- * Page organ id -> glb. The page registry (`ORGANS` in scene.js) is the source of ids; a file
- * that does not exist yet degrades to a placeholder rather than breaking the page, so this list
- * can stay ahead of the builds. Where an organ's file is named differently from its page id —
- * the page's `nervous` and `memory` are cut from `brain` and `hippocampus` — the orchestrator
- * passes its own manifest rather than this one.
- */
-export const DEFAULT_MANIFEST = Object.freeze({
-  skeleton: 'assets/organs/skeleton.glb',
-  heart: 'assets/organs/heart.glb',
-  lungs: 'assets/organs/lungs.glb',
-  liver: 'assets/organs/liver.glb',
-  hands: 'assets/organs/hands.glb',
-  digestive: 'assets/organs/digestive.glb',
-  nervous: 'assets/organs/nervous.glb',
-  immune: 'assets/organs/immune.glb',
-  memory: 'assets/organs/memory.glb',
-  reproductive: 'assets/organs/reproductive.glb',
-  endocrine: 'assets/organs/endocrine.glb',
-  skin: 'assets/organs/skin.glb',
-  dna: 'assets/organs/dna.glb',
-});
-
-/**
- * Placeholder footprints, in centimetres, in the page frame — MEASURED from the exported glbs,
- * not authored from an anatomy table. A placeholder that matches the real organ's footprint
- * means a swap-in changes an organ's SHAPE and nothing else: no pop, no re-layout, label
- * anchors stay put.
- *
- * To extend: serve the repo and open `/tools/organload-check.html`, which prints each loaded
- * organ's measured size and centre in exactly this form. Organs absent here get a neutral blob
- * at the body origin, which is correct-but-dull rather than wrong.
- */
+/** Footprints in cm, MEASURED from the committed glbs, not authored from an anatomy table.
+ *  `/tools/organload-check.html` prints new ones in exactly this form. */
 export const MEASURED_BOUNDS = Object.freeze({
-  brain: { at: [0.0, 22.5, -0.1], box: [13.6, 14.6, 16.7] },
-  heart: { at: [1.9, -12.9, 3.8], box: [12.4, 10.6, 10.5] },
-  lungs: { at: [0.5, -6.2, 0.3], box: [25.9, 31.5, 19.0] },
+  brain: { at: [0, 83, -0.1], box: [13.6, 14.6, 16.7] },
+  digestive: { at: [1.3, 18.6, 2.7], box: [26, 45.1, 22.5] },
+  dna: { at: [0, -12.2, 9.9], box: [3.1, 3.1, 27.9] },
+  endocrine: { at: [1.6, -4.4, -2.2], box: [16.8, 51.4, 15.2] },
+  hands: { at: [0, -37.8, 0.9], box: [60.8, 78.2, 11.1] },
+  heart: { at: [1.9, 47.6, 3.8], box: [12.4, 10.6, 10.5] },
+  hippocampus: { at: [0, 0.6, -19.4], box: [9.9, 6, 5.4] },
+  immune: { at: [-0.1, -26.4, -2.2], box: [40.7, 72.3, 15.8] },
+  liver: { at: [-3.8, 36.7, 1.4], box: [18.9, 17.2, 19.7] },
+  lungs: { at: [0.5, 54.3, 0.2], box: [25.9, 31.5, 19] },
+  nervous: { at: [0, 59.3, -0.1], box: [13.6, 61.8, 16.7] },
+  reproductive: { at: [0.4, 2.7, 0.6], box: [8.3, 7.1, 9.7] },
+  skeleton: { at: [0, -21.1, -1.6], box: [38.4, 69.6, 21.7] },
+  skin: { at: [0, 0, -0.3], box: [104.7, 183, 31.7] },
+  vasculature: { at: [0.6, 32, 0], box: [23.6, 72.6, 18.2] },
 });
 
-const FALLBACK_BOUNDS = { at: [0, -10, 0], box: [10, 10, 10] };
+const FALLBACK = { at: [0, 0, 0], box: [10, 10, 10] };
 
-/** `url|offset` -> {promise, settled}. Keyed by resolved url AND offset, so two callers asking
- *  for different body offsets cannot silently receive each other's geometry. */
+/** `url|offset|scale` -> {promise, settled}: keyed by both transforms, so callers wanting
+ *  different framing cannot silently receive each other's geometry. */
 const cache = new Map();
-/** In-flight loads, so `ready()` can be awaited without holding the caller's promise. */
 const inflight = new Set();
-
 let loaderPromise = null;
-let gltfLoader = null;
 let dracoLoader = null;
 
-/** Where our vendored decoder and assets live, relative to THIS MODULE — never a CDN. */
+/** Vendored decoder and assets, resolved relative to THIS MODULE — never a CDN. */
 const SITE_ROOT = new URL('../', import.meta.url);
 const DRACO_PATH = new URL('vendor/draco/', SITE_ROOT).href;
 
-function resolveUrl(url) {
-  return new URL(url, SITE_ROOT).href;
-}
-
-/** A manifest value may be a bare url string, or `{url, at, box}` overriding the footprint. */
+/** A manifest value may be a url string or `{url, at, box}` overriding the footprint. */
 function resolveEntry(id, value) {
-  const entry = typeof value === 'string' ? { url: value } : (value || {});
-  const bounds = MEASURED_BOUNDS[id] || FALLBACK_BOUNDS;
+  const e = typeof value === 'string' ? { url: value } : (value || {});
+  const b = MEASURED_BOUNDS[id] || FALLBACK;
   return {
-    url: entry.url ? resolveUrl(entry.url) : null,
-    at: entry.at || bounds.at,
-    box: entry.box || bounds.box,
+    url: e.url ? new URL(e.url, SITE_ROOT).href : null,
+    at: e.at || b.at,
+    box: e.box || b.box,
   };
 }
 
-/* ---------------------------------------------------------------------------------- material */
-
-/**
- * The tissue material archetype. Glossy and saturated: wet specular, a strong clearcoat for the
- * serous film, and a faint warm emissive standing in for subsurface scattering.
- *
- * `vertexColors: true` is the point of this function — without it every organ renders in
- * `color` (white) and all the baked per-part colour is thrown away.
- *
- * `transmission` is deliberately absent: any nonzero value makes the renderer render the whole
- * scene into an extra framebuffer every frame (BUILD-NOTES 12.9).
- *
- * @param {object} THREE
- * @param {object} [overrides] merged over the archetype
- */
+/** Glossy, saturated tissue: wet specular, clearcoat for the serous film, warm emissive as
+ *  cheap SSS. `vertexColors` is the point of it. No `transmission` — any nonzero value costs
+ *  an extra full scene render every frame (BUILD-NOTES 12.9). */
 export function tissueMaterial(THREE, overrides = {}) {
   return new THREE.MeshPhysicalMaterial({
     vertexColors: true,
-    color: 0xffffff,          // multiplies COLOR_0; keep white or the bake is tinted
-    roughness: 0.34,          // wet, not matte
+    color: 0xffffff,            // multiplies COLOR_0; keep white or the bake is tinted
+    roughness: 0.34,
     metalness: 0.0,
-    clearcoat: 0.85,          // the glossy serous film — the whole look
+    clearcoat: 0.85,
     clearcoatRoughness: 0.12,
     sheen: 0.25,
     sheenColor: new THREE.Color(0xff8f7a),
     sheenRoughness: 0.6,
     emissive: new THREE.Color(0x2a0a0c),
-    emissiveIntensity: 0.25,  // shadows glow warm: cheap fake SSS
+    emissiveIntensity: 0.25,
     ...overrides,
   });
 }
 
-/* ------------------------------------------------------------------ synchronous placeholders */
-
-/**
- * A cheap stand-in with the organ's measured footprint: a rounded blob, deliberately low-poly
- * and deliberately NOT organ-shaped — a good-looking placeholder is one somebody leaves in.
- * It carries a flat white COLOR_0 so it can share the vertex-colour material.
- */
-export function placeholderGeometry(THREE, id, bounds) {
-  const b = bounds || MEASURED_BOUNDS[id] || FALLBACK_BOUNDS;
-  const geometry = new THREE.IcosahedronGeometry(0.5, 1);
-  geometry.scale(b.box[0] * CM, b.box[1] * CM, b.box[2] * CM);
-  geometry.translate(b.at[0] * CM, b.at[1] * CM, b.at[2] * CM);
-  whiten(THREE, geometry);
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-/** Give a geometry a flat white COLOR_0 so a `vertexColors: true` material cannot render it
- *  black. Called for placeholders and for any glb that arrives without baked colour. */
+/** Flat white COLOR_0, so a `vertexColors: true` material can never render black. */
 function whiten(THREE, geometry) {
   const n = geometry.getAttribute('position').count;
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
 }
 
-/** How many distinct COLOR_0 values a geometry carries. 1 means the per-part bake was lost —
- *  the failure mode that made every earlier organ read as a single flat blob. */
+/** Distinct COLOR_0 values; 1 means the per-part bake was lost and the organ is a flat blob. */
 function countColorZones(geometry) {
-  const attr = geometry.getAttribute('color');
-  if (!attr) return 0;
+  const a = geometry.getAttribute('color');
+  if (!a) return 0;
   const seen = new Set();
-  for (let i = 0; i < attr.count; i++) {
-    seen.add(`${Math.round(attr.getX(i) * 255)},`
-      + `${Math.round(attr.getY(i) * 255)},${Math.round(attr.getZ(i) * 255)}`);
-    if (seen.size > 64) break;      // enough to prove it is not flat; do not scan 14k verts
+  for (let i = 0; i < a.count && seen.size <= 64; i++) {
+    seen.add(`${Math.round(a.getX(i) * 255)},${Math.round(a.getY(i) * 255)},`
+      + `${Math.round(a.getZ(i) * 255)}`);
   }
   return seen.size;
 }
 
-function recordFromGeometry(THREE, id, geometry, url, placeholder, error, hadColor) {
+/** Deliberately low-poly and NOT organ-shaped — a good-looking placeholder is one somebody
+ *  leaves in. Carries white COLOR_0 so it shares the vertex-colour material. */
+export function placeholderGeometry(THREE, id, bounds) {
+  const b = bounds || MEASURED_BOUNDS[id] || FALLBACK;
+  const g = new THREE.IcosahedronGeometry(0.5, 1);
+  g.scale(b.box[0] * CM, b.box[1] * CM, b.box[2] * CM);
+  g.translate(b.at[0] * CM, b.at[1] * CM, b.at[2] * CM);
+  whiten(THREE, g);
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
+function record(THREE, id, geometry, url, placeholder, error, hadColor) {
   if (!geometry.boundingBox) geometry.computeBoundingBox();
-  const bb = geometry.boundingBox;
   const size = new THREE.Vector3();
   const centre = new THREE.Vector3();
-  bb.getSize(size);
-  bb.getCenter(centre);
+  geometry.boundingBox.getSize(size);
+  geometry.boundingBox.getCenter(centre);
   const index = geometry.getIndex();
-  const position = geometry.getAttribute('position');
-  const triangles = index ? index.count / 3 : (position ? position.count / 3 : 0);
+  const pos = geometry.getAttribute('position');
   return {
     id,
     geometry,
     placeholder,
     center: [centre.x, centre.y, centre.z],
     size: [size.x, size.y, size.z],
-    triangles,
+    triangles: index ? index.count / 3 : (pos ? pos.count / 3 : 0),
     vertexColors: !!hadColor,
     colorZones: countColorZones(geometry),
     url: url || null,
@@ -249,33 +166,21 @@ function recordFromGeometry(THREE, id, geometry, url, placeholder, error, hadCol
   };
 }
 
-/** Synchronous placeholder record for one organ. Safe on the very first frame. */
+/** Synchronous placeholder record. Safe on the very first frame. */
 export function placeholderOrgan(THREE, id, value) {
-  const entry = resolveEntry(id, value);
-  const geometry = placeholderGeometry(THREE, id, entry);
-  return recordFromGeometry(THREE, id, geometry, entry.url, true, null, false);
+  const e = resolveEntry(id, value);
+  return record(THREE, id, placeholderGeometry(THREE, id, e), e.url, true, null, false);
 }
 
-/** Synchronous placeholder records for a whole manifest, in manifest order. */
-export function placeholders(THREE, manifest = DEFAULT_MANIFEST) {
-  const out = {};
-  for (const id of Object.keys(manifest)) out[id] = placeholderOrgan(THREE, id, manifest[id]);
-  return out;
-}
-
-/** Already-loaded record for `id`, or null. A synchronous peek — never triggers a load. */
-export function peek(id, manifest = DEFAULT_MANIFEST, offsetY = BODY_Y_OFFSET) {
-  const entry = resolveEntry(id, manifest[id]);
-  const hit = entry.url && cache.get(`${entry.url}|${offsetY}`);
+/** Already-loaded record for `id`, or null. Never triggers a load. */
+export function peek(id, manifest, offsetY = 0, scale = 1) {
+  const e = resolveEntry(id, manifest[id]);
+  const hit = e.url && cache.get(`${e.url}|${offsetY}|${scale}`);
   return (hit && hit.settled) || null;
 }
 
-/* --------------------------------------------------------------------------------- glb loading */
-
-/**
- * Build the GLTF + Draco loaders once. Imported dynamically so that merely importing this
- * module costs the page nothing: the addons are only parsed when an organ is actually wanted.
- */
+/** Built once, and imported dynamically so importing this module costs the page nothing until
+ *  an organ is actually wanted. */
 function loaders() {
   if (loaderPromise) return loaderPromise;
   loaderPromise = Promise.all([
@@ -283,35 +188,29 @@ function loaders() {
     import('three/addons/loaders/DRACOLoader.js'),
   ]).then(([{ GLTFLoader }, { DRACOLoader }]) => {
     dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath(DRACO_PATH);       // our own origin; see the header note
+    dracoLoader.setDecoderPath(DRACO_PATH);        // our own origin
     dracoLoader.setDecoderConfig({ type: 'wasm' });
-    gltfLoader = new GLTFLoader();
-    gltfLoader.setDRACOLoader(dracoLoader);
-    return gltfLoader;
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(dracoLoader);
+    return loader;
   });
   return loaderPromise;
 }
 
-/**
- * Flatten a loaded glTF scene to one geometry in the file's own frame.
- *
- * `convert.py` joins every part into a single mesh, so this is usually a one-mesh fast path.
- * A file with several meshes or node transforms has to be baked down or the parts land in the
- * wrong places. Attributes are normalised to position/normal/color first: `mergeGeometries`
- * returns null — SILENTLY — when one input carries an attribute another lacks, so we assert.
- */
+/** Flatten a loaded scene to one geometry. convert.py joins every part, so this is normally
+ *  the one-mesh fast path; a multi-mesh file must be baked down by world matrix or its parts
+ *  land in the wrong places. Attributes are normalised first because `mergeGeometries` returns
+ *  null SILENTLY on a mismatched attribute set — hence the assert. */
 async function flattenScene(THREE, scene, id) {
   const meshes = [];
   scene.updateMatrixWorld(true);
-  scene.traverse((node) => { if (node.isMesh && node.geometry) meshes.push(node); });
+  scene.traverse((n) => { if (n.isMesh && n.geometry) meshes.push(n); });
   if (!meshes.length) throw new Error(`organload: ${id} contains no meshes`);
-
   if (meshes.length === 1) {
-    const geometry = meshes[0].geometry;
-    geometry.applyMatrix4(meshes[0].matrixWorld);
-    return geometry;
+    const g = meshes[0].geometry;
+    g.applyMatrix4(meshes[0].matrixWorld);
+    return g;
   }
-
   const anyColor = meshes.some((m) => m.geometry.getAttribute('color'));
   const parts = meshes.map((mesh) => {
     const g = mesh.geometry.clone();
@@ -327,7 +226,6 @@ async function flattenScene(THREE, scene, id) {
     }
     return g;
   });
-
   const { mergeGeometries } = await import('three/addons/utils/BufferGeometryUtils.js');
   const merged = mergeGeometries(parts, false);
   for (const g of parts) g.dispose();
@@ -335,44 +233,39 @@ async function flattenScene(THREE, scene, id) {
   return merged;
 }
 
-/**
- * Load one organ. Cached by resolved url and body offset, so concurrent and repeat callers
- * share one fetch. A failure RESOLVES — it does not reject — to the placeholder with `.error`
- * set, because a missing organ must degrade to a stand-in rather than take the page down.
- *
- * @returns {Promise<OrganRecord>}
- */
-export function loadOrgan(THREE, id, value, offsetY = BODY_Y_OFFSET) {
-  const entry = resolveEntry(id, value);
-  if (!entry.url) return Promise.resolve(placeholderOrgan(THREE, id, value));
-
-  const key = `${entry.url}|${offsetY}`;
+/** Load one organ, cached by url and framing. A failure RESOLVES to the placeholder with
+ *  `.error` set; a missing organ must degrade, not take the page down.
+ *  @returns {Promise<OrganRecord>} */
+export function loadOrgan(THREE, id, value, offsetY = 0, scale = 1) {
+  const e = resolveEntry(id, value);
+  if (!e.url) return Promise.resolve(placeholderOrgan(THREE, id, value));
+  const key = `${e.url}|${offsetY}|${scale}`;
   const hit = cache.get(key);
   if (hit) return hit.promise;
 
   const promise = loaders()
-    .then((loader) => new Promise((resolve, reject) => {
-      loader.load(entry.url, resolve, undefined, reject);
-    }))
+    .then((loader) => new Promise((res, rej) => loader.load(e.url, res, undefined, rej)))
     .then((gltf) => flattenScene(THREE, gltf.scene, id))
     .then((geometry) => {
       const hadColor = !!geometry.getAttribute('color');
-      if (!hadColor) whiten(THREE, geometry);   // never let a vertexColors material go black
-      // THE one repositioning step. Everything else about the HRA frame is already right.
+      if (!hadColor) whiten(THREE, geometry);
+      // The only two transforms, in this order, identical for every organ. Scaling after the
+      // offset would move organs relative to each other and break the shared registration.
+      if (scale !== 1) geometry.scale(scale, scale, scale);
       if (offsetY) geometry.translate(0, offsetY, 0);
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
-      return recordFromGeometry(THREE, id, geometry, entry.url, false, null, hadColor);
+      return record(THREE, id, geometry, e.url, false, null, hadColor);
     })
     .catch((err) => {
       const fallback = placeholderOrgan(THREE, id, value);
       fallback.error = err instanceof Error ? err : new Error(String(err));
       return fallback;
     })
-    .then((record) => {
+    .then((r) => {
       const slot = cache.get(key);
-      if (slot) slot.settled = record;
-      return record;
+      if (slot) slot.settled = r;
+      return r;
     });
 
   cache.set(key, { promise, settled: null });
@@ -381,64 +274,36 @@ export function loadOrgan(THREE, id, value, offsetY = BODY_Y_OFFSET) {
   return promise;
 }
 
-/**
- * Load every organ in the manifest, in parallel.
- *
- * @param {object} THREE
- * @param {Object<string, string|object>} [manifest]
- * @param {{onOrgan?: (record: OrganRecord) => void, offsetY?: number}} [options]
- *        `onOrgan` fires once per organ AS IT ARRIVES so the page can swap each organ in on its
- *        own rather than waiting for the slowest file; it fires in arrival order, while the
- *        resolved map is always in manifest order. `offsetY` overrides `BODY_Y_OFFSET`; pass 0
- *        to get the raw HRA frame.
- * @returns {Promise<Object<string, OrganRecord>>}
- */
-export function loadOrgans(THREE, manifest = DEFAULT_MANIFEST, options = {}) {
+/** Load the whole manifest in parallel. `onOrgan` fires per organ AS IT ARRIVES, in arrival
+ *  order; the resolved map is always in manifest order.
+ *  @returns {Promise<Object<string, OrganRecord>>} */
+export function loadOrgans(THREE, manifest, options = {}) {
   const ids = Object.keys(manifest);
   const onOrgan = typeof options.onOrgan === 'function' ? options.onOrgan : null;
-  const offsetY = options.offsetY === undefined ? BODY_Y_OFFSET : options.offsetY;
-  const jobs = ids.map((id) => loadOrgan(THREE, id, manifest[id], offsetY).then((record) => {
-    if (onOrgan) onOrgan(record);
-    return record;
+  const offsetY = options.offsetY || 0;
+  const scale = options.scale === undefined ? 1 : options.scale;
+  const jobs = ids.map((id) => loadOrgan(THREE, id, manifest[id], offsetY, scale).then((r) => {
+    if (onOrgan) onOrgan(r);
+    return r;
   }));
-  return Promise.all(jobs).then((records) => {
+  return Promise.all(jobs).then((rs) => {
     const out = {};
-    ids.forEach((id, i) => { out[id] = records[i]; });
+    ids.forEach((id, i) => { out[id] = rs[i]; });
     return out;
   });
 }
 
-/**
- * Resolves when every load started so far has settled. This is the hook a `?test=1` run should
- * await before snapshotting: after it, the scene holds the real committed geometry and two runs
- * are identical. Resolves immediately when nothing is in flight.
- */
+/** Resolves when every load started so far has settled. Immediate when nothing is in flight. */
 export function ready() {
   return Promise.all(Array.from(inflight)).then(() => undefined);
 }
 
-/**
- * Drop the cache and release the Draco worker pool. Geometries handed out earlier are NOT
- * disposed — the page owns those once it has built meshes from them.
- */
+/** Drop the cache and release the Draco workers. Geometries already handed out are NOT
+ *  disposed — the page owns those once it has built meshes from them. */
 export function disposeOrganCache() {
   cache.clear();
   inflight.clear();
   if (dracoLoader) dracoLoader.dispose();
   dracoLoader = null;
-  gltfLoader = null;
   loaderPromise = null;
 }
-
-/**
- * CC-BY 4.0 obliges us to credit the source of this geometry wherever it is shown. Nothing in
- * the page currently does. Render this somewhere visible — the About panel or a footer line is
- * enough — and the licence is satisfied.
- */
-export const ATTRIBUTION = Object.freeze({
-  text: 'Anatomical geometry from the Human Reference Atlas (HuBMAP) 3D Reference Object '
-    + 'Library, derived from the NLM Visible Human Project. Licensed CC BY 4.0.',
-  href: 'https://humanatlas.io/',
-  license: 'CC BY 4.0',
-  licenseHref: 'https://creativecommons.org/licenses/by/4.0/',
-});

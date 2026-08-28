@@ -139,6 +139,22 @@ canvas{display:block;width:100%;height:100%;opacity:0;touch-action:pan-y pinch-z
 #panel ul{list-style:none;display:grid;gap:.25rem}
 #fallback{position:absolute;inset:0;z-index:13;display:none;place-items:center;text-align:center;padding:2rem;background:var(--bg)}
 #fallback.on{display:grid}
+/* Source credit for the organ geometry. CC-BY 4.0 is a licence CONDITION, not a courtesy, so
+   this has to be readable without any interaction: it sits above every other layer (z-index
+   beats the nav, the HUD and the panel drawer) and it is pointer-events:none so that being on
+   top of them costs no clicks — only the licence link itself takes the pointer back. */
+#credit{position:fixed;left:0;right:0;bottom:0;z-index:120;padding:.06rem .8rem calc(.06rem + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(8,9,13,.95) 60%,rgba(8,9,13,0));color:var(--muted);font:400 .6rem/1.25 'DM Mono',monospace;text-align:center;text-wrap:balance;pointer-events:none}
+#credit a{color:var(--muted);text-decoration:underline;text-underline-offset:2px;pointer-events:auto}
+#credit a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (hover:hover){#credit a:hover{color:var(--text)}}
+/* Narrow screens: the notice wraps to two lines and the bottom band is already occupied by
+   #hud, so a translucent gradient would smear over the controls. Solid bar instead, so the
+   credit stays legible and the boundary is honest. It still overlaps the HUD's lower edge by
+   ~11px on a phone — clicks are unaffected (pointer-events:none) but it is visible, and the
+   real fix is to shift the whole mobile bottom stack (#hud, .organ-nav, #tour-ui,
+   .compare-dock all key off the same offset) up by this bar's height. That is page-chrome
+   layout, not attribution, so it is left to whoever owns those rules. */
+@media (max-width:760px){#credit{padding:.18rem .5rem calc(.18rem + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid rgba(48,49,68,.7);font-size:.48rem;line-height:1.35}}
 #fallback a{color:var(--accent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (min-width:601px) and (max-width:1180px){
@@ -1077,5 +1093,10 @@ if (TEST) {
   };
 }
 </script>
+
+<footer id="credit">3D organ models from the Human Reference Atlas (HuBMAP Consortium),
+derived from the National Library of Medicine's Visible Human Project. Used under <a
+href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC-BY
+4.0</a>.</footer>
 </body>
 </html>
