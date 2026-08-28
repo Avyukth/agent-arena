@@ -10,7 +10,10 @@ for src in argv:
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     try:
-        bpy.ops.import_scene.gltf(filepath=os.path.abspath(src))
+        if src.lower().endswith(".obj"):
+            bpy.ops.wm.obj_import(filepath=os.path.abspath(src))
+        else:
+            bpy.ops.import_scene.gltf(filepath=os.path.abspath(src))
     except Exception as e:
         print(f"[f] {os.path.basename(src)}: IMPORT FAILED {e}")
         continue
