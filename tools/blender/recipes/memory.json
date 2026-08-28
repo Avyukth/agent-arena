@@ -1,8 +1,0 @@
-{
-  "src": "DO_NOT_CONVERT_see_note.glb",
-  "budget": 3000,
-  "_note": "memory.glb is the unreproducible orphan hippocampus.glb (7657fe0). Allen head/body/tail are watertight (boundary=0) — the front 'holes' are the C-roll of Ammon's horn looking into the ventricular surface, not dropped neighbours. Dentate/subiculum/fimbria do not exist in Allen_M_Brain, so nothing in the atlas closes that opening. Trial A (add parahippocampal + ambiens) filled around the cups but the cavities remained and the seahorse vanished. Trial B (drop head+amygdala) removed the cavities and also the ridged head; the front still did not read as a seahorse. Not fixable from this atlas without inventing the dentate. Orphan wins the naming test from every angle. Do not run convert.py on this organ.",
-  "colors": [
-    ["default", "#c9a99a"]
-  ]
-}
