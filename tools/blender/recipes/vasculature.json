@@ -27,7 +27,13 @@
     "",
     "'trunk' sits after 'pulmonary_trunk' so the celiac trunk still reads as the artery it is.",
     "tools/blender/colouraudit.py checks these four by name and fails loudly if a reorder",
-    "breaks one -- the printed tally cannot show it, because a wrong assignment still counts."
+    "breaks one -- the printed tally cannot show it, because a wrong assignment still counts.",
+    "",
+    "'aortic' and 'marginal_branch' exist only so that NO part reaches the default rule:",
+    "aortic_arch does not contain 'aorta', and left_marginal_branch (of the left coronary",
+    "artery) contains neither 'artery' nor 'vein'. Both were landing on red by accident rather",
+    "than by classification. Same colour, but a default that catches nothing is a default that",
+    "cannot quietly mis-colour the next part someone adds."
   ],
   "colors": [
     ["pulmonary_vein", "#a8323c"],
@@ -37,7 +43,9 @@
     ["vena_cava", "#5b6e9a"],
     ["vein", "#5b6e9a"],
     ["aorta", "#a8323c"],
+    ["aortic", "#a8323c"],
     ["artery", "#a8323c"],
+    ["marginal_branch", "#a8323c"],
     ["trunk", "#a8323c"],
     ["default", "#a8323c"]
   ]

@@ -59,17 +59,21 @@ def vertex_colour_material(name, alpha, blended, layer):
                 except TypeError:
                     pass
         mat.show_transparent_back = False
+        print(f"[armor]   {name}: alpha={alpha} blend_method={getattr(mat, 'blend_method', '-')} "
+              f"surface_render_method={getattr(mat, 'surface_render_method', '-')}")
     return mat
 
 
 def key_lights(centre, span):
     """A soft three-point rig. The page's background is near-black, so the rim matters: without
     it a translucent shell against the void loses its outline entirely."""
-    specs = [("key", (1.0, -1.4, 1.1), 900.0), ("fill", (-1.5, -0.9, 0.1), 350.0),
-             ("rim", (-0.4, 1.6, 0.7), 700.0)]
+    # Wattage, not an arbitrary multiplier: the first rig used 900*span^2 and clipped the shell
+    # to flat white, which reads as "opaque" whatever the alpha actually is.
+    specs = [("key", (1.0, -1.4, 1.1), 260.0), ("fill", (-1.5, -0.9, 0.1), 90.0),
+             ("rim", (-0.4, 1.6, 0.7), 200.0)]
     for name, d, power in specs:
         data = bpy.data.lights.new(name, "AREA")
-        data.energy = power * (span ** 2)
+        data.energy = power * span
         data.size = span * 1.4
         lamp = bpy.data.objects.new(name, data)
         lamp.location = centre + Vector(d).normalized() * span * 2.2

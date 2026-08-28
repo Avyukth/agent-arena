@@ -1,3 +1,13 @@
+# skin.py — SUPERSEDED. Kept for the record; assets/organs/skin.glb now comes from the HRA
+# reference model via tools/blender/recipes/skin.json, not from this script.
+#
+# Running this file OVERWRITES assets/organs/skin.glb with the procedural torso. Don't, unless
+# you mean to. Both were built and rendered side by side at armor 1.0 and armor 0.0; the HRA
+# shell won on every axis (whole body vs torso-only, scanned anatomy vs a lofted superellipse,
+# and — decisively — it is registered to the same body frame as every other HRA organ, so the
+# vasculature sits inside it correctly with no offsets). The loft technique this file documents
+# is still the one that worked for the skeleton; see BUILD-NOTES 12.13.
+#
 # skin.py — the body envelope: the torso silhouette every other organ lives inside.
 #
 # Run:  /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/blender/skin.py
