@@ -3,7 +3,10 @@
 #
 # This is the vision-in-the-loop half of the pipeline: model -> render -> look -> fix.
 #
-# Run: Blender --background --python tools/blender/preview.py -- <glb> <out.png> [views]
+# Run: Blender --background --python tools/blender/preview.py -- <glb> <out.png> [views] [color]
+#   color: "form" (default, flat red + cavity — judges silhouette) or "vertex" (shows the baked
+#   per-part colours). Gate colour with "vertex": a "form" render is monochrome and will happily
+#   hide a part that was coloured wrong.
 import bpy, sys, os, math
 from mathutils import Vector
 
@@ -11,6 +14,7 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 GLB = argv[0] if argv else "assets/organs/heart.glb"
 OUT = argv[1] if len(argv) > 1 else "/tmp/organ-preview.png"
 VIEWS = int(argv[2]) if len(argv) > 2 else 3
+COLOR = argv[3] if len(argv) > 3 else "form"
 
 
 def main():
@@ -59,8 +63,11 @@ def main():
     shading = scene.display.shading
     shading.light = "STUDIO"
     shading.studio_light = "Default"
-    shading.color_type = "SINGLE"
-    shading.single_color = (0.72, 0.22, 0.20)
+    if COLOR == "vertex":
+        shading.color_type = "VERTEX"
+    else:
+        shading.color_type = "SINGLE"
+        shading.single_color = (0.72, 0.22, 0.20)
     shading.show_cavity = True
     shading.cavity_type = "BOTH"
     shading.curvature_ridge_factor = 1.0
