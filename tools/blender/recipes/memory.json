@@ -1,0 +1,19 @@
+{
+  "src": ["VH_M_Kidney_L.glb", "VH_M_Kidney_R.glb", "VH_M_Blood_Vasculature.glb"],
+  "budget": 8000,
+  "_note": "Page 'memory' is the kidneys. Right kidney is already ~2 cm lower in the HRA frame — do not offset. Vein/artery live on the vasculature model (same frame); ureter is absent from HRA. include keeps kidney parenchyma plus the four renal vessels and drops the rest of the 360k vasculature tree.",
+  "include": ["kidney", "renal"],
+  "exclude": ["column", "papilla"],
+  "colors": [
+    ["renal_vein", "#5b6e9a"],
+    ["renal_artery", "#a8323c"],
+    ["ureter", "#e8dcc8"],
+    ["pyramid", "#c4786e"],
+    ["papilla", "#d09080"],
+    ["hilum", "#d4a090"],
+    ["capsule", "#8a3838"],
+    ["column", "#9a4040"],
+    ["cortex", "#7a2828"],
+    ["default", "#8a3030"]
+  ]
+}
