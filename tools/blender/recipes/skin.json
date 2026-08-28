@@ -1,7 +1,18 @@
 {
   "src": "VH_M_Skin.glb",
-  "budget": 16000,
+  "budget": 12000,
 
+  "_note_budget": [
+    "12,000, measured not guessed. Built at 8k / 12k / 16k / 20k and rendered each. The shell",
+    "stays closed and outward-facing at every one of them (normalcheck: 0 boundary edges, 0",
+    "non-manifold, +98.4 L, at all four), so integrity does not set the floor -- quality does.",
+    "At 8k the fingers go blocky and the thigh and deltoid facet visibly. 12k and 16k are",
+    "indistinguishable in a 900 px three-quarter view, so 12k it is: the page budget is already",
+    "over and 4,000 triangles are worth more elsewhere than in a difference nobody can see.",
+    "",
+    "The faint crease on the upper chest is in the SOURCE, not the decimate -- it is the areola",
+    "detail collapsing, and it survives at 20k."
+  ],
   "_note": [
     "One mesh, 185,314 triangles, the whole 1.83 m body -- head, hands, feet and all. It is a",
     "single part, so per-part colour does not apply and the recipe is one default rule.",

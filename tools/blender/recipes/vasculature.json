@@ -1,7 +1,22 @@
 {
   "src": "VH_M_Blood_Vasculature.glb",
-  "budget": 12000,
+  "budget": 8000,
 
+  "_note_budget": [
+    "8,000, measured not guessed. Rendered at 5k / 8k / 12k / 22k and at the full 263,532 with",
+    "no decimation at all. From 8k upward the whole-organ view is indistinguishable -- even the",
+    "undecimated build looks the same at the heart -- so extra budget buys nothing. At 5k the",
+    "smaller vessels start fragmenting into disconnected shards around the iliacs. 8k is the",
+    "knee of the curve, and it hands 4,000 triangles back to a page budget that is already over.",
+    "",
+    "The fine peripheral vessels reading as hairs is NOT decimation damage. vesselstats.py",
+    "measures each vessel's apparent on-screen width: at 900 px for a 1.83 m body, one pixel is",
+    "2.03 mm, and 24 parts are narrower than that at SOURCE resolution. Six of them are the",
+    "distal coronary branches (LAD 1.12 mm, posterior descending 1.16, the diagonals 1.16-1.35,",
+    "the marginals 1.00-1.20). They are kept anyway: they are sub-pixel only in the whole-body",
+    "view, they are the heart's strongest recognition cue at close range, and dropping all 24",
+    "would improve the rest by about 13 percent -- not a trade worth making."
+  ],
   "_note_exclude": [
     "104 vessels, 359,592 triangles. 96,060 of them -- 27 percent -- are the orbital and",
     "retinal vessels behind the eyes: ophthalmic arteries 18,432 each, superior ophthalmic",
