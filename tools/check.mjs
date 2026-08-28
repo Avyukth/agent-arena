@@ -305,7 +305,14 @@ async function stageSmoke(br) {
     if (errors.length) problems.push(`console errors: ${errors.slice(0, 3).join(' | ')}`);
     for (const r of requests) {
       const u = new URL(r.url);
-      if (u.hostname !== '127.0.0.1' && !ALLOW_HOSTS.includes(u.hostname)) problems.push(`off-allow-list request: ${r.url}`);
+      // blob: and data: are same-origin by construction — the page built them from bytes it
+      // already had, and neither can reach the network. The Draco decoder the organ loader spins
+      // up is served this way, so treating them as unknown hosts flagged our own worker as a
+      // third-party fetch. What this check exists to catch is a real remote origin.
+      const localScheme = u.protocol === 'blob:' || u.protocol === 'data:';
+      if (!localScheme && u.hostname !== '127.0.0.1' && !ALLOW_HOSTS.includes(u.hostname)) {
+        problems.push(`off-allow-list request: ${r.url}`);
+      }
       if (u.hostname === '127.0.0.1' && r.status >= 400) problems.push(`${r.status} on ${u.pathname}`);
     }
     // Source-size budgets stay as they are — they police how much code we write. The PAGE WEIGHT
