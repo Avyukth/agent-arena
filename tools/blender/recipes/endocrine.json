@@ -1,13 +1,23 @@
 {
-  "src": ["VH_M_Pancreas.glb", "VH_M_Kidney_L.glb", "VH_M_Kidney_R.glb"],
-  "budget": 14000,
-  "_note": "Kidneys belong here as the adrenal bed; no other page organ claims them. Adrenals wait for BP3D-to-HRA registration (FJ3129/FJ3130) — do not register here. Thyroid gland is absent from HRA and BodyParts3D (BUILD-NOTES 12.13). Cap the kidneys so a global decimate cannot starve the pancreas tadpole (gate: pancreas was faceted). Column and papilla are internal and would eat the bean silhouette.",
+  "src": [
+    "VH_M_Pancreas.glb",
+    "VH_M_Kidney_L.glb",
+    "VH_M_Kidney_R.glb",
+    "bp3d/FJ3129.obj",
+    "bp3d/FJ3130.obj"
+  ],
+  "budget": 15000,
+  "_note": "Adrenals FJ3129 L / FJ3130 R via bp3d_register (identity rotation, mm→m + measured translation). ~3.5 cm RMS, expect ~cm interpenetration — two cadavers, do not tune. Thyroid still absent from both atlases. Kidneys/pyramids capped so the pancreas tadpole keeps its triangles.",
   "exclude": ["column", "papilla"],
   "cap": [
     {"match": "kidney", "tris": 3000},
-    {"match": "pyramid", "tris": 2000}
+    {"match": "pyramid", "tris": 2000},
+    {"match": "fj3129", "tris": 700},
+    {"match": "fj3130", "tris": 700}
   ],
   "colors": [
+    ["fj3129", "#dfa54c"],
+    ["fj3130", "#dfa54c"],
     ["uncinate", "#d4b47a"],
     ["tail", "#dcc07a"],
     ["head", "#e8c990"],
