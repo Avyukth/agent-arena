@@ -1,0 +1,75 @@
+{
+  "src": ["VH_M_Spleen.glb", "VH_M_Thymus.glb", "NIH_M_Lymph_Node.glb"],
+  "budget": 13000,
+  "_note": "NIH_M_Lymph_Node.glb is ONE node (7 parts, half internal vessels). Instance the capsule only. Chains are authored (no registration of their own) from ANATOMY-REFERENCE §10 converted into the HRA frame via thymus/spleen: hra = (0.01*x, -0.01*z, 0.575+0.01*y). Size and grape-bunch offsets are index-driven, never RNG. Green #6a8f4e stays.",
+  "exclude": ["blood_vasculature", "medulla_of_lymph", "paracortex", "follicle", "afferent", "efferent"],
+  "scatter": {
+    "match": "capsule_of_lymph",
+    "template_tris": 96,
+    "scale": 1.2,
+    "scale_along": [1.18, 0.78],
+    "scale_alt": 0.12,
+    "bunch": 0.006,
+    "keep_template": false,
+    "orient": "chain",
+    "chains": [
+      {"from": [0.028, -0.012, 0.585], "to": [0.040, -0.008, 0.655], "n": 8},
+      {"from": [-0.028, -0.012, 0.585], "to": [-0.040, -0.008, 0.655], "n": 8},
+      {"from": [0.016, 0.000, 0.590], "to": [0.024, 0.010, 0.650], "n": 6},
+      {"from": [-0.016, 0.000, 0.590], "to": [-0.024, 0.010, 0.650], "n": 6},
+      {"from": [0.045, -0.010, 0.575], "to": [0.095, -0.004, 0.550], "n": 5},
+      {"from": [-0.045, -0.010, 0.575], "to": [-0.095, -0.004, 0.550], "n": 5},
+      {"from": [0.135, -0.008, 0.490], "to": [0.175, 0.012, 0.535], "n": 8},
+      {"from": [-0.135, -0.008, 0.490], "to": [-0.175, 0.012, 0.535], "n": 8},
+      {"from": [0.015, -0.038, 0.500], "to": [0.018, -0.032, 0.555], "n": 5},
+      {"from": [-0.015, -0.038, 0.500], "to": [-0.018, -0.032, 0.555], "n": 5},
+      {"from": [-0.018, 0.028, 0.500], "to": [0.018, 0.035, 0.545], "n": 6},
+      {"from": [0.040, 0.015, 0.345], "to": [0.085, 0.040, 0.385], "n": 6},
+      {"from": [-0.040, -0.025, 0.240], "to": [0.040, -0.015, 0.275], "n": 8},
+      {"from": [-0.018, -0.008, 0.230], "to": [0.018, 0.008, 0.310], "n": 6},
+      {"from": [0.008, 0.055, 0.140], "to": [0.006, 0.075, 0.500], "n": 10},
+      {"from": [0.015, 0.028, 0.135], "to": [0.055, -0.018, 0.108], "n": 5},
+      {"from": [-0.015, 0.028, 0.135], "to": [-0.055, -0.018, 0.108], "n": 5},
+      {"from": [0.060, -0.050, 0.088], "to": [0.100, -0.032, 0.118], "n": 7},
+      {"from": [-0.060, -0.050, 0.088], "to": [-0.100, -0.032, 0.118], "n": 7}
+    ]
+  },
+  "weld": [{"match": "spleen", "dist": 0.0005}],
+  "tubes": [
+    {
+      "name": "thoracic_duct",
+      "radius": 0.0028,
+      "segs": 8,
+      "points": [
+        [0.010, 0.080, 0.255],
+        [0.010, 0.082, 0.340],
+        [0.008, 0.080, 0.430],
+        [0.006, 0.070, 0.510],
+        [0.015, 0.040, 0.555],
+        [0.040, 0.018, 0.575]
+      ]
+    },
+    {
+      "name": "right_lymphatic_duct",
+      "radius": 0.0022,
+      "segs": 8,
+      "points": [
+        [-0.018, 0.030, 0.520],
+        [-0.040, 0.018, 0.575]
+      ]
+    }
+  ],
+  "cap": [
+    {"match": "spleen", "tris": 5500},
+    {"match": "thymus", "tris": 1800}
+  ],
+  "colors": [
+    ["duct", "#7fa98a"],
+    ["hilum_of_spleen", "#6a2430"],
+    ["spleen", "#9a3048"],
+    ["thymus", "#e0b8b0"],
+    ["lymph", "#6a8f4e"],
+    ["capsule", "#6a8f4e"],
+    ["default", "#9a3048"]
+  ]
+}

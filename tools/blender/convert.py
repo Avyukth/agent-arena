@@ -6,7 +6,7 @@
 # split into named anatomical submeshes, so the geometry is real and the parts arrive already
 # separated for per-part colouring.
 #
-# Run one recipe:
+# Run one recipe from organs.json:
 #   Blender --background --python tools/blender/convert.py -- <organ> [out_dir] [refmodel_dir]
 #
 # Pipeline: import -> select parts -> bake per-part vertex colour -> join -> decimate to budget
@@ -27,8 +27,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # single organs.json made every one of them edit the same file; per-organ files remove the
 # merge conflict entirely.
 RECIPE_DIR = os.path.join(HERE, "recipes")
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
 
 
 def load_recipe(organ):
@@ -53,22 +51,15 @@ def tris(o):
 
 
 def import_any(path):
-    """HRA ships glTF; BodyParts3D (the gap-filler for parts HRA lacks) ships Wavefront OBJ.
-
-    BP3D .obj files MUST go through bp3d_register.import_bp3d: millimetres → metres plus the
-    measured origin, with Blender's Y-up OBJ rotation disabled. Default obj_import rotates
-    the mesh 90° and the organ lands in the wrong compartment. Do not inline a transform here.
-    """
+    """HRA ships glTF; BodyParts3D (the gap-filler for parts HRA lacks) ships Wavefront OBJ."""
     path = os.path.abspath(path)
     if path.lower().endswith(".obj"):
-        from bp3d_register import import_bp3d
+        bpy.ops.wm.obj_import(filepath=path)
+        # BodyParts3D OBJs name every object "mesh"/the filename, which loses the part identity
+        # the colour rules key off. Stamp the file's stem so recipes can still match on it.
         stem = os.path.splitext(os.path.basename(path))[0]
-        obj = import_bp3d([path], name=stem)
-        if obj is not None:
-            bpy.ops.object.select_all(action="DESELECT")
-            obj.select_set(True)
-            bpy.context.view_layer.objects.active = obj
-            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        for o in bpy.context.selected_objects:
+            o.name = stem
     else:
         bpy.ops.import_scene.gltf(filepath=path)
 
@@ -84,6 +75,233 @@ def clear():
                 pass
 
 
+def bbox_center(o):
+    lo = [1e9, 1e9, 1e9]
+    hi = [-1e9, -1e9, -1e9]
+    for v in o.data.vertices:
+        w = o.matrix_world @ v.co
+        lo = [min(lo[i], w[i]) for i in range(3)]
+        hi = [max(hi[i], w[i]) for i in range(3)]
+    from mathutils import Vector
+    return Vector(((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5))
+
+
+def aabb_axis(world_pts):
+    """Unit vector along the longest world-space AABB edge of a point cloud."""
+    from mathutils import Vector
+    lo = Vector(world_pts[0])
+    hi = Vector(world_pts[0])
+    for w in world_pts:
+        lo.x, lo.y, lo.z = min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)
+        hi.x, hi.y, hi.z = max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)
+    d = hi - lo
+    if d.x >= d.y and d.x >= d.z:
+        return Vector((1.0, 0.0, 0.0))
+    if d.y >= d.z:
+        return Vector((0.0, 1.0, 0.0))
+    return Vector((0.0, 0.0, 1.0))
+
+
+def chain_scale(base, i, n, spec):
+    """Per-copy scale from the chain index. No RNG — check.mjs requires determinism."""
+    along = spec.get("scale_along")
+    alt = float(spec.get("scale_alt", 0.0))
+    t = 0.0 if n <= 1 else i / (n - 1)
+    s = base
+    if along and len(along) >= 2:
+        s *= (1.0 - t) * float(along[0]) + t * float(along[1])
+    if alt:
+        s *= (1.0 + alt) if (i % 2 == 0) else (1.0 - alt)
+    return s
+
+
+def bunch_offset(direction, i, bunch):
+    """Two staggered rows beside the chain axis, driven by index. Units metres."""
+    from mathutils import Vector
+    if bunch <= 0:
+        return Vector((0.0, 0.0, 0.0))
+    up = Vector((0.0, 0.0, 1.0))
+    if direction is None:
+        side, lift = Vector((1.0, 0.0, 0.0)), up
+    else:
+        side = direction.cross(up)
+        side = Vector((1.0, 0.0, 0.0)) if side.length < 1e-6 else side.normalized()
+        lift = direction.cross(side)
+        lift = up if lift.length < 1e-6 else lift.normalized()
+    row = 1.0 if (i % 2 == 0) else -1.0
+    stack = 1.0 if ((i // 2) % 2 == 0) else -0.45
+    return bunch * row * side + bunch * 0.4 * stack * lift
+
+
+def apply_scatter(meshes, spec):
+    """Optional recipe.scatter: duplicate a named part along deterministic chains.
+
+    Used when HRA ships one lymph node but the page needs beaded chains (cervical,
+    axillary, mesenteric, inguinal) so spleen + thymus + nodes read as one system.
+    Copies are authored in the HRA body frame (they have no registration of their
+    own). Size and bunch offsets come from the chain index, never from RNG.
+    Absent from a recipe, this is a no-op.
+    """
+    from mathutils import Matrix, Vector
+    match = spec["match"].lower()
+    templates = [o for o in meshes if match in o.name.lower()]
+    if not templates:
+        print(f"[convert] scatter: no mesh matching '{spec['match']}'")
+        return meshes
+    cap = spec.get("template_tris")
+    scale = float(spec.get("scale", 1.0))
+    keep = spec.get("keep_template", True)
+    orient = spec.get("orient", "none")
+    bunch = float(spec.get("bunch", 0.0))
+    pts = []
+    for ch in spec.get("chains", []):
+        a, b, n = Vector(ch["from"]), Vector(ch["to"]), int(ch["n"])
+        direction = b - a
+        direction = direction.normalized() if direction.length > 1e-8 else None
+        for i in range(n):
+            t = 0.0 if n == 1 else i / (n - 1)
+            pts.append((a.lerp(b, t), direction, i, n))
+    for p in spec.get("copies", []):
+        pts.append((Vector(p), None, 0, 1))
+    extras = []
+    for tmpl in templates:
+        if cap and tris(tmpl) > cap:
+            bpy.ops.object.select_all(action="DESELECT")
+            tmpl.select_set(True)
+            bpy.context.view_layer.objects.active = tmpl
+            dec = tmpl.modifiers.new("Decimate", "DECIMATE")
+            dec.decimate_type = "COLLAPSE"
+            dec.ratio = cap / max(1, tris(tmpl))
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+            print(f"[convert] scatter: template {tmpl.name} -> {tris(tmpl)} tris")
+        ctr = bbox_center(tmpl)
+        world = [tmpl.matrix_world @ v.co for v in tmpl.data.vertices]
+        src_axis = aabb_axis(world)
+        for i, (dest, direction, ci, cn) in enumerate(pts):
+            new = tmpl.copy()
+            new.data = tmpl.data.copy()
+            bpy.context.collection.objects.link(new)
+            new.name = f"{tmpl.name}_n{i:03d}"
+            new.matrix_world = Matrix.Identity(4)
+            R = Matrix.Identity(3)
+            if orient == "chain" and direction is not None:
+                R = src_axis.rotation_difference(direction).to_matrix()
+            s = chain_scale(scale, ci, cn, spec)
+            dest = dest + bunch_offset(direction, ci, bunch)
+            for vi, v in enumerate(new.data.vertices):
+                v.co = dest + s * (R @ (world[vi] - ctr))
+            new.data.update()
+            extras.append(new)
+    print(f"[convert] scatter: {len(templates)} template(s) x {len(pts)} sites = {len(extras)} copies"
+          f" scale={scale} bunch={bunch} keep_template={keep} orient={orient}")
+    if not keep:
+        remaining = [o for o in meshes if o not in templates]
+        for tmpl in templates:
+            bpy.data.objects.remove(tmpl, do_unlink=True)
+        meshes = remaining
+    return meshes + extras
+
+
+def cap_groups(meshes, caps):
+    """Optional recipe.cap: [{match, tris}] group ceilings before the join.
+
+    A global decimate spends budget on triangle mass. Capping a large part (spleen)
+    first leaves small repeated parts (lymph-node copies) enough triangles to read.
+    """
+    for spec in caps:
+        match = spec["match"].lower()
+        limit = int(spec["tris"])
+        group = [o for o in meshes if match in o.name.lower()]
+        if not group:
+            continue
+        total = sum(tris(o) for o in group)
+        if total <= limit:
+            continue
+        ratio = limit / max(1, total)
+        for o in group:
+            bpy.ops.object.select_all(action="DESELECT")
+            o.select_set(True)
+            bpy.context.view_layer.objects.active = o
+            dec = o.modifiers.new("Decimate", "DECIMATE")
+            dec.decimate_type = "COLLAPSE"
+            dec.ratio = ratio
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+        print(f"[convert] cap '{spec['match']}': {total} -> {sum(tris(o) for o in group)} tris")
+    return meshes
+
+
+def weld_groups(meshes, specs):
+    """Join and merge-by-distance a named group so unfused HRA surface patches
+    become a closed shell. Recalc outward normals while the group is still
+    isolated. dist is metres (0.0005 = 0.5 mm)."""
+    import bmesh
+    for spec in specs:
+        match = spec["match"].lower()
+        dist = float(spec.get("dist", 0.0005))
+        group = [o for o in meshes if match in o.name.lower()]
+        if len(group) < 2:
+            continue
+        keep = [o for o in meshes if o not in group]
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in group:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = group[0]
+        bpy.ops.object.join()
+        obj = bpy.context.view_layer.objects.active
+        bpy.ops.object.mode_set(mode="EDIT")
+        bm = bmesh.from_edit_mesh(obj.data)
+        before = sum(1 for e in bm.edges if len(e.link_faces) == 1)
+        bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=dist)
+        bmesh.update_edit_mesh(obj.data)
+        after = sum(1 for e in bm.edges if len(e.link_faces) == 1)
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.normals_make_consistent(inside=False)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        print(f"[convert] weld '{spec['match']}' dist={dist}: boundary {before} -> {after}, "
+              f"{tris(obj)} tris")
+        meshes = keep + [obj]
+    return meshes
+
+
+def make_tubes(meshes, tubes):
+    """Optional recipe.tubes: cheap authored polylines with a circular bevel.
+
+    Used for the thoracic duct / right lymphatic duct — there is no HRA vessel
+    mesh for them. Deterministic. Radius in metres.
+    """
+    from mathutils import Vector
+    extras = []
+    for spec in tubes:
+        name = spec["name"]
+        pts = [Vector(p) for p in spec["points"]]
+        if len(pts) < 2:
+            continue
+        radius = float(spec.get("radius", 0.002))
+        segs = int(spec.get("segs", 8))
+        curve = bpy.data.curves.new(name, "CURVE")
+        curve.dimensions = "3D"
+        curve.resolution_u = 4
+        curve.bevel_depth = radius
+        curve.bevel_resolution = max(0, (segs // 4) - 1)
+        curve.fill_mode = "FULL"
+        spline = curve.splines.new("NURBS")
+        spline.points.add(len(pts) - 1)
+        spline.use_endpoint_u = True
+        spline.order_u = min(4, len(pts))
+        for i, p in enumerate(pts):
+            spline.points[i].co = (p.x, p.y, p.z, 1.0)
+        obj = bpy.data.objects.new(name, curve)
+        bpy.context.collection.objects.link(obj)
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.convert(target="MESH")
+        obj = bpy.context.view_layer.objects.active
+        extras.append(obj)
+        print(f"[convert] tube {name}: {tris(obj)} tris radius={radius}")
+    return meshes + extras
+
+
 def pick_color(name, rules):
     low = name.lower()
     for pattern, hexcolor in rules:
@@ -95,15 +313,57 @@ def pick_color(name, rules):
     return "#cccccc"
 
 
-def filter_meshes(meshes, inc, exc):
+def build(organ):
+    r = load_recipe(organ)
+    # "src" may be one filename or a list. Several organs on the page are anatomically more than
+    # one reference model -- digestive is small plus large intestine, nervous is brain plus cord,
+    # immune is spleen plus thymus plus nodes -- and because every HRA model is registered to the
+    # same body frame, importing them together already places them correctly relative to one
+    # another. No repositioning required, and none should be added.
+    srcs = r["src"] if isinstance(r["src"], list) else [r["src"]]
+    budget = r.get("budget", 9000)
+    rules = [tuple(c) for c in r["colors"]]
+
+    clear()
+    for s in srcs:
+        import_any(os.path.join(REF_DIR, s))
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    print(f"[convert] {organ}: imported {len(meshes)} parts from {len(srcs)} model(s), "
+          f"{sum(tris(o) for o in meshes)} tris")
+
+    inc, exc = r.get("include"), r.get("exclude", [])
     if inc:
         meshes = [o for o in meshes if any(p in o.name.lower() for p in inc)]
     if exc:
         meshes = [o for o in meshes if not any(p in o.name.lower() for p in exc)]
-    return meshes
+    drop = [o for o in bpy.context.scene.objects
+            if o.type == "MESH" and o not in meshes]
+    for o in drop:
+        bpy.data.objects.remove(o, do_unlink=True)
+    if not meshes:
+        print(f"[convert] {organ}: NO PARTS SELECTED"); return
+    print(f"[convert] {organ}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
 
+    if r.get("scatter"):
+        meshes = apply_scatter(meshes, r["scatter"])
+        print(f"[convert] {organ}: after scatter {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
 
-def paint(meshes, rules, mat):
+    if r.get("tubes"):
+        meshes = make_tubes(meshes, r["tubes"])
+        print(f"[convert] {organ}: after tubes {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+
+    # One shared material that reads the vertex-colour layer. Every part gets the same material;
+    # the colour variation rides in the mesh data, so the whole organ stays a single draw call.
+    mat = bpy.data.materials.new(f"{organ}_mat")
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    attr = mat.node_tree.nodes.new("ShaderNodeVertexColor")
+    attr.layer_name = "Col"
+    mat.node_tree.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.42   # satin, not chalk and not plastic
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.45
+
     tally = {}
     for o in meshes:
         col = pick_color(o.name, rules)
@@ -121,129 +381,33 @@ def paint(meshes, rules, mat):
         o.data.color_attributes.render_color_index = 0
         o.data.materials.clear()
         o.data.materials.append(mat)
-    return tally
+    print(f"[convert] {organ}: colours {tally}")
 
+    # Weld after colour so per-part vertex colours (hilum vs capsule) survive the join.
+    if r.get("weld"):
+        meshes = weld_groups(meshes, r["weld"])
+        print(f"[convert] {organ}: after weld {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
 
-def join_meshes(meshes):
+    if r.get("cap"):
+        meshes = cap_groups(meshes, r["cap"])
+        print(f"[convert] {organ}: after cap {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshes:
         o.select_set(True)
     bpy.context.view_layer.objects.active = meshes[0]
     if len(meshes) > 1:
         bpy.ops.object.join()
-    return bpy.context.view_layer.objects.active
-
-
-def decimate_to(obj, budget, label):
+    obj = bpy.context.view_layer.objects.active
     before = tris(obj)
-    if before <= budget:
-        print(f"[convert] {label}: {before} tris (under budget {budget})")
-        return before
-    dec = obj.modifiers.new("Decimate", "DECIMATE")
-    dec.decimate_type = "COLLAPSE"
-    dec.ratio = min(1.0, budget / max(1, before))
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.modifier_apply(modifier=dec.name)
-    print(f"[convert] {label}: decimated {before} -> {tris(obj)} tris")
-    return tris(obj)
 
+    if before > budget:
+        dec = obj.modifiers.new("Decimate", "DECIMATE")
+        dec.decimate_type = "COLLAPSE"
+        dec.ratio = min(1.0, budget / max(1, before))
+        bpy.ops.object.modifier_apply(modifier=dec.name)
+        print(f"[convert] {organ}: decimated {before} -> {tris(obj)} tris")
 
-def bbox_report(obj, label):
-    from mathutils import Vector
-    lo = Vector((1e9, 1e9, 1e9))
-    hi = Vector((-1e9, -1e9, -1e9))
-    for v in obj.data.vertices:
-        w = obj.matrix_world @ v.co
-        lo.x, lo.y, lo.z = min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)
-        hi.x, hi.y, hi.z = max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)
-    ctr = (lo + hi) * 0.5
-    print(f"[convert] {label} ctr=({ctr.x:.3f},{ctr.y:.3f},{ctr.z:.3f}) "
-          f"lo=({lo.x:.3f},{lo.y:.3f},{lo.z:.3f}) hi=({hi.x:.3f},{hi.y:.3f},{hi.z:.3f})")
-    return lo, hi, ctr
-
-
-def build(organ):
-    r = load_recipe(organ)
-    # "src" may be one filename or a list. Several organs on the page are anatomically more than
-    # one reference model -- digestive is small plus large intestine, nervous is brain plus cord,
-    # immune is spleen plus thymus plus nodes -- and because every HRA model is registered to the
-    # same body frame, importing them together already places them correctly relative to one
-    # another. No repositioning required, and none should be added.
-    srcs = r["src"] if isinstance(r["src"], list) else [r["src"]]
-    budget = r.get("budget", 9000)
-    source_budgets = r.get("source_budgets")
-    rules = [tuple(c) for c in r["colors"]]
-    inc, exc = r.get("include"), r.get("exclude", [])
-
-    clear()
-    mat = bpy.data.materials.new(f"{organ}_mat")
-    mat.use_nodes = True
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
-    attr = mat.node_tree.nodes.new("ShaderNodeVertexColor")
-    attr.layer_name = "Col"
-    mat.node_tree.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.42
-    if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.45
-
-    # Import each source on its own so we can optionally decimate each to its own budget
-    # before joining (trap: a global decimate spends the budget where the triangles already
-    # are — 340k of gyri would starve a 16k cord).
-    groups = []
-    for s in srcs:
-        existing = set(bpy.context.scene.objects)
-        import_any(os.path.join(REF_DIR, s))
-        group = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in existing]
-        print(f"[convert] {organ}/{s}: imported {len(group)} parts, {sum(tris(o) for o in group)} tris")
-        groups.append((s, group))
-
-    if source_budgets:
-        if len(source_budgets) != len(srcs):
-            raise SystemExit("[convert] source_budgets length must match src list")
-        pieces = []
-        for (s, group), sb in zip(groups, source_budgets):
-            meshes = filter_meshes(group, inc, exc)
-            drop = [o for o in group if o not in meshes]
-            for o in drop:
-                bpy.data.objects.remove(o, do_unlink=True)
-            if not meshes:
-                print(f"[convert] {organ}/{s}: NO PARTS SELECTED")
-                continue
-            print(f"[convert] {organ}/{s}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
-            tally = paint(meshes, rules, mat)
-            print(f"[convert] {organ}/{s}: colours {tally}")
-            obj = join_meshes(meshes)
-            obj.name = os.path.splitext(os.path.basename(s))[0]
-            bbox_report(obj, obj.name)
-            decimate_to(obj, sb, obj.name)
-            pieces.append(obj)
-        if not pieces:
-            print(f"[convert] {organ}: NO PARTS SELECTED")
-            return
-        obj = join_meshes(pieces) if len(pieces) > 1 else pieces[0]
-        bbox_report(obj, f"{organ} JOINED")
-    else:
-        meshes = [o for _, g in groups for o in g]
-        print(f"[convert] {organ}: imported {len(meshes)} parts from {len(srcs)} model(s), "
-              f"{sum(tris(o) for o in meshes)} tris")
-        meshes = filter_meshes(meshes, inc, exc)
-        drop = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in meshes]
-        for o in drop:
-            bpy.data.objects.remove(o, do_unlink=True)
-        if not meshes:
-            print(f"[convert] {organ}: NO PARTS SELECTED")
-            return
-        print(f"[convert] {organ}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
-        tally = paint(meshes, rules, mat)
-        print(f"[convert] {organ}: colours {tally}")
-        obj = join_meshes(meshes)
-        before = tris(obj)
-        if before > budget:
-            decimate_to(obj, budget, organ)
-
-    obj.name = organ
     for poly in obj.data.polygons:
         poly.use_smooth = True
 

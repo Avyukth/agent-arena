@@ -1,0 +1,14 @@
+{
+  "src": "Allen_M_Brain.glb",
+  "budget": 6000,
+  "_note": "Page memory is the hippocampus (BUILD-NOTES 12.4), not the kidneys. Allen_M_Brain has head/body/tail of hippocampus L+R, fornix L+R, and amygdaloid_complex L+R. It has no parts named dentate or subiculum — do not claim them. 'hippocamp' also matches parahippocampal gyri; those are adjacent cortex and would hide the seahorse, so the include is of_hippocampus. Do not inflate: a few centimetres is correct.",
+  "include": ["of_hippocampus", "fornix", "amygdaloid_complex"],
+  "colors": [
+    ["fornix", "#e4d6bc"],
+    ["amygdaloid", "#b06860"],
+    ["head", "#c87878"],
+    ["tail", "#d4a090"],
+    ["body", "#d49088"],
+    ["default", "#d49088"]
+  ]
+}
