@@ -226,12 +226,42 @@ position and tilt comes from the reference table — never eyeballed.
 - **“dna”** stays a double helix but is built properly: antiparallel backbones with correct
   handedness, visible major and minor grooves, base-pair rungs.
 
-### 12.5 Triangle and draw-call budget (from the guide, §9)
+### 12.5 Triangle and draw-call budget (from the guide, §9) — REVISED, see 12.5.1
 heart 9k · brain 12k · lungs + bronchial tree 8k · liver + gallbladder 5k · stomach 2k ·
 intestines 6.5k · kidneys + ureters 2.7k · remaining systems ≈13k → **≤60k triangles total,
 ≤14 draw calls for the body.** Silhouette beats surface: 1k triangles with the right outline
 reads better than 10k of noise. Cut tube `sides` before `stations`. Count *indexed* triangles
 after welding.
+
+### 12.5.1 What the budget actually turned out to be
+
+Measured with `tools/blender/tally.py` once the real meshes landed — 13 organs:
+
+```
+nervous 17,995 · skin 16,000 · lungs 12,000 · vasculature 11,997 · digestive 11,000
+endocrine 9,999 · heart 8,999 · immune 7,998 · dna 6,748 · reproductive 6,500
+skeleton 5,944 · liver 5,000 · hands 2,928
+TOTAL 123,108 triangles · 358.6 KB Draco-compressed
+```
+
+That is **2.05× the 60k figure above**, and the honest reading is that 60k was calibrated for
+procedural geometry, not for imaging-derived anatomy. Two separate questions hide inside one
+number, and they have different answers:
+
+- **Bytes over the wire — the real mobile constraint — are fine.** 359 KB for the whole body,
+  against a 1 MB page budget. Draco is doing its job.
+- **Triangles are not a plausible bottleneck at this scale.** 123k triangles across ~13 draw
+  calls is small for any WebGL2 device; the quality tiers and frame-time governor remain the
+  defence for genuinely weak hardware.
+
+So the budget is **raised to 130k triangles and 600 KB of organ bytes**, rather than degrading
+the anatomy to hit a number set for a different technique. **The byte ceiling is now enforced**
+in `tools/check.mjs` (`assets/organs` was previously outside every budget, counted by nothing).
+The triangle figure is measured by `tally.py`, not enforced — if it starts drifting toward the
+ceiling, enforce it rather than quietly raising it again.
+
+The guide's real lesson still stands and is not about the number: **silhouette beats surface.**
+The 5,000-triangle liver reads better than several organs with three times its budget.
 
 ### 12.6 The geometry pipeline law (universal, from the guide)
 Delete `normal`/`uv` → `mergeVertices` → displace → **`computeVertexNormals` LAST**.

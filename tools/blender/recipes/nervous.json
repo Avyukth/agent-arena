@@ -1,0 +1,23 @@
+{
+  "src": ["Allen_M_Brain.glb", "VH_M_Spinal_Cord.glb"],
+  "_note": "Proven Allen brain recipe (66 gyri + cerebellum + brainstem) plus the VH spinal cord. source_budgets decimate each model BEFORE joining so 340k of cortex does not starve the 16k cord. Do not reposition: both share the HRA body frame. Measured: brain z=0.830, medulla lo.z=0.758, C1 hi.z=0.750 (8 mm gap).",
+  "include": [
+    "gyrus",
+    "cerebell",
+    "hemisphere_of_cerebellum",
+    "pons",
+    "medulla_oblongata",
+    "cuneus",
+    "operculum",
+    "pole",
+    "spinal_cord"
+  ],
+  "source_budgets": [14000, 4000],
+  "colors": [
+    ["cerebell", "#c69a94"],
+    ["pons", "#c8b5a0"],
+    ["medulla", "#c8b5a0"],
+    ["spinal_cord", "#e8d5a8"],
+    ["default", "#d9b3ae"]
+  ]
+}

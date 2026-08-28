@@ -1,0 +1,29 @@
+{
+  "src": [
+    "VH_M_Liver.glb",
+    "bp3d/FJ2817.obj"
+  ],
+  "budget": 5400,
+  "source_budgets": [5000, 400],
+  "_note": "HRA liver has no gallbladder. BP3D FJ2817 is registered via bp3d_register (no homemade transform). source_budgets keeps the falciform-passing 5k liver and a 400-tri green pear. Expect ~cm interpenetration — two cadavers, do not tune. Capsule/diaphragmatic/bare_area still excluded.",
+  "include": [
+    "segment",
+    "caudate",
+    "quadrate",
+    "falciform",
+    "round_ligament",
+    "porta",
+    "fj2817"
+  ],
+  "colors": [
+    ["fj2817", "#4f7a3f"],
+    ["falciform", "#e8dcc8"],
+    ["round_ligament", "#e8dcc8"],
+    ["porta", "#5c2a20"],
+    ["caudate", "#7a3328"],
+    ["quadrate", "#9a4a38"],
+    ["right_", "#8a3324"],
+    ["left_", "#a04a3c"],
+    ["default", "#8a3324"]
+  ]
+}
