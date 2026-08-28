@@ -394,3 +394,33 @@ def basis(e1, e3):
     z = (z - x * z.dot(x)).normalized()
     y = z.cross(x).normalized()
     return Matrix(((x.x, y.x, z.x), (x.y, y.y, z.y), (x.z, y.z, z.z)))
+
+
+def catmull(points, per_segment=4):
+    """Centripetal-ish Catmull-Rom resample of a control polyline. Loft paths need enough
+    stations to read as a smooth organ (the pancreas) without the author hand-typing 20 of
+    them; uniform Catmull-Rom is fine here because none of these paths turn tightly."""
+    pts = [Vector(p) for p in points]
+    ext = [pts[0] + (pts[0] - pts[1])] + pts + [pts[-1] + (pts[-1] - pts[-2])]
+    out = []
+    for i in range(len(pts) - 1):
+        p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+        for s in range(per_segment):
+            t = s / per_segment
+            t2, t3 = t * t, t * t * t
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t
+                              + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+    out.append(pts[-1])
+    return out
+
+
+def resample_radii(radii, per_segment=4):
+    """Match a control-point radius list to the station count `catmull` produces."""
+    out = []
+    for i in range(len(radii) - 1):
+        for s in range(per_segment):
+            t = s / per_segment
+            out.append(radii[i] * (1.0 - t) + radii[i + 1] * t)
+    out.append(radii[-1])
+    return out
