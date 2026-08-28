@@ -27,6 +27,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # single organs.json made every one of them edit the same file; per-organ files remove the
 # merge conflict entirely.
 RECIPE_DIR = os.path.join(HERE, "recipes")
+# Blender runs this script by path, so its directory is not importable by default. bp3d_register
+# lives beside it and is imported lazily when a recipe pulls in a BodyParts3D .obj.
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 
 
 def load_recipe(organ):
@@ -51,15 +55,28 @@ def tris(o):
 
 
 def import_any(path):
-    """HRA ships glTF; BodyParts3D (the gap-filler for parts HRA lacks) ships Wavefront OBJ."""
+    """HRA ships glTF; BodyParts3D (the gap-filler for parts HRA lacks) ships Wavefront OBJ.
+
+    BP3D .obj files MUST go through bp3d_register.import_bp3d: millimetres to metres plus the
+    measured origin, with Blender's Y-up OBJ rotation disabled. Importing one with plain
+    obj_import leaves it at raw millimetre coordinates -- the organ lands a kilometre off-body
+    and stretches the whole mesh's bounding box -- and Blender's default axis conversion also
+    rotates it 90 degrees into the wrong compartment. Do not inline a transform here; the
+    registration lives in one place so no caller has to nudge an organ by hand.
+
+    The object is named for the file's stem because BP3D OBJs carry no part names, and the
+    recipes' colour rules match on that stem.
+    """
     path = os.path.abspath(path)
     if path.lower().endswith(".obj"):
-        bpy.ops.wm.obj_import(filepath=path)
-        # BodyParts3D OBJs name every object "mesh"/the filename, which loses the part identity
-        # the colour rules key off. Stamp the file's stem so recipes can still match on it.
+        from bp3d_register import import_bp3d
         stem = os.path.splitext(os.path.basename(path))[0]
-        for o in bpy.context.selected_objects:
-            o.name = stem
+        obj = import_bp3d([path], name=stem)
+        if obj is not None:
+            bpy.ops.object.select_all(action="DESELECT")
+            obj.select_set(True)
+            bpy.context.view_layer.objects.active = obj
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     else:
         bpy.ops.import_scene.gltf(filepath=path)
 
@@ -302,6 +319,36 @@ def make_tubes(meshes, tubes):
     return meshes + extras
 
 
+def join_meshes(meshes):
+    """Join a list of mesh objects into the first one and return it."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    if len(meshes) > 1:
+        bpy.ops.object.join()
+    return bpy.context.view_layer.objects.active
+
+
+def decimate_to(obj, budget, label):
+    """Collapse-decimate one object to a triangle budget. Collapse preserves the silhouette
+    better than un-subdivide, and the silhouette is what carries recognition."""
+    before = tris(obj)
+    if before <= budget:
+        print(f"[convert] {label}: {before} tris (under budget {budget})")
+        return before
+    dec = obj.modifiers.new("Decimate", "DECIMATE")
+    dec.decimate_type = "COLLAPSE"
+    dec.ratio = min(1.0, budget / max(1, before))
+    # modifier_apply acts on the ACTIVE object, and it must also be selected.
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=dec.name)
+    print(f"[convert] {label}: decimated {before} -> {tris(obj)} tris")
+    return tris(obj)
+
+
 def pick_color(name, rules):
     low = name.lower()
     for pattern, hexcolor in rules:
@@ -321,12 +368,25 @@ def build(organ):
     # same body frame, importing them together already places them correctly relative to one
     # another. No repositioning required, and none should be added.
     srcs = r["src"] if isinstance(r["src"], list) else [r["src"]]
-    budget = r.get("budget", 9000)
+    budget = r.get("budget")
+    # "source_budgets" gives each source model its own triangle allowance, applied BEFORE the
+    # join. Without it a single global decimate spends the budget wherever the triangles already
+    # are, and the anatomically interesting part starves: the 385k-triangle brain swallows the
+    # spinal cord, and the liver swallows the 400-triangle gallbladder. Recipes that set this
+    # usually omit "budget" entirely, because the per-source allowances already sum to the total.
+    source_budgets = r.get("source_budgets")
+    if source_budgets and len(source_budgets) != len(srcs):
+        raise SystemExit(f"[convert] {organ}: source_budgets has {len(source_budgets)} entries "
+                         f"for {len(srcs)} sources")
     rules = [tuple(c) for c in r["colors"]]
 
     clear()
+    groups = []            # one list of meshes per source, so each can be decimated separately
     for s in srcs:
+        before = set(bpy.context.scene.objects)
         import_any(os.path.join(REF_DIR, s))
+        groups.append([o for o in bpy.context.scene.objects
+                       if o.type == "MESH" and o not in before])
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     print(f"[convert] {organ}: imported {len(meshes)} parts from {len(srcs)} model(s), "
           f"{sum(tris(o) for o in meshes)} tris")
@@ -340,6 +400,7 @@ def build(organ):
             if o.type == "MESH" and o not in meshes]
     for o in drop:
         bpy.data.objects.remove(o, do_unlink=True)
+    groups = [[o for o in g if o in meshes] for g in groups]
     if not meshes:
         print(f"[convert] {organ}: NO PARTS SELECTED"); return
     print(f"[convert] {organ}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
@@ -392,6 +453,20 @@ def build(organ):
         meshes = cap_groups(meshes, r["cap"])
         print(f"[convert] {organ}: after cap {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
 
+    # Per-source decimation, BEFORE the join. Once joined there is no way to tell the brain's
+    # triangles from the cord's, so a global decimate can only spend proportionally and the
+    # smaller structure disappears.
+    if source_budgets:
+        for src, group, cap in zip(srcs, groups, source_budgets):
+            live = [o for o in group if o.name in bpy.data.objects]
+            if not live:
+                continue
+            merged = join_meshes(live)
+            got = decimate_to(merged, cap, f"{organ}:{os.path.basename(src)}")
+            meshes = [o for o in meshes if o in live and o is merged] + \
+                     [o for o in meshes if o not in live]
+        meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshes:
         o.select_set(True)
@@ -401,7 +476,7 @@ def build(organ):
     obj = bpy.context.view_layer.objects.active
     before = tris(obj)
 
-    if before > budget:
+    if budget and before > budget:
         dec = obj.modifiers.new("Decimate", "DECIMATE")
         dec.decimate_type = "COLLAPSE"
         dec.ratio = min(1.0, budget / max(1, before))
