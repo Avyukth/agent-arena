@@ -29,7 +29,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _bonekit import (B, ball, bone_tube, clear_scene, curves_to_mesh, enforce_budget,
                       export, ivory_material, join_all, oval_profile, scale_to_scene, seg,
-                      slab, smooth, tri_count)
+                      slab, smooth, strip_slab, tri_count)
 
 TAG = "skeleton"
 TRI_BUDGET = 6200  # BUILD-NOTES 12.5, item 11 (ribcage + sternum + spine)
@@ -97,7 +97,10 @@ def build_spine(bm):
             reach, thick = 3.9, 0.6
         else:
             reach, thick = 3.2, 0.72
-        seg(bm, (0.0, y - gap * 0.02, zb - r * 0.7), (0.0, y - reach * 0.42, z - reach * 0.55),
+        # The tip is held at z - 1.8: the reference puts spinous processes at z ~ -12 against a
+        # back skin surface at z ~ -11, so taken literally they poke out of the body. Reaching
+        # DOWN rather than back keeps the overlapping-shingle look without the overhang.
+        seg(bm, (0.0, y - gap * 0.02, zb - r * 0.7), (0.0, y - reach * 0.6, z - 1.2),
             thick, thick * 0.55, 5)
         # transverse processes — where the ribs articulate
         for s in (-1.0, 1.0):
@@ -122,7 +125,9 @@ def rib_curve(i, side, samples=8):
     y0 = 1.0 - i * 2.35
     zsp = spine_z(y0)
     w = RIB_HALF_WIDTH[i]
-    back_z = zsp - (0.4 + 2.3 * min(1.0, i / 3.0))
+    # Posterior bulge held to 1.2 cm: at 2.3 the cage reached z -13.5, outside the skin
+    # envelope's flat back at z -11, and 21 cm of cage depth is what the reference asks for.
+    back_z = zsp - (0.4 + 0.7 * min(1.0, i / 3.0))
     front_z = RIB_FRONT_Z[i]
     zc = (back_z + front_z) * 0.5
     d = (front_z - back_z) * 0.5
@@ -225,16 +230,16 @@ def build_scapulae(bm):
     strut out to the clavicle and the glenoid ball the humerus sits in."""
     for s in (-1.0, 1.0):
         outline = [
-            (s * 3.4, -2.0, -14.0),     # superior medial angle
-            (s * 4.4, -16.6, -14.4),    # medial border, down to the inferior angle
-            (s * 8.4, -18.2, -13.4),    # inferior angle
-            (s * 15.0, -8.0, -11.4),    # lateral border, up toward the glenoid
-            (s * 16.4, -2.8, -10.4),    # glenoid corner
+            (s * 3.4, -2.0, -10.9),     # superior medial angle
+            (s * 4.4, -16.6, -11.3),    # medial border, down to the inferior angle
+            (s * 8.4, -18.2, -10.9),    # inferior angle
+            (s * 15.0, -8.0, -9.6),    # lateral border, up toward the glenoid
+            (s * 16.4, -2.8, -9.1),    # glenoid corner
         ]
         if s > 0:
             outline = list(reversed(outline))
-        slab(bm, outline, 0.7)
-        seg(bm, (s * 16.2, -2.6, -10.4), (s * 19.2, 0.3, -1.6), 0.85, 0.75, 6)  # acromion strut
+        slab(bm, outline, 0.55)
+        seg(bm, (s * 16.2, -2.6, -9.1), (s * 19.2, 0.3, -1.6), 0.85, 0.75, 6)  # acromion strut
         ball(bm, (s * 18.4, -2.4, -2.6), 1.7, 1)                                # glenoid
 
 
@@ -267,11 +272,7 @@ def build_pelvis(bm):
         arc = [(s * p[0], p[1], p[2]) for p in ILIAC_ARCUATE]
         if s > 0:
             crest, arc = arc, crest          # keep the winding consistent across the mirror
-        top = [bm.verts.new(B(*p)) for p in crest]
-        low = [bm.verts.new(B(*p)) for p in arc]
-        faces = [bm.faces.new((top[k], top[k + 1], low[k + 1], low[k]))
-                 for k in range(len(top) - 1)]
-        bmesh.ops.solidify(bm, geom=faces, thickness=1.0)
+        strip_slab(bm, crest, arc, 1.0)
         ball(bm, (s * 8.0, -48.0, 0.2), 2.7, 1)                                 # acetabulum
         # superior pubic ramus -> symphysis -> inferior ramus -> ischium: the closed ring
         # around the obturator foramen, which is what makes a pelvis unmistakably a pelvis.

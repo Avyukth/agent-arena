@@ -35,7 +35,10 @@ VIEWS = [
 def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
-    bpy.ops.import_scene.gltf(filepath=os.path.abspath(GLB))
+    # A comma-separated list loads several organs into one scene — the fit check that proves
+    # they share a body frame and a scale, which no single-organ render can show.
+    for path in GLB.split(","):
+        bpy.ops.import_scene.gltf(filepath=os.path.abspath(path))
 
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not meshes:
@@ -90,7 +93,10 @@ def main():
     sh.studio_light = "Default"
     sh.color_type = "SINGLE"
     sh.single_color = (0.86, 0.83, 0.74)   # bone ivory, so the render shows the shipped colour
-    sh.show_cavity = True
+    # Cavity shading is the diagnostic: it exposes creases the page's own material would hide.
+    # It also EXAGGERATES them, so LOOK_PLAIN=1 turns it off to see what the page will show —
+    # useful for judging whether a dark band is a real fold or just a curvature inflection.
+    sh.show_cavity = os.environ.get("LOOK_PLAIN") != "1"
     sh.cavity_type = "BOTH"
     sh.curvature_ridge_factor = 1.0
     sh.curvature_valley_factor = 1.0
@@ -98,7 +104,7 @@ def main():
     scene.render.image_settings.file_format = "PNG"
 
     os.makedirs(OUTDIR, exist_ok=True)
-    stem = os.path.splitext(os.path.basename(GLB))[0]
+    stem = "-".join(os.path.splitext(os.path.basename(p))[0] for p in GLB.split(","))
     for name, d, px in VIEWS:
         v = Vector(d).normalized()
         cam.location = ctr + v * span * 3.0

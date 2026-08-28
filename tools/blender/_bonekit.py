@@ -64,14 +64,57 @@ def ball(bm, p, r, subdivisions=1):
         bmesh.ops.create_icosphere(bm, subdivisions=subdivisions, diameter=r * 2.0, matrix=m)
 
 
-def slab(bm, ref_points, thickness, normal_hint=None):
-    """A flat plate from an authored outline, solidified. Iliac blades, scapulae."""
-    verts = [bm.verts.new(B(*p)) for p in ref_points]
-    face = bm.faces.new(verts)
-    if normal_hint is not None:
-        if face.normal.dot(B(*normal_hint)) < 0:
-            face.normal_flip()
-    bmesh.ops.solidify(bm, geom=[face], thickness=thickness)
+def newell(points):
+    """Polygon normal by Newell's method — works on the non-planar outlines these plates use."""
+    n = Vector((0.0, 0.0, 0.0))
+    for i in range(len(points)):
+        a, b = points[i], points[(i + 1) % len(points)]
+        n.x += (a.y - b.y) * (a.z + b.z)
+        n.y += (a.z - b.z) * (a.x + b.x)
+        n.z += (a.x - b.x) * (a.y + b.y)
+    return n.normalized() if n.length > 1e-9 else Vector((0.0, 0.0, 1.0))
+
+
+# NOTE: these two build their own back face and rim instead of calling bmesh.ops.solidify.
+# solidify is the obvious way to do it and it is NOT reproducible: two runs of the same script
+# gave the same vertex and face counts but a different ordering, so skeleton.glb came out four
+# bytes different each build. Determinism is a hard constraint (BUILD-NOTES 12.7), and a
+# difference that only shows up as a changed file hash is exactly the kind that hides.
+def slab(bm, ref_points, thickness):
+    """A flat plate from an authored outline. Sacrum, scapulae."""
+    pts = [B(*p) for p in ref_points]
+    off = newell(pts) * thickness
+    front = [bm.verts.new(p) for p in pts]
+    back = [bm.verts.new(p - off) for p in pts]
+    m = len(pts)
+    bm.faces.new(front)
+    bm.faces.new(tuple(reversed(back)))
+    for k in range(m):
+        k2 = (k + 1) % m
+        bm.faces.new((front[k2], front[k], back[k], back[k2]))
+
+
+def strip_slab(bm, row_a, row_b, thickness):
+    """A plate lofted between two authored edge curves, then given thickness. The iliac blade:
+    lofting crest-to-arcuate-line is what makes it flare instead of reading as a flat fin."""
+    a = [B(*p) for p in row_a]
+    b = [B(*p) for p in row_b]
+    n = Vector((0.0, 0.0, 0.0))
+    for k in range(len(a) - 1):
+        n += newell([a[k], a[k + 1], b[k + 1], b[k]])
+    off = (n.normalized() if n.length > 1e-9 else Vector((0.0, 0.0, 1.0))) * thickness
+    fa = [bm.verts.new(p) for p in a]
+    fb = [bm.verts.new(p) for p in b]
+    ba = [bm.verts.new(p - off) for p in a]
+    bb = [bm.verts.new(p - off) for p in b]
+    m = len(a)
+    for k in range(m - 1):
+        bm.faces.new((fa[k], fa[k + 1], fb[k + 1], fb[k]))       # outer surface
+        bm.faces.new((ba[k], bb[k], bb[k + 1], ba[k + 1]))       # inner surface
+        bm.faces.new((fa[k], ba[k], ba[k + 1], fa[k + 1]))       # rim along the crest
+        bm.faces.new((fb[k], fb[k + 1], bb[k + 1], bb[k]))       # rim along the arcuate line
+    bm.faces.new((fa[0], fb[0], bb[0], ba[0]))
+    bm.faces.new((fa[m - 1], ba[m - 1], bb[m - 1], fb[m - 1]))
 
 
 def bone_tube(name, ref_points, radii, sides=8, profile=None, twist_z_up=False, tilts=None):
