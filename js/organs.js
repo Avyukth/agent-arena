@@ -16,6 +16,80 @@
  */
 import { ORGANS } from './scene.js';
 import { diffOrgans } from './diff.js';
+import {
+  CM, MEASURED_BOUNDS, loadOrgans, placeholderGeometry, tissueMaterial,
+} from './organload.js';
+
+/**
+ * WHY THE ASYNC LOAD CANNOT BREAK DETERMINISM. `createOrgans` is synchronous, loading a .glb
+ * is not, and `snapshot()` includes every organ's `mesh.position` — so a mesh that MOVED when
+ * its file arrived would make two runs diverge on network timing alone.
+ * The rule: POSITION IS NEVER A FUNCTION OF LOADING. `basePos` comes from `organTables()`, a
+ * static table measured from the committed files, and is set on frame 0 for the placeholder.
+ * When the glb lands only `mesh.geometry` is swapped, translated by -anchor so it sits exactly
+ * where the placeholder did. Arrival order therefore touches nothing that is snapshotted, and
+ * `ready()` needs no gate on the network.
+ *
+ * BODY_FIT: the assembled HRA body is exactly 1.83 units tall (skin.glb spans y -0.915..+0.915)
+ * against the retired procedural body's 2.27, and scene.js's camera sees 3.481 units — so
+ * 2.27/1.83 = 1.24 restores the previous framing rather than shrinking the body by a fifth.
+ * `bodyScaleForMass` still multiplies it per harness. Nothing else is applied per organ.
+ */
+const BODY_FIT = 1.24;
+
+/**
+ * Assets NOT registered to the HRA body frame, and the correction each needs. A bridge, not a
+ * feature: every entry is a bug in an asset and should be deleted when that asset is rebuilt.
+ *  immune, endocrine  built by this pane under the retired procedural pipeline, in the page's
+ *                     sternal-notch frame; HRA puts the sternal notch at y = +0.605.
+ *  memory             hippocampus.glb is centred on the origin rather than in the temporal
+ *                     lobe (measured centre y +0.006, z -0.194). Delete when memory.glb lands.
+ */
+const FRAME_FIX = {
+  immune: [0, 0.605, 0],
+  endocrine: [0, 0.605, 0],
+  memory: [0, 0.775, 0.19],
+};
+
+/** Page organ id -> the file that carries it. Only ids whose filename differs need a line. */
+const ORGAN_FILES = { memory: 'hippocampus' };
+
+/**
+ * Anchors, footprints and the manifest, from the measured bounds of the committed files.
+ * Built LAZILY on first use, never at module scope: organs.js and scene.js import each other,
+ * so ORGANS is still in its temporal dead zone while this module evaluates. Reading it at the
+ * top level threw "Cannot access 'ORGANS' before initialization" and left the page stuck on
+ * its loading screen with a completely empty console.
+ */
+let tables = null;
+function organTables() {
+  if (tables) return tables;
+  const at = {};
+  const box = {};
+  const manifest = {};
+  for (const id of ORGANS) {
+    const file = ORGAN_FILES[id] || id;
+    const b = MEASURED_BOUNDS[file] || { at: [0, 0, 0], box: [10, 10, 10] };
+    const fix = FRAME_FIX[id] || [0, 0, 0];
+    at[id] = [0, 1, 2].map((i) => b.at[i] * CM * BODY_FIT + fix[i] * BODY_FIT);
+    box[id] = b.box.map((n) => n * CM * BODY_FIT);
+    manifest[id] = "assets/organs/" + file + ".glb";
+  }
+  tables = { at, box, manifest };
+  return tables;
+}
+
+/** Recentre a loaded organ onto its anchor, exactly once. The body and the compare ghost hold
+ *  the SAME cached record, so whichever callback fires first must be the one that does it. */
+function localise(rec) {
+  if (!rec.localised) {
+    const a = organTables().at[rec.id];
+    rec.geometry.translate(-a[0], -a[1], -a[2]);
+    rec.geometry.computeBoundingSphere();
+    rec.localised = true;
+  }
+  return rec.geometry;
+}
 
 /**
  * Anatomical layout, front view, in scene units. `dir` is the user's general explode vector;
@@ -24,19 +98,19 @@ import { diffOrgans } from './diff.js';
  * `anchor` is local to the organ and feeds the DOM label projection.
  */
 export const LAYOUT = {
-  skeleton:     { pos: [0, 0.08, -0.18], dir: [0, -0.18, -0.24], anchor: [0, 0.78, 0] },
-  heart:        { pos: [-0.06, 0.46, 0.24], dir: [-1.65, 0.22, 0.9], tether: [-1.65, 0.22, 0.9], anchor: [0.18, 0.16, 0] },
-  lungs:        { pos: [0, 0.52, 0.1], dir: [-0.24, 0.2, 0.42], anchor: [-0.34, 0.2, 0] },
-  liver:        { pos: [0.29, 0.03, 0.19], dir: [0.5, -0.04, 0.34], anchor: [0.25, 0.05, 0] },
-  hands:        { pos: [0, 0.12, 0.04], dir: [1.55, -0.12, 0.75], tether: [1.55, -0.12, 0.75], anchor: [0.6, 0.08, 0] },
-  digestive:    { pos: [0, -0.29, 0.22], dir: [0, -0.5, 0.45], anchor: [0.22, -0.05, 0] },
-  nervous:      { pos: [0, 0.08, 0.02], dir: [-1.05, 0.75, 0.75], tether: [-1.05, 0.75, 0.75], anchor: [-0.22, 0.72, 0] },
-  immune:       { pos: [0, 0.35, 0.26], dir: [0.4, 0.18, 0.3], anchor: [0.43, 0.24, 0] },
-  memory:       { pos: [-0.3, 0.03, 0.2], dir: [-0.48, 0.02, 0.36], anchor: [-0.21, 0.09, 0] },
-  reproductive: { pos: [0, -0.68, 0.18], dir: [0, -0.62, 0.38], anchor: [0.18, -0.02, 0] },
-  endocrine:    { pos: [0, 0.1, 0.13], dir: [-0.38, 0.34, 0.32], anchor: [-0.27, 0.44, 0] },
-  skin:         { pos: [0, 0.08, -0.03], dir: [0, 0, -0.08], anchor: [0.55, 0.7, 0] },
-  dna:          { pos: [0, 0.07, -0.29], dir: [0.14, -0.06, -0.5], anchor: [0.18, 0.48, 0] },
+  skeleton:     { dir: [0, -0.18, -0.24] },
+  heart:        { dir: [-1.65, 0.22, 0.9], tether: [-1.65, 0.22, 0.9] },
+  lungs:        { dir: [-0.24, 0.2, 0.42] },
+  liver:        { dir: [0.5, -0.04, 0.34] },
+  hands:        { dir: [1.55, -0.12, 0.75], tether: [1.55, -0.12, 0.75] },
+  digestive:    { dir: [0, -0.5, 0.45] },
+  nervous:      { dir: [-1.05, 0.75, 0.75], tether: [-1.05, 0.75, 0.75] },
+  immune:       { dir: [0.4, 0.18, 0.3] },
+  memory:       { dir: [-0.48, 0.02, 0.36] },
+  reproductive: { dir: [0, -0.62, 0.38] },
+  endocrine:    { dir: [-0.38, 0.34, 0.32] },
+  skin:         { dir: [0, 0, -0.08] },
+  dna:          { dir: [0.14, -0.06, -0.5] },
 };
 
 const ORGAN_COLORS = {
@@ -50,13 +124,15 @@ const TAU = Math.PI * 2;
 const CORONA_PER_ORGAN = 8;
 const BODY_SCALE_MIN = 0.46;
 const BODY_SCALE_SPAN = 0.78;
-const CORONA_RADII = {
-  skeleton: 0.48, heart: 0.2, lungs: 0.39, liver: 0.3, hands: 0.62,
-  digestive: 0.32, nervous: 0.48, immune: 0.45, memory: 0.24,
-  reproductive: 0.2, endocrine: 0.43, skin: 0.66, dna: 0.3,
-};
 
 function clamp01(n) { return Math.min(1, Math.max(0, n)); }
+
+/** Corona radius follows the organ's real footprint, so the halo fits whatever mesh landed
+ *  instead of a table hand-tuned to the retired geometry. */
+function coronaRadius(id) {
+  const b = organTables().box[id] || [0.3, 0.3, 0.3];
+  return Math.max(0.16, Math.max(b[0], b[1], b[2]) * 0.62);
+}
 
 function smooth01(n) {
   const u = clamp01(n);
@@ -101,167 +177,19 @@ function merge(THREE, pieces) {
   return out;
 }
 
-function link(THREE, a, b, radius = 0.02, sides = 7) {
-  const start = new THREE.Vector3(...a);
-  const end = new THREE.Vector3(...b);
-  const delta = end.clone().sub(start);
-  const geo = new THREE.CylinderGeometry(radius, radius, delta.length(), sides, 1, false);
-  geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(
-    new THREE.Vector3(0, 1, 0), delta.clone().normalize(),
-  ));
-  geo.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-  return geo;
-}
+// The 13 procedural geometry builders that used to live here are gone. They were the
+// approach that failed the naming test; every organ is now a committed .glb decimated from
+// the Human Reference Atlas and loaded by js/organload.js. "$(place)" and "$(merge)" above survive
+// because the skin armour shell still uses them.
 
-function tube(THREE, points, radius = 0.012, segments = 20, sides = 5) {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  return new THREE.TubeGeometry(curve, segments, radius, sides, false);
-}
 
-function skeletonGeometry(THREE) {
-  return merge(THREE, [
-    place(new THREE.CapsuleGeometry(0.038, 1.12, 5, 8), [0, 0.04, 0]),
-    link(THREE, [-0.4, 0.48, 0], [0.4, 0.48, 0], 0.035),
-    link(THREE, [-0.38, 0.46, 0], [-0.56, 0.08, 0], 0.027),
-    link(THREE, [0.38, 0.46, 0], [0.56, 0.08, 0], 0.027),
-    place(new THREE.TorusGeometry(0.18, 0.032, 6, 20), [0, -0.47, 0], [1.15, 0.62, 0.8]),
-    link(THREE, [-0.12, -0.5, 0], [-0.16, -0.86, 0], 0.031),
-    link(THREE, [0.12, -0.5, 0], [0.16, -0.86, 0], 0.031),
-  ]);
-}
-
-function heartGeometry(THREE) {
-  return merge(THREE, [
-    place(new THREE.SphereGeometry(0.14, 14, 10), [-0.085, 0.08, 0], [1, 0.9, 0.78]),
-    place(new THREE.SphereGeometry(0.14, 14, 10), [0.085, 0.08, 0], [1, 0.9, 0.78]),
-    place(new THREE.ConeGeometry(0.155, 0.3, 16, 2), [0, -0.105, 0], [1, 1, 0.78]),
-    tube(THREE, [[-0.04, 0.15, 0], [-0.06, 0.25, 0.01], [0.03, 0.3, 0]], 0.024, 10, 6),
-  ]);
-}
-
-function lungsGeometry(THREE) {
-  return merge(THREE, [
-    place(new THREE.CapsuleGeometry(0.14, 0.28, 6, 10), [-0.2, -0.02, 0], [0.9, 1, 0.7], [0, 0, -0.08]),
-    place(new THREE.CapsuleGeometry(0.14, 0.28, 6, 10), [0.2, -0.02, 0], [0.9, 1, 0.7], [0, 0, 0.08]),
-    link(THREE, [0, 0.36, 0], [0, 0.1, 0], 0.026),
-    link(THREE, [0, 0.12, 0], [-0.17, 0.04, 0], 0.022),
-    link(THREE, [0, 0.12, 0], [0.17, 0.04, 0], 0.022),
-  ]);
-}
-
-function liverGeometry(THREE) {
-  return merge(THREE, [
-    place(new THREE.SphereGeometry(0.22, 18, 12), [0, 0, 0], [1.4, 0.68, 0.82], [0, 0, -0.08]),
-    place(new THREE.SphereGeometry(0.13, 14, 9), [-0.19, 0.01, 0], [1.15, 0.72, 0.78]),
-  ]);
-}
-
-function handsGeometry(THREE) {
-  const parts = [];
-  for (const side of [-1, 1]) {
-    parts.push(link(THREE, [side * 0.24, 0.2, 0], [side * 0.46, 0.1, 0], 0.045, 8));
-    parts.push(place(new THREE.CapsuleGeometry(0.075, 0.12, 5, 8), [side * 0.49, 0.07, 0], [0.92, 1, 0.58], [0, 0, side * 0.2]));
-    for (let finger = -1; finger <= 1; finger++) {
-      const y = 0.07 + finger * 0.057;
-      parts.push(link(THREE, [side * 0.51, y, 0], [side * (0.57 - Math.abs(finger) * 0.015), y + finger * 0.014, 0], 0.018, 6));
-    }
-  }
-  return merge(THREE, parts);
-}
-
-function digestiveGeometry(THREE) {
-  return merge(THREE, [
-    place(new THREE.TorusKnotGeometry(0.17, 0.035, 52, 6, 2, 3), [0, -0.06, 0], [1, 1.12, 0.58]),
-    tube(THREE, [[0, 0.34, 0], [-0.08, 0.22, 0], [0.03, 0.13, 0]], 0.03, 12, 6),
-  ]);
-}
-
-function nervousGeometry(THREE) {
-  const paths = [
-    [[0, 0.82, 0], [0.02, 0.1, 0], [0, -0.78, 0]],
-    [[0, 0.54, 0], [-0.2, 0.45, 0], [-0.5, 0.14, 0]],
-    [[0, 0.54, 0], [0.2, 0.45, 0], [0.5, 0.14, 0]],
-    [[0, 0.3, 0], [-0.25, 0.2, 0], [-0.32, -0.04, 0]],
-    [[0, 0.28, 0], [0.24, 0.18, 0], [0.33, -0.04, 0]],
-    [[0, -0.18, 0], [-0.18, -0.32, 0], [-0.2, -0.6, 0]],
-    [[0, -0.18, 0], [0.18, -0.32, 0], [0.2, -0.6, 0]],
-  ];
-  return merge(THREE, paths.map((p, i) => tube(THREE, p, i ? 0.009 : 0.014, i ? 14 : 28, 5)));
-}
-
-function immuneGeometry(THREE) {
-  const parts = [];
-  for (let i = 0; i < 6; i++) {
-    const width = 0.43 - i * 0.026;
-    parts.push(place(new THREE.TorusGeometry(width, 0.011, 4, 28), [0, 0.22 - i * 0.105, 0], [1, 0.44, 0.78]));
-  }
-  parts.push(link(THREE, [-0.4, 0.2, 0], [-0.29, -0.38, 0], 0.012, 5));
-  parts.push(link(THREE, [0.4, 0.2, 0], [0.29, -0.38, 0], 0.012, 5));
-  return merge(THREE, parts);
-}
-
-function memoryGeometry(THREE) {
-  return merge(THREE, [
-    place(new THREE.SphereGeometry(0.15, 14, 10), [0, 0, 0], [1.1, 0.88, 0.82]),
-    place(new THREE.TorusGeometry(0.16, 0.022, 5, 24), [0, 0.01, 0], [1.2, 0.72, 1]),
-    place(new THREE.TorusGeometry(0.12, 0.018, 5, 20), [0, 0.01, 0], [1.15, 0.7, 1], [Math.PI / 2, 0, 0]),
-  ]);
-}
-
-function reproductiveGeometry(THREE) {
-  const profile = [
-    new THREE.Vector2(0.02, -0.18), new THREE.Vector2(0.11, -0.1),
-    new THREE.Vector2(0.15, 0.02), new THREE.Vector2(0.09, 0.16),
-    new THREE.Vector2(0.025, 0.21),
-  ];
-  return merge(THREE, [
-    new THREE.LatheGeometry(profile, 16),
-    place(new THREE.SphereGeometry(0.075, 10, 8), [-0.13, -0.05, 0], [1, 1.2, 0.8]),
-    place(new THREE.SphereGeometry(0.075, 10, 8), [0.13, -0.05, 0], [1, 1.2, 0.8]),
-  ]);
-}
-
-function endocrineGeometry(THREE) {
-  const glands = [[0, 0.61, 0], [0, 0.38, 0], [-0.2, 0.18, 0], [0.2, 0.18, 0],
-    [-0.14, -0.18, 0], [0.14, -0.18, 0], [0, -0.52, 0]];
-  return merge(THREE, glands.map((p, i) => place(
-    new THREE.IcosahedronGeometry(i === 1 ? 0.064 : 0.045, 1), p, [1, i === 1 ? 0.7 : 1, 0.78],
-  )));
-}
-
-function skinGeometry(THREE) {
-  return place(new THREE.CapsuleGeometry(0.56, 1.15, 8, 16), [0, 0, 0], [1, 1, 0.68]);
-}
-
-function dnaGeometry(THREE) {
-  const a = [], b = [], parts = [];
-  const steps = 24;
-  for (let i = 0; i <= steps; i++) {
-    const u = i / steps;
-    const y = -0.57 + u * 1.14;
-    const angle = u * TAU * 2.35;
-    a.push([Math.cos(angle) * 0.105, y, Math.sin(angle) * 0.055]);
-    b.push([Math.cos(angle + Math.PI) * 0.105, y, Math.sin(angle + Math.PI) * 0.055]);
-  }
-  parts.push(tube(THREE, a, 0.012, 40, 5), tube(THREE, b, 0.012, 40, 5));
-  for (let i = 2; i < steps; i += 4) parts.push(link(THREE, a[i], b[i], 0.008, 5));
-  return merge(THREE, parts);
-}
-
-const GEOMETRY_BUILDERS = {
-  skeleton: skeletonGeometry, heart: heartGeometry, lungs: lungsGeometry,
-  liver: liverGeometry, hands: handsGeometry, digestive: digestiveGeometry,
-  nervous: nervousGeometry, immune: immuneGeometry, memory: memoryGeometry,
-  reproductive: reproductiveGeometry, endocrine: endocrineGeometry,
-  skin: skinGeometry, dna: dnaGeometry,
-};
-
+// Anatomical colour now lives in the mesh (COLOR_0), so the material must not tint it: "$(color)"
+// stays white and ORGAN_COLORS survives only as the page's identity accent for outlines,
+// coronas and labels. Bone reads as bone by being less wet than viscera.
 function organMaterial(THREE, id) {
-  return new THREE.MeshStandardMaterial({
-    color: ORGAN_COLORS[id], emissive: ORGAN_COLORS[id], emissiveIntensity: 0.45,
-    roughness: id === 'skeleton' ? 0.32 : 0.46,
-    metalness: id === 'skeleton' ? 0.48 : 0.12,
-  });
+  return tissueMaterial(THREE, id === 'skeleton'
+    ? { roughness: 0.55, clearcoat: 0.25, emissive: new THREE.Color(0x14100a) }
+    : {});
 }
 
 function addCompareOutline(THREE, mesh, id) {
@@ -278,21 +206,6 @@ function addCompareOutline(THREE, mesh, id) {
   outline.name = `compare-outline:${id}`;
   mesh.add(outline);
   return outline;
-}
-
-function addDigestiveAperture(THREE, mesh, material) {
-  const mouth = new THREE.Mesh(merge(THREE, [
-    new THREE.TorusGeometry(0.11, 0.024, 6, 20),
-    place(
-      new THREE.CylinderGeometry(0.06, 0.105, 0.1, 12, 1, true),
-      [0, 0, 0.035], [1, 1, 0.82], [Math.PI / 2, 0, 0],
-    ),
-  ]), material);
-  mouth.position.set(0, 0.35, 0);
-  mouth.scale.set(1, 0.78, 0.82);
-  mouth.name = 'organ:digestive:aperture';
-  mesh.add(mouth);
-  return mouth;
 }
 
 function addSkinArmor(THREE, mesh) {
@@ -405,7 +318,7 @@ function addCoronas(THREE, group, registry) {
       ? clamp01(explicit)
       : (registry[i].id === 'skin' ? 0 : clamp01((root.material.emissiveIntensity - 0.82) / 0.18));
     const compareDim = finite(root.userData.compareDim, 1);
-    const radius = CORONA_RADII[registry[i].id];
+    const radius = coronaRadius(registry[i].id);
     for (let j = 0; j < CORONA_PER_ORGAN; j++) {
       const angle = TAU * (j / CORONA_PER_ORGAN + i * 0.077);
       const ripple = 0.88 + (j % 3) * 0.09;
@@ -576,16 +489,22 @@ export function createOrgans(THREE) {
         transmission: 0.04, thickness: 0.08, side: THREE.DoubleSide, depthWrite: false,
       })
       : organMaterial(THREE, id);
-    const mesh = new THREE.Mesh(GEOMETRY_BUILDERS[id](THREE), material);
-    mesh.position.set(l.pos[0], l.pos[1], l.pos[2]);
+    // Placeholder on frame 0: the organ's real footprint, at its real anchor, but local-origin
+    // so `mesh.position` alone carries the placement — see the determinism note at the top.
+    const box = organTables().box[id];
+    const anchor = organTables().at[id];
+    const mesh = new THREE.Mesh(
+      placeholderGeometry(THREE, id, { at: [0, 0, 0], box: box.map((n) => n / CM) }), material,
+    );
+    mesh.position.set(anchor[0], anchor[1], anchor[2]);
     mesh.userData.organ = id;
     mesh.name = `organ:${id}`;
     const labelAnchor = new THREE.Object3D();
-    labelAnchor.position.set(l.anchor[0], l.anchor[1], l.anchor[2]);
+    // Label sits at the organ's own top-front corner, so it tracks whatever geometry lands.
+    labelAnchor.position.set(box[0] * 0.32, box[1] * 0.46, box[2] * 0.4);
     labelAnchor.name = `label:${id}`;
     mesh.add(labelAnchor);
     const parts = {};
-    if (id === 'digestive') parts.aperture = addDigestiveAperture(THREE, mesh, material);
     if (id === 'skin') {
       mesh.renderOrder = 20;
       parts.shell = mesh;
@@ -594,11 +513,30 @@ export function createOrgans(THREE) {
     parts.outline = addCompareOutline(THREE, mesh, id);
     bodyRoot.add(mesh);
     registry.push({
-      id, mesh, basePos: l.pos.slice(), explodeDir: l.dir.slice(),
+      id, mesh, basePos: anchor.slice(), explodeDir: l.dir.slice(),
       tetherDir: (l.tether || [0, 0, 0]).slice(), labelAnchor, parts,
       coronaRange: null, tether: null,
     });
   }
+
+  // Swap the real geometry in as each file lands. Only `geometry` changes — never a position,
+  // never a material, never the registry shape — so nothing a snapshot can see depends on the
+  // order these arrive in. A file that fails resolves to its placeholder and simply stays.
+  const loading = loadOrgans(THREE, organTables().manifest, {
+    scale: BODY_FIT,
+    onOrgan(rec) {
+      if (rec.placeholder) return;
+      const entry = registry[ORGANS.indexOf(rec.id)];
+      if (!entry) return;
+      const geometry = localise(rec);
+      const old = entry.mesh.geometry;
+      entry.mesh.geometry = geometry;
+      if (entry.parts.outline) entry.parts.outline.geometry = geometry;
+      if (entry.parts.shell) entry.parts.shell.geometry = geometry;
+      if (old !== geometry) old.dispose();
+      entry.syncVisuals?.();
+    },
+  });
 
   const coronas = addCoronas(THREE, bodyRoot, registry);
   for (const id of ['heart', 'hands', 'nervous']) {
@@ -635,7 +573,8 @@ export function createOrgans(THREE) {
   Object.defineProperty(group.userData, 'registry', { value: registry, enumerable: false });
   group.userData.applyBodyplan = applyBodyplan;
   group.userData.updateCompare = updateCompare;
-  return { group, bodyRoot, registry, coronas, applyBodyplan, updateCompare };
+  group.userData.organsLoaded = loading;
+  return { group, bodyRoot, registry, coronas, applyBodyplan, updateCompare, loading };
 }
 
 const GRADE_POSE = {
@@ -753,21 +692,37 @@ export function createGhost(THREE) {
       roughness: 0.46, metalness: 0.08, wireframe: true,
       transparent: true, opacity: 0.28, depthWrite: false, depthTest: false,
     });
-    const mesh = new THREE.Mesh(GEOMETRY_BUILDERS[id](THREE), material);
-    mesh.position.set(l.pos[0], l.pos[1], l.pos[2]);
+    // The ghost is a wireframe of the SAME organ, so it shares the body's anchors and its
+    // loaded geometry and must not diverge from it.
+    const anchor = organTables().at[id];
+    const mesh = new THREE.Mesh(placeholderGeometry(THREE, id, {
+      at: [0, 0, 0], box: organTables().box[id].map((n) => n / CM),
+    }), material);
+    mesh.position.set(anchor[0], anchor[1], anchor[2]);
     mesh.userData.organ = id;
     mesh.name = `ghost:${id}`;
     mesh.renderOrder = 18;
     mesh.raycast = () => {};
     const parts = {};
-    if (id === 'digestive') parts.aperture = addDigestiveAperture(THREE, mesh, material);
     bodyRoot.add(mesh);
     registry.push({
-      id, mesh, basePos: l.pos.slice(), explodeDir: l.dir.slice(),
+      id, mesh, basePos: anchor.slice(), explodeDir: l.dir.slice(),
       tetherDir: (l.tether || [0, 0, 0]).slice(), labelAnchor: mesh,
       parts, coronaRange: null, tether: null,
     });
   }
+  loadOrgans(THREE, organTables().manifest, {
+    scale: BODY_FIT,
+    onOrgan(rec) {
+      if (rec.placeholder) return;
+      const entry = registry[ORGANS.indexOf(rec.id)];
+      if (!entry) return;
+      const geometry = localise(rec);
+      const old = entry.mesh.geometry;
+      entry.mesh.geometry = geometry;
+      if (old !== geometry) old.dispose();
+    },
+  });
   for (const id of ['heart', 'hands', 'nervous']) {
     const entry = registry[ORGANS.indexOf(id)];
     entry.tether = addTether(THREE, bodyRoot, entry.mesh, entry.basePos);
