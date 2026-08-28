@@ -1,11 +1,14 @@
 {
   "src": [
     "VH_M_Small_Intestine.glb",
-    "SBU_M_Intestine_Large.glb"
+    "SBU_M_Intestine_Large.glb",
+    "bp3d/FJ2564.obj"
   ],
-  "budget": 11000,
-  "_note": "Both HRA models, same body frame — no offsets. Colon frames the periphery, jejunum/ileum nest inside. Gate probe at 11k was the look that reads as digestive, not colon-alone. HRA has no stomach; not faked. Colour: specific names before 'colon'/'ileum'.",
+  "budget": 13000,
+  "source_budgets": [5000, 5000, 2000],
+  "_note": "HRA small+large plus BP3D stomach FJ2564 via bp3d_register. Stomach sits left of the liver; ~1 cm liver interpenetration is two-cadaver error, not a bug. Colour: fj2564 before colon/ileum.",
   "colors": [
+    ["fj2564", "#c45c50"],
     ["appendix", "#d4a07a"],
     ["ileocecal", "#c8b090"],
     ["rectum", "#b05648"],
