@@ -51,6 +51,23 @@
     ]
   },
 
+  "liver": {
+    "src": "VH_M_Liver.glb",
+    "budget": 5000,
+    "_note": "No gallbladder part in this model (inspect: gall/bladder/cystic all ABSENT) — do not fake one. Capsule 27.8k + diaphragmatic_surface 7.7k + bare_area 2.7k are overlapping outer shells that would eat a 5k budget and starve the falciform (192 tris). Keep Couinaud segments (the lobe volumes), caudate, quadrate, falciform, round ligament, porta.",
+    "include": ["segment", "caudate", "quadrate", "falciform", "round_ligament", "porta"],
+    "colors": [
+      ["falciform", "#e8dcc8"],
+      ["round_ligament", "#e8dcc8"],
+      ["porta", "#5c2a20"],
+      ["caudate", "#7a3328"],
+      ["quadrate", "#9a4a38"],
+      ["right_", "#8a3324"],
+      ["left_", "#a04a3c"],
+      ["default", "#8a3324"]
+    ]
+  },
+
   "vasculature": {
     "src": "VH_M_Blood_Vasculature.glb",
     "budget": 12000,
