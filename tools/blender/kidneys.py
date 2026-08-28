@@ -5,8 +5,10 @@
 #
 # ANATOMY (ANATOMY-REFERENCE.md, body cm):
 #   each 11 x 6 x 3 cm; left center (+5.5, −26, −8); right (−5.5, −28, −8)
-#   T12–L3, z ≈ −8 (behind everything). Adrenals belong to another pane —
-#   flatten the upper pole and leave room, do not model them.
+#   T12–L3, z ≈ −8 (behind everything).
+#   Style pass: muted multi-zone colour + surface vessel trees + yellow adrenal
+#   caps (the Atelier tell). Caps are small hats on the poles so endocrine can
+#   still own a fuller gland later.
 #
 # DETERMINISM: no randomness.
 import bpy
@@ -19,11 +21,13 @@ OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "
 TRI_BUDGET = 2700
 CM = 0.01
 
-PARENCHYMA = "#733026"
-HILUM = "#4E2019"
-URETER = "#E3D6A8"
-ARTERY = "#C0392B"
-VEIN = "#4A6FA5"
+PARENCHYMA = "#C08078"     # dusty rose cortex
+HILUM = "#D4B4AC"          # paler medulla / hilum recess
+URETER = "#E8D9B4"         # cream-yellow
+ARTERY = "#C48880"         # dusty rose, not fire-engine
+VEIN = "#7A76A8"           # pale blue-grey / lavender
+ADRENAL = "#E0C090"        # muted yellow-tan cap
+TWIG = "#6B4A58"           # deep maroon surface twigs
 
 
 def hex_rgb(h):
@@ -56,7 +60,7 @@ def set_vertex_color(obj, hex_color, hilum_hex=None):
     me = obj.data
     while me.color_attributes:
         me.color_attributes.remove(me.color_attributes[0])
-    attr = me.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
+    attr = me.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
     base = hex_rgb(hex_color)
     dark = hex_rgb(hilum_hex) if hilum_hex else base
     for i, v in enumerate(me.vertices):
@@ -208,7 +212,7 @@ def kidney_local(p):
     th = y * k
     c, s = math.cos(th), math.sin(th)
     x, y = x * c - y * s, x * s + y * c
-    # Flatten superior pole — room for the adrenal cap (not modelled here).
+    # Flatten superior pole so the yellow cap can sit on it.
     if y > 4.45:
         y = 4.45 + (y - 4.45) * 0.28
     pole = min(1.0, abs(y) / 5.7)
@@ -304,7 +308,52 @@ def build_tubes():
         )
         set_vertex_color(vein, VEIN)
         objs.extend([art, vein])
+
+    # Short curved trees hugging the anterior face — not spikes into space.
+    for side, suffix in ((+1, "L"), (-1, "R")):
+        h = hilum_world(side)
+        sx = 1.0 if side > 0 else -1.0
+        cy = -26.0 if side > 0 else -28.0
+        far = [
+            Vector((sx * 5.9, cy + 1.8, -5.9)),
+            Vector((sx * 6.4, cy + 0.1, -5.7)),
+            Vector((sx * 5.8, cy - 1.8, -5.9)),
+        ]
+        for i, far_pt in enumerate(far):
+            tip = h.lerp(far_pt, 0.58)
+            mid = h.lerp(tip, 0.5)
+            mid.z = max(mid.z, h.z) + 0.45
+            obj = loft_circle([h, mid, tip], 6, 5, 0.12, f"SurfVein{suffix}{i}")
+            set_vertex_color(obj, VEIN)
+            objs.append(obj)
     return objs
+
+
+def build_adrenal(side):
+    """Small yellow-tan cap on the upper pole. Pyramid-ish, not a full gland."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+    for v in bm.verts:
+        y = v.co.y
+        flare = 0.50 + 0.50 * (1.0 - (y + 1.0) / 2.0)
+        v.co.x *= 2.15 * flare
+        v.co.z *= 0.72 * flare
+        v.co.y *= 1.05
+        if v.co.y < -0.25:
+            v.co.y = -0.25 + (v.co.y + 0.25) * 0.2
+    obj = mesh_from_bm(bm, "AdrenalL" if side > 0 else "AdrenalR")
+    if side > 0:
+        obj.location = (5.2, -21.4, -8.4)
+        obj.rotation_euler = (math.radians(14.0), math.radians(-10.0), math.radians(-8.0))
+    else:
+        obj.location = (-5.2, -23.4, -8.4)
+        obj.rotation_euler = (math.radians(14.0), math.radians(10.0), math.radians(8.0))
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    set_vertex_color(obj, ADRENAL)
+    return obj
 
 
 def print_bbox(obj, tag):
@@ -321,20 +370,28 @@ def print_bbox(obj, tag):
     )
 
 
-def join_and_budget(parts):
+def join_and_budget(bodies, extras):
+    extra_tris = sum(count_tris(o) for o in extras)
+    room = max(900, TRI_BUDGET - extra_tris)
+    each = room / max(1, len(bodies))
+    for b in bodies:
+        n = count_tris(b)
+        if n > each:
+            bpy.ops.object.select_all(action="DESELECT")
+            b.select_set(True)
+            bpy.context.view_layer.objects.active = b
+            dec = b.modifiers.new("Decimate", "DECIMATE")
+            dec.ratio = each / n
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+            print(f"[kidneys] body decimate {n} → {count_tris(b)}")
+    parts = bodies + extras
     bpy.ops.object.select_all(action="DESELECT")
     for o in parts:
         o.select_set(True)
     bpy.context.view_layer.objects.active = parts[0]
     bpy.ops.object.join()
     root = parts[0]
-    tris = count_tris(root)
-    print(f"[kidneys] joined tris={tris}")
-    if tris > TRI_BUDGET:
-        dec = root.modifiers.new("Decimate", "DECIMATE")
-        dec.ratio = TRI_BUDGET / max(1, tris)
-        bpy.ops.object.modifier_apply(modifier=dec.name)
-        print(f"[kidneys] after decimate: {count_tris(root)} triangles")
+    print(f"[kidneys] joined tris={count_tris(root)}")
     for poly in root.data.polygons:
         poly.use_smooth = True
     return root
@@ -363,7 +420,7 @@ def export(obj):
         export_draco_mesh_compression_level=6,
         export_draco_position_quantization=12,
         export_draco_normal_quantization=8,
-        export_draco_color_quantization=8,
+        export_draco_color_quantization=10,
     )
     print(f"[kidneys] EXPORTED {out} ({os.path.getsize(out)} bytes, {count_tris(obj)} tris)")
 
@@ -381,7 +438,8 @@ def main():
     print_bbox(right, "kidney-R")
 
     tubes = build_tubes()
-    root = join_and_budget([left, right] + tubes)
+    adrenals = [build_adrenal(+1), build_adrenal(-1)]
+    root = join_and_budget([left, right], adrenals + tubes)
     print_bbox(root, "kidneys-joined")
     export(root)
 
