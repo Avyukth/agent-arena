@@ -17,6 +17,9 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 GLB = argv[0]
 OUTDIR = argv[1] if len(argv) > 1 else "."
 SIZE = int(argv[2]) if len(argv) > 2 else 900
+# Optional "lo,hi" fractions of the vertical extent to zoom in on (0,0.3 = the bottom third).
+# The hand is a fifth of the limb's height; without this it is 40 px of an 900 px render.
+FOCUS = [float(v) for v in argv[3].split(",")] if len(argv) > 3 else None
 
 # (name, camera direction in Blender space, pixel size). Blender is Z-up here and the glTF
 # importer restores that frame, so -Y is anterior, +X is the body's left, +Z is superior.
@@ -53,6 +56,18 @@ def main():
     print(f"[look] extent cm  left/right={100*(hi.x-lo.x):.1f}  "
           f"front/back={100*(hi.y-lo.y):.1f}  up/down={100*(hi.z-lo.z):.1f}")
     print(f"[look] centre cm  x={100*ctr.x:.1f} z_ant={-100*ctr.y:.1f} y_sup={100*ctr.z:.1f}")
+
+    if FOCUS:
+        z0 = lo.z + (hi.z - lo.z) * FOCUS[0]
+        z1 = lo.z + (hi.z - lo.z) * FOCUS[1]
+        band = [(o.matrix_world @ v.co) for o in meshes for v in o.data.vertices
+                if z0 <= (o.matrix_world @ v.co).z <= z1]
+        if band:
+            blo = Vector((min(p.x for p in band), min(p.y for p in band), z0))
+            bhi = Vector((max(p.x for p in band), max(p.y for p in band), z1))
+            ctr = (blo + bhi) / 2
+            span = max(bhi.x - blo.x, bhi.y - blo.y, bhi.z - blo.z) or span
+            print(f"[look] focus band y {100*z0:.1f}..{100*z1:.1f} cm, span {100*span:.1f} cm")
 
     target = bpy.data.objects.new("Target", None)
     target.location = ctr
