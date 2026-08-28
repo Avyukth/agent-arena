@@ -27,14 +27,14 @@ import bmesh
 import math
 import os
 import sys
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _bonekit import (B, clear_scene, enforce_budget, export, ivory_material, scale_to_scene,
-                      smooth, tri_count)
+from _bonekit import (B, SKIN_TAN, bake_zone_colors, clear_scene, enforce_budget, export,
+                      scale_to_scene, smooth, tri_count, zone_material)
 
 TAG = "skin"
 TRI_BUDGET = 4200
-SKIN_TAN = (0xD9 / 255.0, 0xA8 / 255.0, 0x86 / 255.0, 1.0)  # #D9A886, reference section 11
 RING = 36         # points around each cross-section
 BODY_RINGS = 44   # cross-sections resampled off the station table
 
@@ -210,9 +210,41 @@ def main():
           f"{len(obj.data.polygons)} quads, non-manifold edges: {non_manifold(obj)}")
     enforce_budget(obj, TRI_BUDGET, TAG)
     smooth(obj, 60.0)
-    ivory_material(obj, "SkinTan", SKIN_TAN)
+    # ONE material zone, honestly. Skin is a single tissue and inventing colour bands on it
+    # would be decoration, not anatomy. What it does get is a curvature term: the concave
+    # regions — the armpit undercut, the waist, the groove under the deltoid — sink a little
+    # darker, which is the same trick that makes shallow brain sulci read deep, and it stops
+    # the shell going flat and formless at armor 1.0 where the shader has nothing to see
+    # through.
+    zone_material(obj, SKIN_TAN, "Skin")
+    bake_zone_colors(obj, TAG, roughness=0.78, shade=concavity_shade(obj))
     scale_to_scene(obj)
     export(obj, "skin.glb", TAG)
+
+
+def concavity_shade(obj, strength=0.30):
+    """Per-vertex ambient-occlusion stand-in. For each vertex, the mean of its neighbours
+    displaced along the vertex normal is positive on a concave patch and negative on a convex
+    one; darken by the positive part."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.verts.ensure_lookup_table()
+    factor = {}
+    for v in bm.verts:
+        linked = [e.other_vert(v) for e in v.link_edges]
+        if not linked:
+            continue
+        mean = Vector((0.0, 0.0, 0.0))
+        for n in linked:
+            mean += n.co
+        mean /= len(linked)
+        scale = sum((n.co - v.co).length for n in linked) / len(linked)
+        d = (mean - v.co).dot(v.normal) / max(scale, 1e-6)
+        factor[v.index] = 1.0 - strength * max(0.0, min(1.0, d * 2.2))
+    bm.free()
+    lo = min(factor.values()) if factor else 1.0
+    print(f"[{TAG}] concavity shading: deepest recess at {100 * (1 - lo):.0f}% darker")
+    return lambda i, co, no: factor.get(i, 1.0)
 
 
 def non_manifold(obj):

@@ -15,8 +15,34 @@ import os
 from mathutils import Vector, Matrix, Quaternion
 
 CM = 0.01  # scene units per centimetre (BUILD-NOTES 12.2)
-BONE_IVORY = (0xEA / 255.0, 0xE3 / 255.0, 0xD0 / 255.0, 1.0)  # #EAE3D0
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "organs")
+
+# --- MATERIAL ZONES ---------------------------------------------------------------------------
+# The Anatomy Atelier reference carries four distinct materials inside ONE organ, and that
+# separation is most of why the shape reads. A single flat colour is what makes an organ a blob.
+#
+# Colour is shipped as a COLOR_0 vertex attribute, not as several materials, because several
+# materials means several glTF primitives means several draw calls — and BUILD-NOTES 12.5 gives
+# the whole body 14. One primitive, one draw call, four material zones. The frozen builder
+# contract (12.9) already specifies `vertexColors` on the shared tissue material, which is
+# exactly the flag this needs; baseColorFactor ships white so COLOR_0 carries all the colour.
+BONE = "#EAE3D0"        # cortical bone, ivory (ANATOMY-REFERENCE section 7)
+CARTILAGE = "#DCE3DE"   # costal and articular cartilage, pale blue-white (section 7)
+DISC = "#BEB4A0"        # intervertebral disc spaces (section 7, taken a shade
+                        # darker so the vertebra-disc alternation actually reads)
+RECESS = "#D6C9AE"      # warmer bone in joint sockets and cancellous ends
+SKIN_TAN = "#D9A886"    # body envelope (section 11)
+
+
+def srgb_to_linear(c):
+    """glTF COLOR_0 and baseColorFactor are LINEAR; the reference's hex values are sRGB.
+    Writing sRGB numbers straight into either ships an organ noticeably too light."""
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def rgba(hex_str, alpha=1.0):
+    h = hex_str.lstrip("#")
+    return tuple(srgb_to_linear(int(h[i:i + 2], 16) / 255.0) for i in (0, 2, 4)) + (alpha,)
 
 
 def B(x, y, z):
@@ -164,6 +190,19 @@ def oval_profile(name, half_thick, half_tall, points=6):
     return obj
 
 
+def zone_object(bm, name, hex_color, recalc=True):
+    """Finish one material zone's bmesh into an object carrying that zone's colour."""
+    if recalc:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    zone_material(obj, hex_color, name)
+    return obj
+
+
 def curves_to_mesh(objs):
     """Trap 2 from BUILD-NOTES 12.11: convert() silently no-ops unless SELECTED."""
     for o in objs:
@@ -202,19 +241,83 @@ def enforce_budget(obj, budget, tag):
     return obj
 
 
-def ivory_material(obj, name="Bone", rgba=BONE_IVORY):
+def zone_material(obj, hex_color, name=None):
+    """Tag an object with its material ZONE. These materials are scaffolding: bake_zone_colors
+    reads them back into a vertex-colour attribute and then collapses them to one."""
+    mat = bpy.data.materials.new(name or hex_color)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = rgba(hex_color)
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+    return mat
+
+
+def matte_material(obj, name, roughness=0.68):
+    """The single shipped material. Matte-to-satin, no clearcoat: the reference organs read as
+    soft wax, and a glossy sheen makes them look like plastic toys. White base colour, because
+    COLOR_0 carries every zone's actual colour."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     if bsdf:
-        bsdf.inputs["Base Color"].default_value = rgba
-        if "Roughness" in bsdf.inputs:
-            bsdf.inputs["Roughness"].default_value = 0.55
-        if "Metallic" in bsdf.inputs:
-            bsdf.inputs["Metallic"].default_value = 0.0
+        bsdf.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+        for slot, value in (("Roughness", roughness), ("Metallic", 0.0),
+                            ("Specular IOR Level", 0.28), ("Coat Weight", 0.0)):
+            if slot in bsdf.inputs:
+                bsdf.inputs[slot].default_value = value
     obj.data.materials.clear()
     obj.data.materials.append(mat)
     return mat
+
+
+def bake_zone_colors(obj, name, roughness=0.68, shade=None):
+    """Fold the per-zone materials into a COLOR_0 attribute, then collapse to one material.
+
+    `shade(vertex_index, co, normal) -> float` optionally multiplies each vertex — used to sink
+    recesses a little darker, which is what makes a fold read as a fold rather than as a line.
+    """
+    me = obj.data
+    zone = []
+    for m in me.materials:
+        c = (1.0, 1.0, 1.0, 1.0)
+        if m and m.use_nodes:
+            b = m.node_tree.nodes.get("Principled BSDF")
+            if b:
+                c = tuple(b.inputs["Base Color"].default_value)
+        zone.append(c)
+    if not zone:
+        zone = [(1.0, 1.0, 1.0, 1.0)]
+
+    attr = me.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
+    for poly in me.polygons:
+        c = zone[poly.material_index] if poly.material_index < len(zone) else zone[0]
+        for li in poly.loop_indices:
+            k = 1.0
+            if shade is not None:
+                v = me.vertices[me.loops[li].vertex_index]
+                k = shade(me.loops[li].vertex_index, v.co, v.normal)
+            attr.data[li].color = (c[0] * k, c[1] * k, c[2] * k, 1.0)
+    me.color_attributes.active_color = attr
+    for prop in ("active_color_name", "default_color_name"):
+        if hasattr(me.attributes, prop):
+            setattr(me.attributes, prop, attr.name)
+
+    # Report by ZONE, not by material slot: joining twenty rib objects gives twenty slots that
+    # are all the same ivory, and a per-slot tally hides whether a zone landed at all.
+    counts = {}
+    for poly in me.polygons:
+        base = me.materials[poly.material_index] if poly.material_index < len(me.materials) else None
+        key = (base.name.split(".")[0] if base else "?")
+        counts[key] = counts.get(key, 0) + 1
+    total = max(1, sum(counts.values()))
+    summary = ", ".join(f"{k} {100.0 * v / total:.0f}%"
+                        for k, v in sorted(counts.items(), key=lambda kv: -kv[1]))
+    print(f"[{name}] material zones -> {summary}")
+
+    matte_material(obj, name + "Tissue", roughness)
+    return attr
 
 
 def scale_to_scene(obj):
@@ -246,6 +349,8 @@ def export(obj, filename, tag):
         export_normals=True,
         export_texcoords=False,
         export_materials="EXPORT",
+        export_vertex_color="ACTIVE",   # ship COLOR_0; the zone colours live there, not in the
+        export_all_vertex_colors=False,  # material, so this is not optional
         export_yup=True,
         export_draco_mesh_compression_enable=True,
         export_draco_mesh_compression_level=6,

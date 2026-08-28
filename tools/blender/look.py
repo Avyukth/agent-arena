@@ -91,15 +91,33 @@ def main():
     sh = scene.display.shading
     sh.light = "STUDIO"
     sh.studio_light = "Default"
-    sh.color_type = "SINGLE"
-    sh.single_color = (0.86, 0.83, 0.74)   # bone ivory, so the render shows the shipped colour
-    # Cavity shading is the diagnostic: it exposes creases the page's own material would hide.
-    # It also EXAGGERATES them, so LOOK_PLAIN=1 turns it off to see what the page will show —
-    # useful for judging whether a dark band is a real fold or just a curvature inflection.
+
+    # Render the SHIPPED colour. The organs carry their material zones as a COLOR_0 vertex
+    # attribute, so a single-colour preview cannot show whether the zones are there at all —
+    # which is the thing that most needs looking at now.
+    coloured = any(len(o.data.color_attributes) for o in meshes)
+    if coloured:
+        sh.color_type = "VERTEX"
+        print("[look] rendering COLOR_0 vertex colours")
+    else:
+        sh.color_type = "SINGLE"
+        sh.single_color = (0.86, 0.83, 0.74)
+        print("[look] no colour attribute — falling back to flat ivory")
+    # COLOR_0 is linear; AgX (Blender's default) would desaturate it into a different palette.
+    scene.view_settings.view_transform = "Standard"
+
+    # The page's background is #0a0a0f, not the reference's cream, so judge the organs against
+    # the dark they will actually sit on: a muted palette that reads on cream can go muddy here.
+    sh.background_type = "VIEWPORT"
+    sh.background_color = (0.039, 0.039, 0.059)
+
+    # Cavity shading exposes creases, but it also multiplies the colour down. At full strength
+    # it hides the zone separation it was added to check, so it runs at about half here;
+    # LOOK_PLAIN=1 turns it off entirely for a pure colour read.
     sh.show_cavity = os.environ.get("LOOK_PLAIN") != "1"
     sh.cavity_type = "BOTH"
-    sh.curvature_ridge_factor = 1.0
-    sh.curvature_valley_factor = 1.0
+    sh.curvature_ridge_factor = 0.45
+    sh.curvature_valley_factor = 0.55
     sh.show_shadows = True
     scene.render.image_settings.file_format = "PNG"
 

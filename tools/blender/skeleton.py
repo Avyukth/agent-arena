@@ -27,9 +27,10 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _bonekit import (B, ball, bone_tube, clear_scene, curves_to_mesh, enforce_budget,
-                      export, ivory_material, join_all, oval_profile, scale_to_scene, seg,
-                      slab, smooth, strip_slab, tri_count)
+from _bonekit import (B, BONE, CARTILAGE, DISC, RECESS, bake_zone_colors, ball, bone_tube,
+                      clear_scene, curves_to_mesh, enforce_budget, export, join_all,
+                      oval_profile, scale_to_scene, seg, slab, smooth, strip_slab, tri_count,
+                      zone_material, zone_object)
 
 TAG = "skeleton"
 TRI_BUDGET = 6200  # BUILD-NOTES 12.5, item 11 (ribcage + sternum + spine)
@@ -82,13 +83,17 @@ def vertebra_levels():
     return levels
 
 
-def build_spine(bm):
-    for y, gap in vertebra_levels():
+def build_spine(bm, bm_disc):
+    """Bone and DISC go into separate bmeshes so the disc spaces can carry their own colour.
+    The reference's first recognition feature is a "vertebra-DISC chain"; with a plain gap
+    between drums that chain reads as a stack of beads, and the alternation is the whole cue."""
+    levels = vertebra_levels()
+    for idx, (y, gap) in enumerate(levels):
         z = spine_z(y)
         r = body_radius(y)
         zb = z + 2.0                       # the vertebral BODY sits ~2 cm anterior of the canal
         # drum-shaped body, leaving a ~0.5 cm disc gap between levels
-        seg(bm, (0.0, y + gap * 0.39, zb), (0.0, y - gap * 0.39, zb), r * 0.96, r * 0.96, 9)
+        seg(bm, (0.0, y + gap * 0.39, zb), (0.0, y - gap * 0.39, zb), r * 0.96, r * 0.96, 8)
         # spinous process — the posterior blade, angled DOWN as well as back. Short in the
         # neck, long and steeply overlapping through the thorax, blunt in the lumbar spine.
         if y > 1.5:
@@ -106,6 +111,15 @@ def build_spine(bm):
         for s in (-1.0, 1.0):
             seg(bm, (s * r * 0.5, y, zb - r * 0.5), (s * (r + 1.55), y + 0.3, z - 0.4),
                 0.52, 0.36, 4)
+        # the disc filling the gap down to the next level, slightly inset so its darker band
+        # reads as a groove rather than as part of the drum above it
+        if idx + 1 < len(levels):
+            y2, gap2 = levels[idx + 1]
+            top, bot = y - gap * 0.39, y2 + gap2 * 0.39
+            if top - bot > 0.05:
+                r2 = body_radius(y2)
+                seg(bm_disc, (0.0, top, zb), (0.0, bot, spine_z(y2) + 2.0),
+                    r * 0.88, r2 * 0.88, 6)
 
 
 # --- ribcage ---------------------------------------------------------------------------------
@@ -174,7 +188,10 @@ def sternum_attach(i):
 
 
 def build_ribcage(profile):
-    objs = []
+    """Returns (bone, cartilage). The costal cartilages are a DIFFERENT MATERIAL from the ribs —
+    pale blue-white against ivory — and separating them is what turns twelve hoops into a
+    ribcage with a cartilage frame around its opening."""
+    objs, cart = [], []
     for side in (-1.0, 1.0):
         for i in range(12):
             pts, rad, tilt = rib_curve(i, side)
@@ -184,17 +201,16 @@ def build_ribcage(profile):
         for i in range(7):
             a = rib_front(i, side)
             b = sternum_attach(i)
-            mid = ((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5 - 0.25, (a[2] + b[2]) * 0.5 + 0.5)
-            objs.append(bone_tube(f"Cart{i}_{int(side)}", [a, mid, b], [0.72, 0.68, 0.64]))
+            cart.append(bone_tube(f"Cart{i}_{int(side)}", [a, b], [0.72, 0.66]))
         # THE COSTAL ARCH. Ribs 8-10's cartilages fuse into one continuous margin that climbs
         # medially onto rib 7's and meets its twin at the xiphoid. This upside-down V under the
         # chest is the single strongest "that is a ribcage" cue, so it gets its own thick sweep.
         margin = [rib_front(9, side), rib_front(8, side), rib_front(7, side),
                   rib_front(6, side),
                   (side * 2.6, -20.6, 7.4), (side * 0.7, -19.7, 6.9)]
-        objs.append(bone_tube(f"CostalMargin_{int(side)}", margin,
+        cart.append(bone_tube(f"CostalMargin_{int(side)}", margin,
                               [0.7, 0.78, 0.86, 0.9, 0.82, 0.7]))
-    return objs
+    return objs, cart
 
 
 def build_sternum(bm):
@@ -218,13 +234,16 @@ def build_clavicles():
     winging off the top of the sternum out to the acromion at (+/-20, +1, -1)."""
     objs = []
     for side in (-1.0, 1.0):
-        pts = [(side * 1.7, -0.4, 8.2), (side * 5.5, 0.4, 8.4), (side * 10.0, 0.9, 6.4),
-               (side * 15.0, 1.0, 2.6), (side * 19.4, 0.6, -1.0)]
+        # Held ~0.5 cm lower than the reference's y +1: a clavicle really does lie directly
+        # under the skin, and at the authored height its upper surface broke through the
+        # sloping shoulder and showed as two pale slivers in the combined render.
+        pts = [(side * 1.7, -0.6, 8.2), (side * 5.5, 0.1, 8.4), (side * 10.0, 0.4, 6.4),
+               (side * 15.0, 0.5, 2.6), (side * 18.6, 0.2, -1.2)]
         objs.append(bone_tube(f"Clavicle_{int(side)}", pts, [0.9, 0.8, 0.7, 0.68, 0.82]))
     return objs
 
 
-def build_scapulae(bm):
+def build_scapulae(bm, bm_joint):
     """Flat triangular blades riding the OUTSIDE of the posterior cage (the first iteration put
     them inside it, where they showed through the rib gaps as two big wings), plus the acromion
     strut out to the clavicle and the glenoid ball the humerus sits in."""
@@ -233,14 +252,14 @@ def build_scapulae(bm):
             (s * 3.4, -2.0, -10.9),     # superior medial angle
             (s * 4.4, -16.6, -11.3),    # medial border, down to the inferior angle
             (s * 8.4, -18.2, -10.9),    # inferior angle
-            (s * 15.0, -8.0, -9.6),    # lateral border, up toward the glenoid
-            (s * 16.4, -2.8, -9.1),    # glenoid corner
+            (s * 13.6, -8.0, -9.2),    # lateral border, up toward the glenoid
+            (s * 15.6, -2.8, -8.6),    # glenoid corner
         ]
         if s > 0:
             outline = list(reversed(outline))
         slab(bm, outline, 0.55)
-        seg(bm, (s * 16.2, -2.6, -9.1), (s * 19.2, 0.3, -1.6), 0.85, 0.75, 6)  # acromion strut
-        ball(bm, (s * 18.4, -2.4, -2.6), 1.7, 1)                                # glenoid
+        seg(bm, (s * 15.4, -2.6, -8.6), (s * 18.4, 0.3, -1.8), 0.85, 0.75, 6)  # acromion strut
+        ball(bm_joint, (s * 17.6, -2.4, -2.8), 1.6, 1)                          # glenoid
 
 
 # --- pelvis -----------------------------------------------------------------------------------
@@ -261,25 +280,25 @@ ILIAC_ARCUATE = [(4.2, -45.0, -7.8),  # greater sciatic notch
                  (8.8, -46.6, 4.4)]
 
 
-def build_pelvis(bm):
+def build_pelvis(bm, bm_joint):
     """A basin, not two triangles: iliac blades flaring to +/-13 at the crest, a sacral wedge
     plate between them, and the pubic/ischial ring round the obturator foramen."""
     # sacrum: a flat wedge tilting back as it descends to the coccyx, not a cone
-    slab(bm, [(4.6, -41.2, -9.4), (3.8, -45.0, -10.8), (1.6, -49.4, -12.0),
-              (-1.6, -49.4, -12.0), (-3.8, -45.0, -10.8), (-4.6, -41.2, -9.4)], 2.4)
+    slab(bm, [(4.6, -41.2, -9.2), (3.8, -45.0, -10.2), (1.6, -49.4, -10.4),
+              (-1.6, -49.4, -10.4), (-3.8, -45.0, -10.2), (-4.6, -41.2, -9.2)], 2.0)
     for s in (-1.0, 1.0):
         crest = [(s * p[0], p[1], p[2]) for p in ILIAC_CREST]
         arc = [(s * p[0], p[1], p[2]) for p in ILIAC_ARCUATE]
         if s > 0:
             crest, arc = arc, crest          # keep the winding consistent across the mirror
         strip_slab(bm, crest, arc, 1.0)
-        ball(bm, (s * 8.0, -48.0, 0.2), 2.7, 1)                                 # acetabulum
+        ball(bm_joint, (s * 8.0, -48.0, 0.2), 2.7, 1)                           # acetabulum
         # superior pubic ramus -> symphysis -> inferior ramus -> ischium: the closed ring
         # around the obturator foramen, which is what makes a pelvis unmistakably a pelvis.
         seg(bm, (s * 7.4, -48.8, 1.4), (s * 3.6, -50.0, 4.6), 1.2, 0.9, 6)
         seg(bm, (s * 3.6, -50.0, 4.6), (s * 0.8, -50.6, 4.4), 0.9, 1.0, 6)
         seg(bm, (s * 8.0, -49.6, -1.2), (s * 6.6, -54.2, -2.0), 1.6, 1.25, 6)   # ischial body
-        ball(bm, (s * 6.6, -54.4, -2.0), 1.5, 1)                                # tuberosity
+        ball(bm_joint, (s * 6.6, -54.4, -2.0), 1.5, 1)                          # tuberosity
         seg(bm, (s * 6.6, -54.2, -2.0), (s * 2.6, -52.6, 3.0), 1.05, 0.85, 6)   # inferior ramus
         seg(bm, (s * 2.6, -52.6, 3.0), (s * 0.8, -50.8, 4.2), 0.85, 0.95, 6)
 
@@ -291,27 +310,33 @@ def main():
     # curve's Z_UP twist mode. A round rib reads as wire; a flat one reads as bone.
     profile = oval_profile("RibProfile", 0.29, 0.66, points=8)
 
-    bm = bmesh.new()
-    build_spine(bm)
-    build_sternum(bm)
-    build_scapulae(bm)
-    build_pelvis(bm)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new("SkeletonSolid")
-    bm.to_mesh(mesh)
-    bm.free()
-    solid = bpy.data.objects.new("SkeletonSolid", mesh)
-    bpy.context.collection.objects.link(solid)
+    # FOUR MATERIAL ZONES, each built into its own bmesh and joined at the end. Every zone is a
+    # real anatomical material, not a decorative tint: cortical bone, the costal and articular
+    # cartilage that is genuinely a different tissue, the fibrous disc spaces, and the darker
+    # cancellous bone exposed in a joint socket.
+    bm_bone, bm_disc, bm_joint = bmesh.new(), bmesh.new(), bmesh.new()
+    build_spine(bm_bone, bm_disc)
+    build_sternum(bm_bone)
+    build_scapulae(bm_bone, bm_joint)
+    build_pelvis(bm_bone, bm_joint)
+    solid = zone_object(bm_bone, "CorticalBone", BONE)
+    discs = zone_object(bm_disc, "Discs", DISC)
+    joints = zone_object(bm_joint, "JointSockets", RECESS)
 
-    curves = build_ribcage(profile) + build_clavicles()
-    curves_to_mesh(curves)
+    ribs, cartilage = build_ribcage(profile)
+    clavicles = build_clavicles()
+    curves_to_mesh(ribs + cartilage + clavicles)
     bpy.data.objects.remove(profile, do_unlink=True)
+    for c in ribs + clavicles:
+        zone_material(c, BONE, "CorticalBone")
+    for c in cartilage:
+        zone_material(c, CARTILAGE, "CostalCartilage")
 
-    obj = join_all([solid] + curves, "Skeleton")
+    obj = join_all([solid, discs, joints] + ribs + cartilage + clavicles, "Skeleton")
     print(f"[{TAG}] joined: {tri_count(obj)} triangles")
     enforce_budget(obj, TRI_BUDGET, TAG)
     smooth(obj, 52.0)
-    ivory_material(obj, "BoneIvory")
+    bake_zone_colors(obj, TAG, roughness=0.62)
     scale_to_scene(obj)
     export(obj, "skeleton.glb", TAG)
 

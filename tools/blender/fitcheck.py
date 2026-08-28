@@ -19,10 +19,16 @@ INNER = argv[0] if argv else "assets/organs/skeleton.glb"
 OUTER = argv[1] if len(argv) > 1 else "assets/organs/skin.glb"
 
 
-def load(path):
+INNER_PREFIX = "INNER_"
+
+
+def load(path, prefix=""):
     before = set(bpy.context.scene.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.abspath(path))
-    return [o for o in bpy.context.scene.objects if o not in before and o.type == "MESH"]
+    fresh = [o for o in bpy.context.scene.objects if o not in before and o.type == "MESH"]
+    for o in fresh:
+        o.name = prefix + o.name
+    return fresh
 
 
 def world_verts(objs):
@@ -36,10 +42,13 @@ def world_verts(objs):
 def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
-    inner = world_verts(load(INNER))
+    inner = world_verts(load(INNER, INNER_PREFIX))
     outer = world_verts(load(OUTER))
 
     # Bucket the envelope's vertices into 1 cm bands of y and keep the extreme x and z of each.
+    # This is a LOOSE bound — it tests a point against the band's bounding box, not against the
+    # actual cross-section — so it under-reports. It runs first because it names the region;
+    # closest_point_on_mesh below is the test that decides.
     bands = {}
     for (x, y, z) in outer:
         k = int(round(y))
@@ -79,7 +88,55 @@ def main():
                   f"(x {at[0]:.1f}, y {at[1]:.1f}, z {at[2]:.1f})")
     print(f"[fit] {outside} vertices above y {Y_HI:+.0f} or below y {Y_LO:+.0f} "
           f"(neck and pelvis continue past the torso shell) — not measured")
-    print("[fit] contained" if ok else "[fit] NOT contained")
+
+    exact = exact_breaches(Y_HI, Y_LO)
+    print("[fit] contained" if (ok and not exact) else "[fit] NOT contained")
+
+
+def exact_breaches(y_hi, y_lo, report=6):
+    """The real containment test: for each inner vertex, find the closest point on the shell and
+    compare against the surface normal there. The band test above only bounds each 1 cm slice by
+    its extremes, so a point can sit inside the box and still be outside the actual
+    cross-section — which is how a clavicle end poked through the shoulder unreported."""
+    inner_objs = [o for o in bpy.context.scene.objects
+                  if o.type == "MESH" and o.name.startswith(INNER_PREFIX)]
+    skin = [o for o in bpy.context.scene.objects
+            if o.type == "MESH" and o not in inner_objs]
+    if not skin:
+        return []
+    shell = skin[0]
+    worst = []
+    for o in inner_objs:
+        for v in o.data.vertices:
+            w = o.matrix_world @ v.co
+            y_cm = 100 * w.z
+            if y_cm > y_hi or y_cm < y_lo:
+                continue
+            ok, loc, nor, _ = shell.closest_point_on_mesh(shell.matrix_world.inverted() @ w)
+            if not ok:
+                continue
+            d = (w - (shell.matrix_world @ loc)).dot(nor)
+            if d > 0.0005:                       # 0.05 cm of slop for float noise
+                worst.append((100 * d, (100 * w.x, 100 * w.z, -100 * w.y)))
+    worst.sort(reverse=True)
+    if not worst:
+        print("[fit] exact test: every measured vertex is inside the shell")
+    else:
+        print(f"[fit] exact test: {len(worst)} vertices OUTSIDE the shell, worst first")
+        for d, p in worst[:report]:
+            print(f"[fit]   {d:5.2f} cm out at (x {p[0]:6.1f}, y {p[1]:6.1f}, z {p[2]:6.1f})")
+        # Group by 5 cm band of y so the output names a REGION to fix rather than one vertex.
+        bands = {}
+        for d, p in worst:
+            k = int(p[1] // 5) * 5
+            cur = bands.setdefault(k, [0, 0.0])
+            cur[0] += 1
+            cur[1] = max(cur[1], d)
+        print("[fit] by region (y band: count, worst):")
+        for k in sorted(bands, reverse=True):
+            n, d = bands[k]
+            print(f"[fit]   y {k:+4d}..{k + 5:+4d}: {n:4d} vertices, worst {d:.2f} cm")
+    return worst
 
 
 main()
