@@ -75,6 +75,125 @@ def clear():
                 pass
 
 
+def bbox_center(o):
+    lo = [1e9, 1e9, 1e9]
+    hi = [-1e9, -1e9, -1e9]
+    for v in o.data.vertices:
+        w = o.matrix_world @ v.co
+        lo = [min(lo[i], w[i]) for i in range(3)]
+        hi = [max(hi[i], w[i]) for i in range(3)]
+    from mathutils import Vector
+    return Vector(((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, (lo[2] + hi[2]) * 0.5))
+
+
+def aabb_axis(world_pts):
+    """Unit vector along the longest world-space AABB edge of a point cloud."""
+    from mathutils import Vector
+    lo = Vector(world_pts[0])
+    hi = Vector(world_pts[0])
+    for w in world_pts:
+        lo.x, lo.y, lo.z = min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)
+        hi.x, hi.y, hi.z = max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)
+    d = hi - lo
+    if d.x >= d.y and d.x >= d.z:
+        return Vector((1.0, 0.0, 0.0))
+    if d.y >= d.z:
+        return Vector((0.0, 1.0, 0.0))
+    return Vector((0.0, 0.0, 1.0))
+
+
+def apply_scatter(meshes, spec):
+    """Optional recipe.scatter: duplicate a named part along deterministic chains.
+
+    Used when HRA ships one lymph node but the page needs beaded chains (cervical,
+    axillary, mesenteric, inguinal) so spleen + thymus + nodes read as one system.
+    Copies stay in the HRA body frame. Absent from a recipe, this is a no-op.
+    """
+    from mathutils import Matrix, Vector
+    match = spec["match"].lower()
+    templates = [o for o in meshes if match in o.name.lower()]
+    if not templates:
+        print(f"[convert] scatter: no mesh matching '{spec['match']}'")
+        return meshes
+    cap = spec.get("template_tris")
+    scale = float(spec.get("scale", 1.0))
+    keep = spec.get("keep_template", True)
+    orient = spec.get("orient", "none")
+    pts = []
+    for ch in spec.get("chains", []):
+        a, b, n = Vector(ch["from"]), Vector(ch["to"]), int(ch["n"])
+        direction = b - a
+        direction = direction.normalized() if direction.length > 1e-8 else None
+        for i in range(n):
+            t = 0.0 if n == 1 else i / (n - 1)
+            pts.append((a.lerp(b, t), direction))
+    for p in spec.get("copies", []):
+        pts.append((Vector(p), None))
+    extras = []
+    for tmpl in templates:
+        if cap and tris(tmpl) > cap:
+            bpy.ops.object.select_all(action="DESELECT")
+            tmpl.select_set(True)
+            bpy.context.view_layer.objects.active = tmpl
+            dec = tmpl.modifiers.new("Decimate", "DECIMATE")
+            dec.decimate_type = "COLLAPSE"
+            dec.ratio = cap / max(1, tris(tmpl))
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+            print(f"[convert] scatter: template {tmpl.name} -> {tris(tmpl)} tris")
+        ctr = bbox_center(tmpl)
+        world = [tmpl.matrix_world @ v.co for v in tmpl.data.vertices]
+        src_axis = aabb_axis(world)
+        for i, (dest, direction) in enumerate(pts):
+            new = tmpl.copy()
+            new.data = tmpl.data.copy()
+            bpy.context.collection.objects.link(new)
+            new.name = f"{tmpl.name}_n{i:02d}"
+            new.matrix_world = Matrix.Identity(4)
+            R = Matrix.Identity(3)
+            if orient == "chain" and direction is not None:
+                R = src_axis.rotation_difference(direction).to_matrix()
+            for vi, v in enumerate(new.data.vertices):
+                v.co = dest + scale * (R @ (world[vi] - ctr))
+            new.data.update()
+            extras.append(new)
+    print(f"[convert] scatter: {len(templates)} template(s) x {len(pts)} sites = {len(extras)} copies"
+          f" scale={scale} keep_template={keep} orient={orient}")
+    if not keep:
+        remaining = [o for o in meshes if o not in templates]
+        for tmpl in templates:
+            bpy.data.objects.remove(tmpl, do_unlink=True)
+        meshes = remaining
+    return meshes + extras
+
+
+def cap_groups(meshes, caps):
+    """Optional recipe.cap: [{match, tris}] group ceilings before the join.
+
+    A global decimate spends budget on triangle mass. Capping a large part (spleen)
+    first leaves small repeated parts (lymph-node copies) enough triangles to read.
+    """
+    for spec in caps:
+        match = spec["match"].lower()
+        limit = int(spec["tris"])
+        group = [o for o in meshes if match in o.name.lower()]
+        if not group:
+            continue
+        total = sum(tris(o) for o in group)
+        if total <= limit:
+            continue
+        ratio = limit / max(1, total)
+        for o in group:
+            bpy.ops.object.select_all(action="DESELECT")
+            o.select_set(True)
+            bpy.context.view_layer.objects.active = o
+            dec = o.modifiers.new("Decimate", "DECIMATE")
+            dec.decimate_type = "COLLAPSE"
+            dec.ratio = ratio
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+        print(f"[convert] cap '{spec['match']}': {total} -> {sum(tris(o) for o in group)} tris")
+    return meshes
+
+
 def pick_color(name, rules):
     low = name.lower()
     for pattern, hexcolor in rules:
@@ -116,6 +235,14 @@ def build(organ):
     if not meshes:
         print(f"[convert] {organ}: NO PARTS SELECTED"); return
     print(f"[convert] {organ}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+
+    if r.get("scatter"):
+        meshes = apply_scatter(meshes, r["scatter"])
+        print(f"[convert] {organ}: after scatter {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+
+    if r.get("cap"):
+        meshes = cap_groups(meshes, r["cap"])
+        print(f"[convert] {organ}: after cap {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
 
     # One shared material that reads the vertex-colour layer. Every part gets the same material;
     # the colour variation rides in the mesh data, so the whole organ stays a single draw call.
