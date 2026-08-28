@@ -1,0 +1,19 @@
+{
+  "src": [
+    "VH_M_Small_Intestine.glb",
+    "SBU_M_Intestine_Large.glb"
+  ],
+  "budget": 11000,
+  "_note": "Both HRA models, same body frame — no offsets. Colon frames the periphery, jejunum/ileum nest inside. Gate probe at 11k was the look that reads as digestive, not colon-alone. HRA has no stomach; not faked. Colour: specific names before 'colon'/'ileum'.",
+  "colors": [
+    ["appendix", "#d4a07a"],
+    ["ileocecal", "#c8b090"],
+    ["rectum", "#b05648"],
+    ["caecum", "#c46a52"],
+    ["colon", "#c47a5a"],
+    ["duoden", "#d4b09a"],
+    ["jejun", "#d4b09a"],
+    ["ileum", "#d4b09a"],
+    ["default", "#d4b09a"]
+  ]
+}

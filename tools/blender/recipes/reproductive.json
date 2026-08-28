@@ -1,0 +1,16 @@
+{
+  "src": ["VH_M_Prostate.glb", "VH_M_Urinary_Bladder.glb"],
+  "_note": "Male HRA only. Ejaculatory duct, utricle and prostate ducts are internal and ~191k of 225k triangles — exclude them or a global decimate starves the gland. Seminal vesicles and vasa stay. No uterus in the source set.",
+  "exclude": ["ejaculatory", "utricle", "prostate_duct"],
+  "budget": 6500,
+  "colors": [
+    ["seminal_vesicle", "#e8d4a8"],
+    ["vas_deferens", "#d9c49a"],
+    ["colliculus", "#e8d4a8"],
+    ["trigone", "#c9b070"],
+    ["orifice", "#c9b070"],
+    ["neck", "#d4c090"],
+    ["fundus", "#e7d9a6"],
+    ["default", "#c45c64"]
+  ]
+}
