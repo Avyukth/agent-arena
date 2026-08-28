@@ -452,4 +452,5 @@ def main():
     {"place": cmd_place, "scene": cmd_scene, "fit": cmd_fit, "check": cmd_check}[cmd](rest)
 
 
-main()
+if __name__ == "__main__":
+    main()
