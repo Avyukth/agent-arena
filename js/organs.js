@@ -74,15 +74,14 @@ const REF_FRAME_SCALE = 1.04571;
 const REF_FRAME_Y = 0.59083;
 const STERNAL_NOTCH_FRAME = new Set(['skeleton', 'hands', 'immune', 'endocrine', 'dna']);
 
-/** Assets in neither frame. hippocampus.glb is centred on its own origin (measured y +0.006,
- *  z -0.194) rather than sited in the temporal lobe; delete when the registered memory.glb
- *  lands. */
-const FRAME_FIX = {
-  memory: [0, 0.775, 0.19],
-};
+/** Assets in neither frame. Empty: the one entry here corrected hippocampus.glb, which was
+ *  centred on its own origin rather than sited in the temporal lobe. The registered memory.glb
+ *  has since landed, measured at z 0.826 in the atlas frame -- the medial temporal site -- so it
+ *  needs no correction and hippocampus.glb is gone. */
+const FRAME_FIX = {};
 
 /** Page organ id -> the file that carries it. Only ids whose filename differs need a line. */
-const ORGAN_FILES = { memory: 'hippocampus' };
+const ORGAN_FILES = {};
 
 /**
  * Anchors, footprints and the manifest, from the measured bounds of the committed files.
