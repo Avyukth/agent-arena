@@ -337,22 +337,84 @@ breaking the opening sequence or the `?test=1` determinism hook.
 
 ### 12.12 VISUAL REFERENCE — Anatomy Atelier
 
-Target style: **https://anatomyatelier.vercel.app/** — stylized-illustrative, not photoreal.
-Five rules, taken from studying their heart render:
+Target style: **https://anatomyatelier.vercel.app/**.
+
+> **Rules 3 and 4 of this section were WRONG and are corrected below.** They were written from
+> a thumbnail rather than from the reference itself, and they were issued to five agents as
+> binding style law. The reference is glossy, saturated and photographically detailed; I told
+> everyone to make it matte, muted and desaturated. That is not a judgement call that went the
+> wrong way — it is a fact I asserted without checking. The corrected rules are 3′ and 4′.
 
 1. **Organs are multi-coloured.** Their heart shows four distinct material zones in one organ:
-   myocardium dusty rose `#c98b85`, great vessels pale blue-grey `#9b93b8`, fat pads/auricles
-   cream `#e8dcc8`, coronary vessels deep maroon `#6b3a4e`. A single flat colour per organ is
-   the main reason primitive organs read as blobs. Bake per-part colour (vertex colours or
-   named parts) into every exported glb.
+   myocardium, great vessels, fat pads/auricles, coronary vessels. A single flat colour per
+   organ is the main reason primitive organs read as blobs. Bake per-part colour (vertex
+   colours or named parts) into every exported glb.
 2. **Surface vessel detail carries recognition.** The coronary tree running across their heart
    says "organ, not rock" before the viewer even registers the chambers. Add the equivalent per
    organ — hilar vessels on lungs and kidneys, portal vessels on the liver.
-3. **Matte-to-satin finish**, closer to soft clay or wax than wet meat. High roughness, minimal
-   specular, subtle sheen, faint warm emissive as cheap fake-SSS. A strong clearcoat reads as
-   plastic.
-4. **Muted, desaturated palette** — no saturated primary red; medical-illustration plate, not
-   raw meat.
+3′. **Glossy, wet finish** — not matte, not clay. Visible specular highlight; the surface reads
+   as a moist membrane. Roughness around 0.4, not 0.8.
+4′. **Saturated palette** — deep reds and purples, not dusty rose. Photographic striation on the
+   myocardium, raised coronary tubes, cut vessels showing open lumens.
 5. **Soft even light.** Their background is cream and ours is `#0a0a0f`, so we adapt: keep the
    diffuse key, raise the fill so organs do not go muddy against black, add a rim to separate
-   the silhouette. Do **not** compensate for the dark ground by raising saturation or contrast.
+   the silhouette.
+
+### 12.13 GEOMETRY SOURCE — real anatomy, not procedural modelling
+
+**§12.11's procedural approach is superseded.** It could not clear the naming test. Fifteen
+organs were built with metaballs and lofted primitives; essentially all failed — the heart read
+as a squid, the brain as a lumpy potato with a split. This is not a tuning problem. Recognizable
+anatomy comes from imaging data or from an illustrator's hands, and neither is reproducible by
+placing spheres from a text description. The user's verdict was blunt and correct.
+
+**The pipeline around it survives intact and was worth building** — Blender headless, Draco at
+9.75:1, the vendored glTF loader, the render-and-look gate, the four traps in §12.11. Only the
+*source of the geometry* changes.
+
+Organs are now built from the **Human Reference Atlas** (HuBMAP) 3D Reference Object Library:
+meshes sculpted from NLM Visible Human cryosection data, expert-reviewed, split into named
+anatomical submeshes. **CC-BY 4.0** — attribution is required on the page (§12.14); there is no
+share-alike and no non-commercial clause.
+
+```
+tools/blender/inspect.py     list a reference model's named parts before writing a recipe
+tools/blender/organs.json    per-organ recipe: {src, budget, include?, exclude?, colors}
+tools/blender/convert.py     select parts → bake per-part vertex colour → join → decimate → Draco
+tools/blender/checkcolor.py  prove the colours actually reached the exported file
+tools/blender/preview.py     turntable PNGs; `vertex` mode shows colour, `form` mode shows shape
+```
+
+Measured: heart 164,107 → 8,999 tris (25 KB) and **still reads as a heart** — interventricular
+groove, atria, auricle, vessel stumps with open lumens. Brain 13,996 tris with real gyri, sulci
+and the longitudinal fissure. Both clear the bar no procedural organ reached.
+
+**Two traps specific to this source:**
+- The reference models ship their own all-white colour attribute. Add yours as a second layer
+  and the exporter writes the wrong one — the organ exports white. Strip existing layers first.
+- Colour patterns match too broadly. `"bronch"` matches `bronchopulmonary_segment`, which is
+  lung *parenchyma*, not airway. Order specific rules before general ones and read the build's
+  `colours {...}` tally.
+
+**The shared body frame is the big win.** Every HRA model is registered to one frame — a 1.83 m
+male, origin at mid-body. Verified centres: brain z=0.830, lungs 0.543, thymus 0.538, heart
+0.476, liver 0.367, spleen 0.370, kidney 0.303, small intestine 0.233. `export_yup=True` maps
+Blender `(x,y,z)` to glTF `(x, z, −y)`, and −y is anterior, so exports already sit in the page's
+`+x left / +y up / +z front` convention. **One constant height offset, and no per-organ
+placement at all.** The hand-curated coordinates in `ANATOMY-REFERENCE.md` are retired for every
+HRA-sourced organ; re-applying them destroys the registration.
+
+**Known gaps — HRA has no full skeleton, no hands, no thyroid gland, no stomach.** The
+procedural work stands for those (the procedural skeleton *passed* its naming test). Note that
+`VH_M_thyroid_cartilage` is the Adam's apple, part of the larynx — it is not a thyroid gland,
+and matching that name must not be reported as one.
+
+### 12.14 ATTRIBUTION — required, blocking for deploy
+
+The organ meshes are CC-BY 4.0 and the page **must** carry attribution before it is published:
+
+> 3D organ models from the Human Reference Atlas (HuBMAP Consortium), derived from the National
+> Library of Medicine's Visible Human Project. Used under CC-BY 4.0.
+
+This is a licence obligation, not a courtesy. It ships in the page footer and in `ANATOMY.md`
+§6 Provenance.
