@@ -27,6 +27,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # single organs.json made every one of them edit the same file; per-organ files remove the
 # merge conflict entirely.
 RECIPE_DIR = os.path.join(HERE, "recipes")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from bp3d_register import import_bp3d
 
 
 def load_recipe(organ):
@@ -51,15 +54,21 @@ def tris(o):
 
 
 def import_any(path):
-    """HRA ships glTF; BodyParts3D (the gap-filler for parts HRA lacks) ships Wavefront OBJ."""
+    """HRA ships glTF; BodyParts3D ships Wavefront OBJ and is registered by bp3d_register.
+
+    Never use Blender's default OBJ importer for BP3D: it assumes Y-up and rotates the mesh.
+    import_bp3d uses forward_axis=Y, up_axis=Z and the measured translation. No homemade matrix.
+    """
     path = os.path.abspath(path)
     if path.lower().endswith(".obj"):
-        bpy.ops.wm.obj_import(filepath=path)
-        # BodyParts3D OBJs name every object "mesh"/the filename, which loses the part identity
-        # the colour rules key off. Stamp the file's stem so recipes can still match on it.
         stem = os.path.splitext(os.path.basename(path))[0]
-        for o in bpy.context.selected_objects:
-            o.name = stem
+        obj = import_bp3d([path], name=stem)
+        if obj is None:
+            return
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     else:
         bpy.ops.import_scene.gltf(filepath=path)
 
