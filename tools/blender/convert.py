@@ -62,50 +62,30 @@ def pick_color(name, rules):
     return "#cccccc"
 
 
-def build(organ):
-    r = RECIPES[organ]
-    src = os.path.join(REF_DIR, r["src"])
-    budget = r.get("budget", 9000)
-    rules = [tuple(c) for c in r["colors"]]
-
-    clear()
-    bpy.ops.import_scene.gltf(filepath=os.path.abspath(src))
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-    print(f"[convert] {organ}: imported {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
-
-    inc, exc = r.get("include"), r.get("exclude", [])
-    if inc:
-        meshes = [o for o in meshes if any(p in o.name.lower() for p in inc)]
-    if exc:
-        meshes = [o for o in meshes if not any(p in o.name.lower() for p in exc)]
-    drop = [o for o in bpy.context.scene.objects
-            if o.type == "MESH" and o not in meshes]
-    for o in drop:
-        bpy.data.objects.remove(o, do_unlink=True)
-    if not meshes:
-        print(f"[convert] {organ}: NO PARTS SELECTED"); return
-    print(f"[convert] {organ}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
-
-    # One shared material that reads the vertex-colour layer. Every part gets the same material;
-    # the colour variation rides in the mesh data, so the whole organ stays a single draw call.
+def make_mat(organ):
+    # One shared material that reads the vertex-colour layer. Every part gets the same
+    # material; the colour variation rides in the mesh data, so the organ stays one draw call.
     mat = bpy.data.materials.new(f"{organ}_mat")
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
     attr = mat.node_tree.nodes.new("ShaderNodeVertexColor")
     attr.layer_name = "Col"
     mat.node_tree.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.42   # satin, not chalk and not plastic
+    bsdf.inputs["Roughness"].default_value = 0.42
     if "Specular IOR Level" in bsdf.inputs:
         bsdf.inputs["Specular IOR Level"].default_value = 0.45
+    return mat
 
+
+def paint(meshes, rules, mat):
     tally = {}
     for o in meshes:
         col = pick_color(o.name, rules)
         tally[col] = tally.get(col, 0) + 1
         rgba = hex_to_linear(col)
-        # The reference models ship their own (all-white) colour attribute. Leaving it in place
-        # makes ours a second layer, and the glTF exporter then writes the wrong one as COLOR_0 --
-        # the whole organ exports white. Strip first, then create ours as the active/render layer.
+        # The reference models ship their own (all-white) colour attribute. Leaving it in
+        # place makes ours a second layer, and the glTF exporter then writes the wrong one
+        # as COLOR_0 -- the organ exports white. Strip first, then create ours as active.
         for existing in list(o.data.color_attributes):
             o.data.color_attributes.remove(existing)
         layer = o.data.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="CORNER")
@@ -115,27 +95,86 @@ def build(organ):
         o.data.color_attributes.render_color_index = 0
         o.data.materials.clear()
         o.data.materials.append(mat)
-    print(f"[convert] {organ}: colours {tally}")
+    return tally
 
+
+def join_meshes(meshes):
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshes:
         o.select_set(True)
     bpy.context.view_layer.objects.active = meshes[0]
     if len(meshes) > 1:
         bpy.ops.object.join()
-    obj = bpy.context.view_layer.objects.active
+    return bpy.context.view_layer.objects.active
+
+
+def decimate_to(obj, budget):
     before = tris(obj)
+    if before <= budget:
+        print(f"[convert] {obj.name}: {before} tris (under budget {budget})")
+        return before
+    dec = obj.modifiers.new("Decimate", "DECIMATE")
+    dec.decimate_type = "COLLAPSE"
+    dec.ratio = min(1.0, budget / max(1, before))
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=dec.name)
+    print(f"[convert] {obj.name}: decimated {before} -> {tris(obj)} tris")
+    return tris(obj)
 
-    if before > budget:
-        dec = obj.modifiers.new("Decimate", "DECIMATE")
-        dec.decimate_type = "COLLAPSE"
-        dec.ratio = min(1.0, budget / max(1, before))
-        bpy.ops.object.modifier_apply(modifier=dec.name)
-        print(f"[convert] {organ}: decimated {before} -> {tris(obj)} tris")
 
+def bbox_report(obj, label):
+    from mathutils import Vector
+    lo = Vector((1e9, 1e9, 1e9))
+    hi = Vector((-1e9, -1e9, -1e9))
+    for v in obj.data.vertices:
+        w = obj.matrix_world @ v.co
+        lo.x, lo.y, lo.z = min(lo.x, w.x), min(lo.y, w.y), min(lo.z, w.z)
+        hi.x, hi.y, hi.z = max(hi.x, w.x), max(hi.y, w.y), max(hi.z, w.z)
+    ctr = (lo + hi) * 0.5
+    print(f"[convert] {label} ctr=({ctr.x:.3f},{ctr.y:.3f},{ctr.z:.3f}) "
+          f"lo=({lo.x:.3f},{lo.y:.3f},{lo.z:.3f}) hi=({hi.x:.3f},{hi.y:.3f},{hi.z:.3f})")
+    return lo, hi, ctr
+
+
+def process_source(spec, mat, organ):
+    """Import one reference glb, filter, colour, join, decimate. Leaves the object in the scene."""
+    src = os.path.join(REF_DIR, spec["src"])
+    existing = set(bpy.context.scene.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.abspath(src))
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in existing]
+    print(f"[convert] {organ}/{spec['src']}: imported {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+
+    inc, exc = spec.get("include"), spec.get("exclude", [])
+    if inc:
+        meshes = [o for o in meshes if any(p in o.name.lower() for p in inc)]
+    if exc:
+        meshes = [o for o in meshes if not any(p in o.name.lower() for p in exc)]
+    drop = [o for o in bpy.context.scene.objects
+            if o.type == "MESH" and o not in existing and o not in meshes]
+    for o in drop:
+        bpy.data.objects.remove(o, do_unlink=True)
+    if not meshes:
+        print(f"[convert] {organ}/{spec['src']}: NO PARTS SELECTED")
+        return None
+    print(f"[convert] {organ}/{spec['src']}: selected {len(meshes)} parts, {sum(tris(o) for o in meshes)} tris")
+
+    rules = [tuple(c) for c in spec["colors"]]
+    tally = paint(meshes, rules, mat)
+    print(f"[convert] {organ}/{spec['src']}: colours {tally}")
+
+    obj = join_meshes(meshes)
+    obj.name = spec.get("name") or os.path.splitext(spec["src"])[0]
+    bbox_report(obj, obj.name)
+    if spec.get("budget"):
+        decimate_to(obj, spec["budget"])
+    return obj
+
+
+def export_obj(obj, organ):
     for poly in obj.data.polygons:
         poly.use_smooth = True
-
     out = os.path.abspath(os.path.join(OUT_DIR, f"{organ}.glb"))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
@@ -158,6 +197,35 @@ def build(organ):
         export_draco_color_quantization=10,
     )
     print(f"[convert] {organ}: EXPORTED {out} ({os.path.getsize(out)} bytes, {tris(obj)} tris)")
+
+
+def build(organ):
+    r = RECIPES[organ]
+    sources = r.get("sources")
+    if not sources:
+        sources = [{
+            "src": r["src"],
+            "include": r.get("include"),
+            "exclude": r.get("exclude", []),
+            "budget": r.get("budget", 9000),
+            "colors": r["colors"],
+            "name": organ,
+        }]
+
+    clear()
+    mat = make_mat(organ)
+    pieces = []
+    for spec in sources:
+        obj = process_source(spec, mat, organ)
+        if obj is not None:
+            pieces.append(obj)
+    if not pieces:
+        print(f"[convert] {organ}: NO PARTS SELECTED")
+        return
+    obj = join_meshes(pieces) if len(pieces) > 1 else pieces[0]
+    obj.name = organ
+    bbox_report(obj, f"{organ} JOINED")
+    export_obj(obj, organ)
 
 
 build(ORGAN)

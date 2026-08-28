@@ -51,6 +51,61 @@
     ]
   },
 
+  "nervous": {
+    "_note": "Proven Allen brain recipe (66 gyri + cerebellum + brainstem) plus the VH spinal cord. Each source is decimated to its own budget BEFORE joining so the cord is not starved by 340k of cortex. Do not reposition: both models share the HRA body frame. Measured gap: medulla lo.z=0.758, C1 hi.z=0.750 (8 mm).",
+    "sources": [
+      {
+        "src": "Allen_M_Brain.glb",
+        "name": "brain",
+        "include": ["gyrus", "cerebell", "hemisphere_of_cerebellum", "pons", "medulla_oblongata", "cuneus", "operculum", "pole"],
+        "budget": 14000,
+        "colors": [
+          ["cerebell", "#c69a94"],
+          ["pons", "#c8b5a0"],
+          ["medulla", "#c8b5a0"],
+          ["default", "#d9b3ae"]
+        ]
+      },
+      {
+        "src": "VH_M_Spinal_Cord.glb",
+        "name": "cord",
+        "budget": 4000,
+        "colors": [
+          ["default", "#e8d5a8"]
+        ]
+      }
+    ]
+  },
+
+  "reproductive": {
+    "_note": "Male HRA: prostate + bladder. Ejaculatory duct, utricle and prostate ducts are internal and ~191k of 225k triangles — exclude them or a global decimate starves the gland. Seminal vesicles and vasa stay: they are the silhouette.",
+    "sources": [
+      {
+        "src": "VH_M_Prostate.glb",
+        "name": "prostate",
+        "exclude": ["ejaculatory", "utricle", "prostate_duct"],
+        "budget": 4000,
+        "colors": [
+          ["seminal_vesicle", "#e8d4a8"],
+          ["vas_deferens", "#d9c49a"],
+          ["colliculus", "#e8d4a8"],
+          ["default", "#c45c64"]
+        ]
+      },
+      {
+        "src": "VH_M_Urinary_Bladder.glb",
+        "name": "bladder",
+        "budget": 2500,
+        "colors": [
+          ["trigone", "#c9b070"],
+          ["orifice", "#c9b070"],
+          ["neck", "#d4c090"],
+          ["default", "#e7d9a6"]
+        ]
+      }
+    ]
+  },
+
   "vasculature": {
     "src": "VH_M_Blood_Vasculature.glb",
     "budget": 12000,
