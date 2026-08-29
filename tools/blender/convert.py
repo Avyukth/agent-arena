@@ -40,6 +40,40 @@ def load_recipe(organ):
     return json.load(open(path))
 
 
+# The Z-Anatomy -> HRA registration, imported rather than restated: z_register.py derived it by
+# least squares over eleven paired organs and is the single place allowed to know the number.
+# Loaded by path because tools/blender is not a package.
+def _load_z_origin():
+    path = os.path.join(HERE, "z_register.py")
+    ns = {}
+    with open(path) as fh:
+        for line in fh:
+            if line.startswith("Z_ORIGIN_IN_HRA"):
+                exec(line, ns)
+                return tuple(ns["Z_ORIGIN_IN_HRA"])
+    raise SystemExit("[convert] z_register.py has no Z_ORIGIN_IN_HRA")
+
+
+Z_ORIGIN_IN_HRA = _load_z_origin()
+
+
+def is_z_source(src):
+    """Sources living under refmodels/z/ are Z-Anatomy extracts and need registering."""
+    return src.replace("\\", "/").startswith("z/")
+
+
+def register_z(objs):
+    """Translate freshly imported Z-Anatomy objects into the HRA body frame.
+
+    A pure translation: z_register.py showed the scale (0.994) and rotation (4.5 deg) a free
+    7-DOF fit asks for are both noise, and that of the three translation components only the
+    vertical one is measured. Applied to the object transform, before any join or decimate.
+    """
+    dx, dy, dz = Z_ORIGIN_IN_HRA
+    for o in objs:
+        o.location = (o.location[0] + dx, o.location[1] + dy, o.location[2] + dz)
+
+
 def hex_to_linear(h):
     """glTF vertex colours are linear; the recipe hexes are sRGB as an artist would pick them."""
     h = h.lstrip("#")
@@ -385,8 +419,19 @@ def build(organ):
     for s in srcs:
         before = set(bpy.context.scene.objects)
         import_any(os.path.join(REF_DIR, s))
-        groups.append([o for o in bpy.context.scene.objects
-                       if o.type == "MESH" and o not in before])
+        fresh = [o for o in bpy.context.scene.objects
+                 if o.type == "MESH" and o not in before]
+        # Z-Anatomy ships its own frame, origin at the feet, 79.1 cm below HRA's mid-body
+        # origin. Every other source is already in the HRA frame, so a Z source has to be
+        # registered on the way in or the organ lands three-quarters of a metre too high --
+        # which is exactly what happened to skeleton, hands and lungs when they were promoted
+        # before z_register.py existed. Doing it HERE rather than per recipe means the next
+        # person to add a Z source cannot forget.
+        if is_z_source(s):
+            register_z(fresh)
+            print(f"[convert] {organ}: registered {len(fresh)} parts from {s} "
+                  f"into the HRA frame {tuple(round(v, 4) for v in Z_ORIGIN_IN_HRA)}")
+        groups.append(fresh)
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     print(f"[convert] {organ}: imported {len(meshes)} parts from {len(srcs)} model(s), "
           f"{sum(tris(o) for o in meshes)} tris")
