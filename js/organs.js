@@ -65,9 +65,18 @@ const BODY_FIT = 1.24;
 //     declared 175 cm sternal-notch frame (BUILD-NOTES 12.2), so the conversion was a similarity
 //     between two bodies of different heights: matching crown to crown gave scale 183/175 =
 //     1.04571 and offset 0.915 - 0.31*1.04571 = 0.59083, with the feet landing at exactly -0.915
-//     as the check. Both assets have since moved to Z-Anatomy, so the set emptied and the code
-//     went with it. The derivation is kept here because it is the reasoning, not the constants,
-//     that would be expensive to rediscover.
+//     as the check.
+//
+//     That the assets really WERE sternal-notch framed was established from their contents, not
+//     from the filename: rendered on its own, the old skeleton.glb put its clavicles at y =
+//     -0.005 in its own frame — i.e. AT the notch, which is what the notch is — and its pubic
+//     symphysis at -0.50, matching the landmark table's (0, -50, +4). That check is the reason
+//     to believe the conversion rather than merely to have one, and it is the step to repeat if
+//     a hand-framed asset ever appears again.
+//
+//     Both assets have since moved to Z-Anatomy, so the set emptied and the code went with it.
+//     The derivation is kept here because it is the reasoning, not the constants, that would be
+//     expensive to rediscover.
 //
 //   Z-Anatomy -> atlas, a pure 79.1 cm translation from anatomy/Z-REGISTRATION.md. This module
 //     applied it for exactly one commit, while the three Z meshes still shipped in the raw Z
