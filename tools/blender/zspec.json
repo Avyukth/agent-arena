@@ -185,5 +185,36 @@
       "capsule",
       "sesamoid"
     ]
+  },
+  "z_adrenals": {
+    "_note": "Z-Anatomy names them suprarenal, not adrenal. Same triangle counts as BP3D FJ3129/FJ3130.",
+    "names": [
+      "Suprarenal gland.l",
+      "Suprarenal gland.r"
+    ]
+  },
+  "z_trachea": {
+    "_note": "Context for the thyroid wrap, not a page organ.",
+    "names": [
+      "Trachea"
+    ]
+  },
+  "z_immune": {
+    "_note": "Collection 6 plus spleen and thymus. Real named node groups at atlas sites; many are tiny.",
+    "collections": [
+      "6: Lymphoid organs"
+    ],
+    "names": [
+      "Spleen",
+      "Left lobe of thymus",
+      "Right lobe of thymus"
+    ]
+  },
+  "z_memory": {
+    "_note": "Paired hippocampi. Check the seahorse curve from more than one angle before replacing the procedural mesh.",
+    "names": [
+      "Hippocampus.l",
+      "Hippocampus.r"
+    ]
   }
 }
