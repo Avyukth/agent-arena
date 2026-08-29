@@ -50,16 +50,15 @@ export const CM = 0.01;
 export const BODY_Y_OFFSET = -0.605;
 
 /** Footprints in cm, MEASURED from the committed glbs, not authored from an anatomy table.
+ *  Entries for brain, kidneys and vasculature were dropped when those files left assets/organs.
  *  `/tools/organload-check.html` prints new ones in exactly this form. */
 export const MEASURED_BOUNDS = Object.freeze({
-  brain: { at: [0, 83, -0.1], box: [13.6, 14.6, 16.7] },
   digestive: { at: [1.3, 19.6, 2.6], box: [26, 47, 22.6] },
   dna: { at: [0, 0, 0], box: [3.1, 28, 3.1] },
   endocrine: { at: [0.6, 30.5, -0.9], box: [20.7, 15.3, 12] },
   hands: { at: [0, -37.8, 0.9], box: [60.8, 78.2, 11.1] },
   heart: { at: [1.9, 47.6, 3.8], box: [12.4, 10.6, 10.5] },
   immune: { at: [-0.1, 36.8, -1], box: [36.2, 59, 14.7] },
-  kidneys: { at: [0, -4.1, 34.3], box: [16.4, 12.5, 27.9] },
   liver: { at: [-3.8, 36.7, 1.4], box: [18.9, 17.2, 19.7] },
   lungs: { at: [0.5, 54.3, 0.2], box: [25.9, 31.5, 19] },
   memory: { at: [0, 82.6, 0.3], box: [9.4, 7, 3.9] },
@@ -67,7 +66,6 @@ export const MEASURED_BOUNDS = Object.freeze({
   reproductive: { at: [1.4, 4.9, 1.2], box: [18.7, 17.1, 11.1] },
   skeleton: { at: [0, -21.1, -1.6], box: [38.4, 69.6, 21.7] },
   skin: { at: [0, 0, -0.3], box: [104.7, 183, 31.7] },
-  vasculature: { at: [0.6, 32, 0], box: [23.6, 72.6, 18.2] },
 });
 
 const FALLBACK = { at: [0, 0, 0], box: [10, 10, 10] };
