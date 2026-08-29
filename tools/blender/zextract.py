@@ -103,14 +103,35 @@ def deselect_all(all_meshes):
 
 
 def bounds(objs):
+    """Bounds of the EVALUATED geometry, not of o.data.
+
+    In Z-Anatomy the modifiers are the geometry -- 42 Mirror, 1,308 Solidify, 1,241 Subsurf --
+    and a mirrored object stores only one side in its mesh data. Measuring o.data therefore
+    describes something that is never exported: z_immune reported centre x -0.385 m and span
+    1.222 m for a lymphatic system whose exported geometry is symmetric about the midline and
+    only 0.452 m across. The file was always correct; this log line was not, and it is the line
+    people use to sanity-check an extract.
+
+    export_apply=True already bakes the modifiers on the way out, so evaluating them here is
+    what makes the report agree with the file.
+    """
+    dg = bpy.context.evaluated_depsgraph_get()
     lo = [1e9] * 3
     hi = [-1e9] * 3
     for o in objs:
-        for v in o.data.vertices:
-            w = o.matrix_world @ v.co
+        ev = o.evaluated_get(dg)
+        try:
+            me = ev.to_mesh()
+        except RuntimeError:
+            me = None
+        if me is None:
+            continue
+        for v in me.vertices:
+            w = ev.matrix_world @ v.co
             for i in range(3):
                 lo[i] = min(lo[i], w[i])
                 hi[i] = max(hi[i], w[i])
+        ev.to_mesh_clear()
     return lo, hi
 
 
@@ -134,16 +155,25 @@ def main():
         objs = collect(spec, all_meshes, by_collection)
         if not objs:
             print(f"[zx] {organ}: NOTHING SELECTED"); continue
-        lo, hi = bounds(objs)
-        n_tris = sum(tris(o) for o in objs)
-        print(f"[zx] {organ}: {len(objs)} objects, {n_tris} tris  "
-              f"centre=({(lo[0]+hi[0])/2:+.3f},{(lo[1]+hi[1])/2:+.3f},{(lo[2]+hi[2])/2:+.3f}) "
-              f"size=({hi[0]-lo[0]:.3f},{hi[1]-lo[1]:.3f},{hi[2]-lo[2]:.3f})")
-
+        # Select FIRST, then measure what is actually selected. Measuring the picked list
+        # instead reports on objects that never reach the file: z_immune picked a whole-system
+        # placeholder, "Lymphoid organs.g", which sits in an excluded collection and so could
+        # not be selected -- but it spanned a metre and dragged the reported centre to
+        # x -0.385 m for a lymphatic system that is symmetric about the midline. The
+        # "suspicious extract" and the selection mismatch were one anomaly, not two.
         deselect_all(all_meshes)
         for o in objs:
             o.select_set(True)
-        bpy.context.view_layer.objects.active = objs[0]
+        exported = [o for o in objs if o.select_get()]
+        if not exported:
+            print(f"[zx] {organ}: NOTHING SELECTABLE"); continue
+        bpy.context.view_layer.objects.active = exported[0]
+
+        lo, hi = bounds(exported)
+        n_tris = sum(tris(o) for o in exported)
+        print(f"[zx] {organ}: {len(exported)} objects, {n_tris} tris  "
+              f"centre=({(lo[0]+hi[0])/2:+.3f},{(lo[1]+hi[1])/2:+.3f},{(lo[2]+hi[2])/2:+.3f}) "
+              f"size=({hi[0]-lo[0]:.3f},{hi[1]-lo[1]:.3f},{hi[2]-lo[2]:.3f})")
         out = os.path.join(os.path.abspath(OUT_DIR), f"{organ}.glb")
         bpy.ops.export_scene.gltf(
             filepath=out, export_format="GLB", use_selection=True,
@@ -156,9 +186,21 @@ def main():
         )
         selected = [o for o in all_meshes if o.select_get()]
         if len(selected) != len(objs):
-            extra = sorted({o.name for o in selected} - {o.name for o in objs})
-            print(f"[zx] {organ}: SELECTION LEAK -- {len(selected)} selected vs {len(objs)} "
-                  f"picked; strays: {extra[:8]}")
+            picked_names = {o.name for o in objs}
+            sel_names = {o.name for o in selected}
+            extra = sorted(sel_names - picked_names)
+            # A spec can under-deliver as quietly as it can over-deliver: select_set() is a
+            # silent no-op on an object whose collection is EXCLUDED from the view layer, so
+            # the object is picked, never selected, and never exported. Reporting only strays
+            # showed this as "strays: []" and said nothing about what went missing.
+            missing = sorted(picked_names - sel_names)
+            print(f"[zx] {organ}: SELECTION MISMATCH -- {len(selected)} selected vs "
+                  f"{len(objs)} picked")
+            if extra:
+                print(f"[zx]   STRAYS (exported but not picked): {extra[:8]}")
+            if missing:
+                print(f"[zx]   MISSING (picked but not exported, probably in an excluded "
+                      f"collection): {missing[:8]}")
         print(f"[zx] {organ}: wrote {out} ({os.path.getsize(out)} bytes)")
 
 

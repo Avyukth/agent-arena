@@ -70,8 +70,15 @@ def register_z(objs):
     vertical one is measured. Applied to the object transform, before any join or decimate.
     """
     dx, dy, dz = Z_ORIGIN_IN_HRA
-    for o in objs:
+    # ROOTS ONLY. A child's transform -f is relative to its parent, so shifting both moves the
+    # child twice. Z-Anatomy does parent some structures to their neighbours -- four of the 158
+    # lymphoid objects are nodes parented to other nodes -- and shifting all of them threw those
+    # four an extra 79 cm, stretching the immune group's reported depth from 19.6 cm to 144 cm.
+    # skeleton, hands and lungs have no parenting at all, which is why this stayed hidden.
+    roots = [o for o in objs if o.parent is None or o.parent not in objs]
+    for o in roots:
         o.location = (o.location[0] + dx, o.location[1] + dy, o.location[2] + dz)
+    return len(roots)
 
 
 def hex_to_linear(h):
@@ -428,9 +435,10 @@ def build(organ):
         # before z_register.py existed. Doing it HERE rather than per recipe means the next
         # person to add a Z source cannot forget.
         if is_z_source(s):
-            register_z(fresh)
-            print(f"[convert] {organ}: registered {len(fresh)} parts from {s} "
-                  f"into the HRA frame {tuple(round(v, 4) for v in Z_ORIGIN_IN_HRA)}")
+            n_roots = register_z(fresh)
+            note = "" if n_roots == len(fresh) else f" ({len(fresh) - n_roots} parented, moved with their parents)"
+            print(f"[convert] {organ}: registered {n_roots}/{len(fresh)} root parts from {s} "
+                  f"into the HRA frame {tuple(round(v, 4) for v in Z_ORIGIN_IN_HRA)}{note}")
         groups.append(fresh)
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     print(f"[convert] {organ}: imported {len(meshes)} parts from {len(srcs)} model(s), "
