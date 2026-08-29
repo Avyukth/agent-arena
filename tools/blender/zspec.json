@@ -209,7 +209,7 @@
       "solid and every shared boundary renders as a visible seam -- the liver reads as a cracked",
       "assembly rather than one organ. The colour differences between neighbouring segments are",
       "also imperceptible, because all eight are the same tissue.",
-      "Z-Anatomy has NO falciform -f ligament, which is the liver's signature surface feature."
+      "Z-Anatomy has NO falciform ligament, which is the liver's signature surface feature."
     ],
     "contains": [
       "segment of liver"
@@ -222,7 +222,7 @@
     "_note": [
       "PROBE -- NEGATIVE RESULT. Do not ship.",
       "Cleaner than the segmented build and a perfectly good liver, but it loses to the shipping",
-      "HRA + BP3D recipe on the two things that carry recognition: no falciform -f ligament and no",
+      "HRA + BP3D recipe on the two things that carry recognition: no falciform ligament and no",
       "round ligament (both absent from this atlas), and a gallbladder almost entirely buried."
     ],
     "names": [
@@ -257,7 +257,17 @@
     ]
   },
   "z_immune": {
-    "_note": "Collection 6 plus spleen and thymus. Real named node groups at atlas sites; many are tiny.",
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "The collection IS clean: all 158 exported objects are genuinely lymphoid, symmetric about",
+      "the midline (median centre x -0.0001 m, every left/right pair mirrored). The alarming",
+      "centre in the first extract log was a REPORTING bug, not a data problem -- see zextract.",
+      "It still loses. The nodes are real and correctly sited, but there are 155 of them spread",
+      "over 1.28 m of body, so a 13k budget gives each about 80 triangles and they render as",
+      "sub-pixel dust: the organ reads as a spleen, a thymus, and nothing else. The shipping build",
+      "spends the same budget on fewer, larger instanced nodes that actually read -r as node chains,",
+      "plus a visible thoracic duct. Better anatomy, worse organ."
+    ],
     "collections": [
       "6: Lymphoid organs"
     ],
@@ -268,10 +278,82 @@
     ]
   },
   "z_memory": {
-    "_note": "Paired hippocampi. Check the seahorse curve from more than one angle before replacing the procedural mesh.",
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "A real hippocampus has now lost this comparison twice, and for the same reason both times.",
+      "Rendered from three angles: front reads as two horns, three-quarter as a curved blade beside",
+      "a flat blob, and side as a plain banana -- the two hippocampi overlap and the curve vanishes.",
+      "Anatomically correct and it does not survive rotation, which is exactly how the Allen-atlas",
+      "rebuild failed. The procedural seahorse keeps a distinct head, snout and tapering tail from",
+      "every angle."
+    ],
     "names": [
       "Hippocampus.l",
       "Hippocampus.r"
+    ]
+  },
+  "z_digestive": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "Z-Anatomy has NO small intestine. 'Small intestine' and 'Large intestine' exist only as",
+      "zero-triangle .j markers, and jejunum, ileum, bowel, caecum, rectum and oesophagus are all",
+      "absent under every spelling checked. What it does have is Stomach, Duodenum, the four colon",
+      "segments and a 442-triangle vermiform -f appendix.",
+      "The shipping HRA + BP3D plate is built around the coiled small bowel inside the colon frame;",
+      "that cannot be made from this source at all."
+    ],
+    "names": [
+      "Stomach",
+      "Duodenum",
+      "Jejunum",
+      "Ileum",
+      "Caecum",
+      "Vermiform appendix",
+      "Ascending colon",
+      "Transverse colon",
+      "Descending colon",
+      "Sigmoid colon",
+      "Rectum",
+      "Oesophagus",
+      "Esophagus"
+    ]
+  },
+  "z_reproductive": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "Z-Anatomy HAS testis, epididymis, prostate and the seminal glands (under 'Seminal gland',",
+      "not 'Seminal vesicle' -- probing both spellings is what found them). What it does not have,",
+      "under any spelling checked -- ductus deferens, deferent duct, vas, spermatic cord -- is the",
+      "DUCT. Without it the parts do not connect, and a tract that does not connect is not a tract.",
+      "The shipping BP3D set has it, so BP3D stays."
+    ],
+    "names": [
+      "Prostate",
+      "Ductus deferens.l",
+      "Ductus deferens.r",
+      "Deferent duct.l",
+      "Deferent duct.r",
+      "Seminal vesicle.l",
+      "Seminal vesicle.r",
+      "Seminal gland.l",
+      "Seminal gland.r",
+      "Epididymis.l",
+      "Epididymis.r",
+      "Bulbourethral gland.l",
+      "Bulbourethral gland.r"
+    ],
+    "contains": [
+      "testis",
+      "Spermatic cord"
+    ],
+    "exclude": [
+      "node",
+      "artery",
+      "vein",
+      "nerve",
+      "plexus",
+      "fascia",
+      "muscle"
     ]
   }
 }
