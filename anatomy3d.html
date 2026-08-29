@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="en" data-tier="T1">
+<head>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-B7SW8HW1Q1"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-B7SW8HW1Q1');
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Anatomy of a Harness — Coding Agents in 3D</title>
+<meta name="description" content="The model is the brain; the harness is the body. Explore coding-agent harnesses across 13 organ systems in interactive 3D.">
+<meta property="og:title" content="The Anatomy of a Coding-Agent Harness — in 3D">
+<meta property="og:description" content="The model is the brain. Everything else is the body.">
+<meta property="og:image" content="og/claude.png">
+<meta property="og:url" content="https://agent.mouchak.ai/anatomy3d.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M20 10c22 0 22 44 0 44M44 10c-22 0-22 44 0 44M18 18h28M16 32h32M18 46h28' fill='none' stroke='%236ee7b7' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="js/scene.js">
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}
+</script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Instrument+Serif:ital@0;1&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  color-scheme:dark;
+  --bg:#08090d;--surface:#12131b;--surface2:#1a1b26;--border:#303144;
+  --text:#f0f1f7;--muted:#9a9ab3;--dim:#7c7d98;
+  --accent:#6ee7b7;--danger:#fb7185;
+  --glass:rgba(15,16,24,.86);--glass-strong:rgba(18,19,28,.96);
+  --shadow:0 18px 50px rgba(0,0,0,.34),0 1px 0 rgba(255,255,255,.035) inset;
+  --ease:cubic-bezier(.22,1,.36,1);--transition:.24s var(--ease);
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:'Outfit',sans-serif;line-height:1.6;overflow:hidden}
+nav{position:fixed;top:0;left:0;right:0;z-index:100;height:52px;display:flex;align-items:center;gap:.42rem;padding:0 1rem;background:rgba(8,9,13,.82);border-bottom:1px solid rgba(48,49,68,.78);box-shadow:0 8px 30px rgba(0,0,0,.18);backdrop-filter:blur(24px) saturate(1.25)}
+nav .logo{display:inline-flex;align-items:center;min-height:38px;padding:.35rem .5rem;font-family:'Instrument Serif',serif;font-size:1.22rem;color:var(--accent);text-decoration:none;white-space:nowrap}
+nav a{display:inline-flex;align-items:center;min-height:34px;padding:.35rem .62rem;border-radius:8px;color:var(--muted);font-size:.72rem;font-weight:550;text-decoration:none;transition:color var(--transition),background var(--transition),transform var(--transition)}
+.nav-current{display:inline-flex;align-items:center;min-height:28px;padding:.25rem .55rem;border:1px solid rgba(110,231,183,.2);border-radius:999px;background:rgba(110,231,183,.07);color:#bdf7da;font:500 .64rem 'DM Mono',monospace;letter-spacing:.02em}
+@media (hover:hover){nav a:hover{color:var(--text);background:rgba(255,255,255,.055);transform:translateY(-1px)}}
+nav .spacer{margin-left:auto}
+nav a:focus-visible,.pill:focus-visible,.chrome-btn:focus-visible,.tour-dot:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+#stage{position:fixed;inset:52px 0 0 0;height:calc(100dvh - 52px);contain:layout paint;isolation:isolate}
+@supports not (height: 100dvh){#stage{height:calc(100vh - 52px)}}
+canvas{display:block;width:100%;height:100%;opacity:0;touch-action:pan-y pinch-zoom;transition:opacity .65s var(--ease)}
+#stage.is-ready canvas{opacity:1}
+
+#loading{position:absolute;inset:0;z-index:12;display:grid;place-items:center;padding:1.5rem;background:radial-gradient(circle at 50% 45%,rgba(110,231,183,.075),transparent 36%),var(--bg);opacity:1;visibility:visible;transition:opacity .45s var(--ease),visibility .45s;cursor:progress}
+#stage.is-ready #loading{opacity:0;visibility:hidden;pointer-events:none}
+.loading-card{display:grid;width:min(28rem,100%);justify-items:center;text-align:center}
+.loading-mark{position:relative;width:66px;height:66px;margin-bottom:1.15rem}
+.loading-mark::before,.loading-mark::after,.loading-core{position:absolute;inset:0;border:1px solid rgba(110,231,183,.28);border-radius:50%;content:''}
+.loading-mark::before{animation:loading-orbit 1.8s linear infinite}
+.loading-mark::after{inset:10px;border-color:rgba(56,189,248,.3);animation:loading-orbit 1.35s linear infinite reverse}
+.loading-core{inset:25px;border:0;background:var(--accent);box-shadow:0 0 24px rgba(110,231,183,.55)}
+.loading-kicker{color:var(--accent);font:500 .61rem 'DM Mono',monospace;letter-spacing:.16em;text-transform:uppercase}
+.loading-title{margin-top:.45rem;font:400 clamp(1.55rem,3vw,2.15rem)/1.05 'Instrument Serif',serif;color:var(--text);text-wrap:balance}
+.loading-thesis{margin-top:.45rem;color:var(--muted);font:italic 1rem/1.35 'Instrument Serif',serif}
+.loading-track{width:7rem;height:1px;margin-top:1.25rem;overflow:hidden;background:var(--border)}
+.loading-track::after{display:block;width:42%;height:100%;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:loading-track 1.15s var(--ease) infinite;content:''}
+@keyframes loading-orbit{to{transform:rotate(360deg)}}
+@keyframes loading-track{from{transform:translateX(-120%)}to{transform:translateX(340%)}}
+
+#labels{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s var(--ease)}
+#labels.on{opacity:1}
+.label-leader{position:absolute;z-index:0;top:0;left:0;width:0;height:1px;transform:translate3d(0,0,0);transform-origin:0 50%;background:linear-gradient(90deg,rgba(112,113,140,.18),rgba(154,154,179,.72));opacity:.82;will-change:transform,width}
+.label-leader::after{position:absolute;right:-2px;top:-2px;width:5px;height:5px;border-radius:50%;background:#c7c8d8;box-shadow:0 0 8px rgba(199,200,216,.42);content:''}
+.lbl{position:absolute;z-index:1;top:0;left:0;transform:translate3d(0,0,0);padding:.18rem .4rem;border:1px solid rgba(64,65,86,.78);border-radius:7px;background:rgba(10,11,17,.92);box-shadow:0 5px 18px rgba(0,0,0,.25),0 1px 0 rgba(255,255,255,.035) inset;color:var(--muted);font:400 .64rem/1.3 'DM Mono',monospace;letter-spacing:.01em;white-space:nowrap;will-change:transform;text-shadow:0 1px 3px #000}
+.lbl b{color:#f3f4f8;font-weight:500}
+
+#hud{position:absolute;left:1rem;right:1rem;bottom:1rem;z-index:5;display:flex;min-height:52px;align-items:center;gap:.55rem;padding:.45rem;border:1px solid rgba(48,49,68,.88);border-radius:15px;background:var(--glass);box-shadow:var(--shadow);backdrop-filter:blur(22px) saturate(1.2);transition:opacity var(--transition),transform var(--transition)}
+#harness-pills,#share-actions{display:flex;align-items:center;gap:.34rem}
+#harness-pills{min-width:0;flex:1;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+#harness-pills::-webkit-scrollbar{display:none}
+#harness-pills::before{align-self:stretch;display:inline-flex;flex:0 0 auto;align-items:center;padding:0 .35rem 0 .2rem;color:var(--dim);font:500 .53rem 'DM Mono',monospace;letter-spacing:.13em;text-transform:uppercase;content:'Body'}
+#share-actions{flex:none;margin-left:auto;padding-left:.55rem;border-left:1px solid rgba(48,49,68,.8)}
+.pill{min-height:36px;flex:0 0 auto;padding:.42rem .72rem;border:1px solid;border-radius:999px;background:rgba(8,9,13,.48);font:600 .7rem 'Outfit',sans-serif;cursor:pointer;transition:background var(--transition),box-shadow var(--transition),filter var(--transition),transform var(--transition);scroll-snap-align:start}
+.pill[aria-pressed="true"]{background:color-mix(in srgb,currentColor 13%,rgba(8,9,13,.88));box-shadow:0 0 0 1px currentColor inset,0 0 18px color-mix(in srgb,currentColor 14%,transparent);filter:saturate(1.12)}
+.chrome-btn{min-height:36px;padding:.42rem .72rem;border:1px solid var(--border);border-radius:9px;background:rgba(27,28,40,.82);color:#b3b3c8;font:650 .69rem 'Outfit',sans-serif;cursor:pointer;transition:color var(--transition),border-color var(--transition),background var(--transition),box-shadow var(--transition),transform var(--transition);white-space:nowrap}
+#tour-button{border-color:rgba(110,231,183,.32);background:rgba(110,231,183,.08);color:#c2f7dc}
+@media (hover:hover){.pill:hover{background:color-mix(in srgb,currentColor 9%,rgba(18,19,28,.88));filter:brightness(1.14);transform:translateY(-1px)}.chrome-btn:hover{border-color:#686982;color:var(--text);background:#222330;transform:translateY(-1px)}}
+.pill:active,.chrome-btn:active{transform:translateY(1px) scale(.985)}
+.pill:disabled,.chrome-btn:disabled{cursor:not-allowed;opacity:.45;transform:none}
+.chrome-btn[data-result="ok"]{border-color:var(--accent);color:var(--accent)}
+.chrome-btn[data-result="error"]{border-color:var(--danger);color:var(--danger)}
+#identity{--identity-color:var(--accent);position:absolute;left:1rem;top:1rem;z-index:4;width:min(25rem,calc(100% - 2rem));padding:.78rem .88rem .72rem;border:1px solid color-mix(in srgb,var(--identity-color) 20%,var(--border));border-radius:14px;background:linear-gradient(135deg,color-mix(in srgb,var(--identity-color) 8%,rgba(18,19,28,.94)),rgba(11,12,18,.88));box-shadow:0 14px 42px rgba(0,0,0,.26),0 1px 0 rgba(255,255,255,.04) inset;backdrop-filter:blur(18px) saturate(1.15)}
+.identity-head{display:flex;align-items:center;gap:.5rem;margin-bottom:.34rem}
+.identity-eyebrow{color:var(--dim);font:500 .52rem 'DM Mono',monospace;letter-spacing:.14em;text-transform:uppercase}
+#identity-name{overflow:hidden;color:var(--identity-color);font:600 .63rem 'DM Mono',monospace;text-overflow:ellipsis;white-space:nowrap}
+#identity-name::before{margin-right:.42rem;color:var(--dim);content:'/' }
+#identity-text{color:var(--text);font:italic 1rem/1.35 'Instrument Serif',serif;text-wrap:balance}
+#prov{display:flex;max-width:100%;align-items:center;gap:.34rem;margin-top:.55rem;color:#9293aa;font:400 .56rem/1.2 'DM Mono',monospace;font-style:normal;white-space:nowrap}
+.prov-mark{display:inline-grid;width:16px;height:16px;flex:0 0 auto;place-items:center;border:1px solid rgba(110,231,183,.28);border-radius:50%;background:rgba(110,231,183,.08);color:var(--accent);font-size:.55rem}
+#prov-ref{color:#c2c3d2}
+#prov-detail{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#prov-detail:not(:empty)::before{margin-right:.34rem;color:var(--dim);content:'·'}
+#opening-copy{position:absolute;left:50%;bottom:1.2rem;z-index:6;width:min(40rem,calc(100% - 2rem));padding:1.05rem 1.3rem 1rem;border:1px solid rgba(110,231,183,.2);border-radius:18px;background:linear-gradient(135deg,rgba(18,19,28,.88),rgba(9,10,15,.78));box-shadow:0 22px 64px rgba(0,0,0,.38),0 1px 0 rgba(255,255,255,.05) inset;backdrop-filter:blur(22px) saturate(1.15);transform:translate3d(-50%,10px,0);text-align:center;opacity:0;transition:opacity .4s var(--ease),transform .4s var(--ease);pointer-events:none;text-wrap:balance}
+#opening-copy.on{transform:translate3d(-50%,0,0);opacity:1}
+#opening-kicker{display:block;margin-bottom:.48rem;color:var(--accent);font:500 .57rem 'DM Mono',monospace;letter-spacing:.15em;text-transform:uppercase}
+#opening-copy h1{color:var(--text);font:400 clamp(1.55rem,3vw,2.3rem)/1.04 'Instrument Serif',serif}
+#opening-caption{margin-top:.38rem;color:#c8c9d6;font:italic clamp(1rem,2vw,1.25rem)/1.25 'Instrument Serif',serif}
+.opening-hint{display:block;margin-top:.65rem;color:var(--dim);font:400 .56rem 'DM Mono',monospace;letter-spacing:.04em}
+.opening-hint-mobile{display:none}
+#tour-ui{position:absolute;left:50%;bottom:5.55rem;z-index:9;width:min(680px,calc(100% - 2rem));padding:.9rem 1rem;border:1px solid rgba(64,65,86,.9);border-radius:16px;background:var(--glass-strong);box-shadow:var(--shadow);backdrop-filter:blur(22px) saturate(1.2);transform:translate3d(-50%,8px,0);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s var(--ease),transform .2s var(--ease),visibility .2s}
+#tour-ui.on{transform:translate3d(-50%,0,0);opacity:1;visibility:visible;pointer-events:auto}
+#tour-caption{min-height:2.9em;max-height:5.2em;overflow:auto;color:var(--text);font-family:'Instrument Serif',serif;font-size:1.05rem;line-height:1.38;text-align:center;text-wrap:balance}
+#tour-controls{display:flex;align-items:center;justify-content:center;gap:.55rem;margin-top:.65rem}
+#tour-dots{display:flex;align-items:center;justify-content:center;gap:.3rem}
+.tour-dot{width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer}
+.tour-dot::before{content:'';display:block;width:6px;height:6px;margin:auto;border:1px solid var(--muted);border-radius:50%;background:transparent;transition:transform .16s ease,background .16s ease,border-color .16s ease}
+.tour-dot:hover::before{border-color:var(--text);transform:scale(1.35)}
+.tour-dot[aria-current="step"]::before{border-color:var(--accent);background:var(--accent);transform:scale(1.35);box-shadow:0 0 9px color-mix(in srgb,var(--accent) 55%,transparent)}
+#tour-count{min-width:3.3em;color:var(--dim);font:400 .58rem 'DM Mono',monospace;text-align:center}
+#stage.is-opening #labels,#stage.is-opening #identity,#stage.is-opening #hud{opacity:0}
+#stage.is-opening #hud{pointer-events:none}
+#stage.is-opening #panel{visibility:hidden!important;pointer-events:none!important;opacity:0}
+#stage.is-touring canvas{pointer-events:none}
+#stage.is-touring #harness-pills,#stage.is-touring #copy-view,#stage.is-touring #save-png{display:none}
+#stage.is-touring #panel{visibility:hidden!important;pointer-events:none!important;opacity:0}
+#stage.is-touring #hud{left:auto;padding:0;border:0;background:transparent;box-shadow:none;backdrop-filter:none}
+#stage.is-touring #share-actions{padding:0;border:0}
+#stage #panel .organ-nav{left:1rem;right:auto;bottom:4.75rem;display:flex;max-width:min(48rem,calc(100vw - 2rem));min-height:44px;align-items:center;gap:.22rem;padding:.32rem .4rem;border:1px solid rgba(48,49,68,.82);border-radius:13px;background:var(--glass);box-shadow:0 12px 38px rgba(0,0,0,.25);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;backdrop-filter:blur(20px) saturate(1.15)}
+#stage #panel .organ-nav::-webkit-scrollbar{display:none}
+#stage #panel .organ-nav::before{display:inline-flex;align-self:stretch;align-items:center;flex:0 0 auto;padding:0 .4rem 0 .18rem;color:var(--dim);font:500 .51rem 'DM Mono',monospace;letter-spacing:.12em;text-transform:uppercase;content:'Explore organs'}
+#stage #panel .organ-button{height:34px;max-width:34px;padding:.28rem .48rem;border-color:transparent;background:rgba(27,28,40,.72)}
+#stage #panel .organ-entry:hover .organ-button,#stage #panel .organ-entry:focus-within .organ-button{max-width:150px;border-color:#55566f;background:#222330}
+#stage #panel.has-organ .organ-nav{max-width:calc(100vw - 29rem)}
+#panel{position:absolute;right:0;top:0;bottom:0;z-index:3;width:min(380px,86vw);background:var(--surface);border-left:1px solid var(--border);padding:1rem;overflow:auto;font-size:0.8rem;visibility:hidden;pointer-events:none;transform:translateX(100%);transition:transform .25s ease,visibility 0s linear .25s}
+#panel.open{visibility:visible;pointer-events:auto;transform:translateX(0);transition-delay:0s}
+#panel h3{font-size:0.95rem;margin-bottom:.4rem}
+#panel .analysis{color:var(--muted);margin-bottom:.6rem}
+#panel ul{list-style:none;display:grid;gap:.25rem}
+#fallback{position:absolute;inset:0;z-index:13;display:none;place-items:center;text-align:center;padding:2rem;background:var(--bg)}
+#fallback.on{display:grid}
+/* Source credit for the organ geometry. CC-BY 4.0 is a licence CONDITION, not a courtesy, so
+   this has to be readable without any interaction: it sits above every other layer (z-index
+   beats the nav, the HUD and the panel drawer) and it is pointer-events:none so that being on
+   top of them costs no clicks — only the licence link itself takes the pointer back. */
+#credit{position:fixed;left:0;right:0;bottom:0;z-index:120;padding:.06rem .8rem calc(.06rem + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(8,9,13,.95) 60%,rgba(8,9,13,0));color:var(--muted);font:400 .6rem/1.25 'DM Mono',monospace;text-align:center;text-wrap:balance;pointer-events:none}
+#credit a{color:var(--muted);text-decoration:underline;text-underline-offset:2px;pointer-events:auto}
+#credit a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (hover:hover){#credit a:hover{color:var(--text)}}
+/* Narrow screens: the notice wraps to two lines and the bottom band is already occupied by
+   #hud, so a translucent gradient would smear over the controls. Solid bar instead, so the
+   credit stays legible and the boundary is honest. It still overlaps the HUD's lower edge by
+   ~11px on a phone — clicks are unaffected (pointer-events:none) but it is visible, and the
+   real fix is to shift the whole mobile bottom stack (#hud, .organ-nav, #tour-ui,
+   .compare-dock all key off the same offset) up by this bar's height. That is page-chrome
+   layout, not attribution, so it is left to whoever owns those rules. */
+@media (max-width:760px){#credit{padding:.18rem .5rem calc(.18rem + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid rgba(48,49,68,.7);font-size:.48rem;line-height:1.35}}
+#fallback a{color:var(--accent)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (min-width:601px) and (max-width:1180px){
+  #stage #panel .compare-dock{width:10.5rem;padding:.42rem}
+  #stage:not(.is-comparing) #panel .compare-pair,#stage:not(.is-comparing) #panel .compare-help,#stage:not(.is-comparing) #panel .vs-choices,#stage:not(.is-comparing) #panel .fault-section,#stage:not(.is-comparing) #panel .grade-strip{display:none}
+  #stage:not(.is-comparing) #panel .compare-toggle{width:100%;min-height:36px;justify-content:center}
+  #stage.is-comparing #identity{opacity:0;visibility:hidden;pointer-events:none}
+  #stage.is-comparing #panel .compare-dock{width:min(700px,calc(100vw - 2rem));max-height:calc(100dvh - 7rem);overflow:auto}
+}
+@media (min-width:601px) and (max-width:900px){
+  #stage.is-inspecting #identity,#stage.is-inspecting #hud{opacity:0;visibility:hidden;pointer-events:none}
+}
+@media (max-width:390px){.lbl{padding:.22rem .42rem;font-size:.67rem}.lbl .metaphor{display:none}}
+@media (max-width:600px){
+  nav{height:48px;gap:.1rem;padding:0 .35rem;overflow:hidden}
+  nav .logo{min-height:44px;padding:.3rem .42rem;font-size:1.08rem}
+  nav a{min-height:44px;padding:.35rem .42rem;font-size:.67rem;white-space:nowrap}
+  nav .full-link,.nav-current{display:none}
+  #stage{inset:48px 0 0;height:calc(100dvh - 48px)}
+  #identity{top:.55rem;left:.55rem;width:calc(100% - 1.1rem);padding:.68rem .72rem .62rem;border-radius:13px}
+  .identity-head{margin-bottom:.25rem}
+  #identity-text{display:-webkit-box;overflow:hidden;font-size:.94rem;line-height:1.3;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+  #prov{margin-top:.42rem;font-size:.53rem}
+  #prov-detail{max-width:68vw}
+  #hud{left:.5rem;right:.5rem;bottom:calc(.5rem + env(safe-area-inset-bottom));display:grid;min-height:0;gap:.38rem;padding:.4rem;border-radius:16px}
+  #harness-pills{height:44px;scroll-snap-type:x proximity}
+  #harness-pills::before{display:none}
+  #share-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;margin-left:0;padding:0;border:0}
+  .pill{min-width:44px;min-height:44px;padding:.52rem .76rem}
+  .chrome-btn{min-width:44px;min-height:44px;padding:.5rem .58rem}
+  #opening-copy{bottom:.65rem;width:calc(100% - 1rem);padding:.9rem .85rem .82rem;border-radius:16px}
+  #opening-copy h1{font-size:1.45rem}
+  #opening-caption{font-size:1rem}
+  #opening-kicker{font-size:.52rem}
+  .opening-hint-desktop{display:none}
+  .opening-hint-mobile{display:block}
+  #tour-ui{bottom:calc(7.5rem + env(safe-area-inset-bottom));width:calc(100% - 1rem);padding:.76rem .68rem;border-radius:16px}
+  #tour-caption{font-size:.96rem}
+  #tour-controls{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.28rem .45rem;margin-top:.5rem}
+  #tour-dots{grid-column:1/-1;grid-row:1;justify-content:flex-start;gap:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+  #tour-dots::-webkit-scrollbar{display:none}
+  #tour-prev{grid-column:1;grid-row:2}
+  #tour-count{grid-column:2;grid-row:2;justify-self:center}
+  #tour-next{grid-column:3;grid-row:2}
+  .tour-dot{width:44px;height:44px;flex:0 0 44px}
+  #stage #panel .organ-nav{left:.55rem;right:7.45rem;bottom:calc(7.5rem + env(safe-area-inset-bottom));width:auto;max-width:none;min-height:52px;height:52px;gap:.12rem;padding:.24rem;border-radius:14px;overflow-x:auto}
+  #stage #panel .organ-nav::before{min-width:48px;justify-content:center;padding:0 .28rem;font-size:.48rem;line-height:1.15;text-align:center;white-space:normal;content:'Explore\A organs'}
+  #stage #panel .organ-button{width:44px;min-width:44px;max-width:44px;height:44px;min-height:44px;padding:0;justify-content:center;border-color:transparent;background:rgba(27,28,40,.8)}
+  #stage #panel .organ-entry:hover .organ-button,#stage #panel .organ-entry:focus-within .organ-button{max-width:44px}
+  #stage #panel .organ-name{display:none}
+  #stage #panel .compare-dock{top:auto;left:auto;right:.55rem;bottom:calc(7.5rem + env(safe-area-inset-bottom));width:6.55rem;min-height:52px;max-height:52px;padding:.24rem;border-radius:14px;overflow:hidden}
+  #stage:not(.is-comparing) #panel .compare-pair,#stage:not(.is-comparing) #panel .compare-help,#stage:not(.is-comparing) #panel .vs-choices,#stage:not(.is-comparing) #panel .fault-section,#stage:not(.is-comparing) #panel .grade-strip{display:none}
+  #stage:not(.is-comparing) #panel .compare-head,#stage:not(.is-comparing) #panel .compare-dock>section{height:100%}
+  #stage #panel .compare-toggle{width:100%;min-width:44px;min-height:44px;justify-content:center}
+  #stage.is-comparing #panel .organ-nav{opacity:0;visibility:hidden;pointer-events:none}
+  #stage.is-comparing #panel .compare-dock{left:.55rem;right:.55rem;width:auto;min-height:0;max-height:min(48dvh,440px);padding:.7rem;border-radius:16px;overflow:auto}
+  #stage.is-comparing #panel .compare-toggle{width:auto}
+  #stage #panel :is(.vs-choice,.fault-chip,.diff-label,.panel-close){min-width:44px;min-height:44px}
+  #stage #panel .grade-cell{min-height:44px}
+  #stage.is-touring #hud{left:auto}
+  #stage.is-touring #share-actions{display:flex}
+  #stage.is-inspecting #identity,#stage.is-inspecting #hud{opacity:0;visibility:hidden;pointer-events:none}
+  #panel{width:100%;padding:.85rem .85rem calc(7.5rem + env(safe-area-inset-bottom))}
+}
+@supports not (height:100dvh){
+  @media (max-width:600px){#stage{height:calc(100vh - 48px)}}
+}
+html[data-tier="T3"] nav,html[data-tier="T3"] #identity,html[data-tier="T3"] #hud,html[data-tier="T3"] #opening-copy,html[data-tier="T3"] #tour-ui,html[data-tier="T3"] #stage #panel .organ-nav{backdrop-filter:none}
+@media (prefers-reduced-motion: reduce){canvas,#labels,#loading,#opening-copy,#tour-ui,#panel{transition:none}.loading-mark::before,.loading-mark::after,.loading-track::after{animation:none}.tour-dot::before{transition:none}}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="logo" href="index.html">⌘ AgentBench</a>
+  <a href="anatomy.html">🫀 2D Anatomy</a>
+  <span class="nav-current" aria-current="page">🧬 3D Anatomy</span>
+  <a class="full-link" href="index.html">← Full Comparison</a>
+  <span class="spacer"></span>
+  <a href="https://github.com/Avyukth/agent-arena" target="_blank" rel="noopener">GitHub</a>
+</nav>
+
+<div id="stage" aria-busy="true">
+  <canvas id="c"></canvas>
+  <div id="loading" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="loading-mark" aria-hidden="true"><span class="loading-core"></span></div>
+      <span id="loading-kicker" class="loading-kicker">Interactive dissection</span>
+      <div class="loading-title">The anatomy of a coding-agent harness</div>
+      <p class="loading-thesis">The model is the brain. Everything else is the body.</p>
+      <span class="loading-track" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div id="labels" class="label-layer" data-labels aria-hidden="true"></div>
+  <div id="identity">
+    <div class="identity-head"><span class="identity-eyebrow">Current body</span><span id="identity-name"></span></div>
+    <p id="identity-text"></p>
+    <div id="prov"><span class="prov-mark" aria-hidden="true">✓</span><span id="prov-ref"></span><span id="prov-detail"></span></div>
+  </div>
+  <div id="opening-copy" aria-hidden="true">
+    <span id="opening-kicker">Interactive dissection</span>
+    <h1>The anatomy of a coding-agent harness</h1>
+    <p id="opening-caption">The model is the brain. Everything else is the body.</p>
+    <span class="opening-hint opening-hint-desktop">Drag to orbit · select an organ to inspect</span>
+    <span class="opening-hint opening-hint-mobile">Tap an organ to inspect</span>
+  </div>
+  <div id="tour-ui" role="region" aria-label="Guided anatomy tour" hidden>
+    <p id="tour-caption" aria-live="polite" aria-atomic="true"></p>
+    <div id="tour-controls">
+      <button id="tour-prev" class="chrome-btn" type="button">Prev</button>
+      <div id="tour-dots" role="group" aria-label="Tour steps"></div>
+      <span id="tour-count" aria-hidden="true"></span>
+      <button id="tour-next" class="chrome-btn" type="button">Next</button>
+    </div>
+  </div>
+  <div id="hud">
+    <div id="harness-pills" role="group" aria-label="Choose a harness"></div>
+    <div id="share-actions" role="group" aria-label="Tour and share actions">
+      <button id="tour-button" class="chrome-btn" type="button" aria-controls="tour-ui" aria-pressed="false" title="Play the guided anatomy tour">Tour</button>
+      <button id="copy-view" class="chrome-btn" type="button" title="Copy a link to this exact view">Copy view</button>
+      <button id="save-png" class="chrome-btn" type="button" title="Download the current view as a PNG">Save PNG</button>
+    </div>
+  </div>
+  <div id="panel"></div>
+  <div id="fallback">
+    <div>
+      <h2>This page needs WebGL2</h2>
+      <p style="color:var(--muted);margin:.6rem 0">Your browser could not create a WebGL2 context.
+      The same dissection — every organ, every harness — is on the <a href="anatomy.html">2D anatomy page</a>.</p>
+    </div>
+  </div>
+  <ol id="organ-list" class="sr"></ol>
+  <div id="live" class="sr" aria-live="polite"></div>
+  <div id="share-status" class="sr" role="status" aria-live="polite"></div>
+</div>
+
+<noscript><div style="padding:6rem 2rem;text-align:center">This 3D page needs JavaScript. The full comparison is on the <a href="anatomy.html" style="color:#6ee7b7">2D anatomy page</a>.</div></noscript>
+
+<script type="module">
+import { createScene, initialState, ORGANS, TIERS } from './js/scene.js';
+import { DATA } from './js/data.js';
+import { mountPanel } from './js/panel.js';
+import { buildTour } from './js/tour.js';
+
+const q = new URLSearchParams(location.search);
+const canvas = document.getElementById('c');
+const stage = document.getElementById('stage');
+const loadingLayer = document.getElementById('loading');
+const labelLayer = document.getElementById('labels');
+const panelRoot = document.getElementById('panel');
+const TEST = q.get('test') === '1';
+const HAS_INITIAL_HASH = location.hash.length > 1;
+const requestedTier = q.get('tier');
+const LOCKED_TIER = requestedTier && Object.prototype.hasOwnProperty.call(TIERS, requestedTier)
+  ? requestedTier : null;
+const STARTING_TIER = LOCKED_TIER ||
+  (matchMedia('(pointer: coarse)').matches || innerWidth < 768 ? 'T2' : 'T1');
+document.documentElement.dataset.tier = STARTING_TIER;
+const reducedMotionMedia = matchMedia('(prefers-reduced-motion: reduce)');
+const HARNESS_IDS = DATA.harnesses.map((harness) => harness.id);
+const TOUR_BEATS = buildTour(DATA);
+const DEFAULT_HARNESS = HARNESS_IDS[0] || initialState().harness;
+const organCount = Array.isArray(DATA.organs) ? DATA.organs.length : ORGANS.length;
+const anatomyKicker = `${organCount} organ systems · interactive 3D`;
+document.getElementById('loading-kicker').textContent = anatomyKicker;
+document.getElementById('opening-kicker').textContent = anatomyKicker;
+const isHarnessId = (id) => typeof id === 'string' &&
+  Object.prototype.hasOwnProperty.call(DATA.byHarness, id);
+
+// ---------------------------------------------------------------- AppState + reducer
+// The shell is the ONLY reducer. The scene never mutates state (BUILD-NOTES §1).
+let state = initialState({ harness: DEFAULT_HARNESS, reducedMotion: reducedMotionMedia.matches });
+let scene = null;
+let panel = null;
+
+const clamp01 = (n) => Math.min(1, Math.max(0, n));
+const round4 = (n) => Math.round(n * 1e4) / 1e4;
+
+function parseCamera(value) {
+  if (!value) return null;
+  const values = value.split(',').map(Number);
+  if (values.length !== 6 || values.some((n) => !Number.isFinite(n)) || values[2] <= 0) return null;
+  const [theta, phi, r, x, y, z] = values;
+  return { theta, phi, r, target: [x, y, z] };
+}
+
+function cameraParam(camera) {
+  if (!camera || !Array.isArray(camera.target) || camera.target.length !== 3) return '';
+  const values = [camera.theta, camera.phi, camera.r, ...camera.target];
+  if (values.some((n) => !Number.isFinite(n)) || camera.r <= 0) return '';
+  return values.map(round4).join(',');
+}
+
+function fromHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const patch = {
+    harness: DEFAULT_HARNESS, vs: null, organ: null, explode: 0, camera: null,
+    morph: null, sequence: null, tour: null,
+  };
+  if (isHarnessId(h.get('h'))) patch.harness = h.get('h');
+  if (h.has('vs')) patch.vs = isHarnessId(h.get('vs')) ? h.get('vs') : null;
+  if (h.has('o')) patch.organ = ORGANS.includes(h.get('o')) ? h.get('o') : null;
+  if (h.has('x')) patch.explode = clamp01(Number(h.get('x')) || 0);
+  if (h.has('c')) patch.camera = parseCamera(h.get('c'));
+  return patch;
+}
+
+function toHash(s) {
+  const p = new URLSearchParams();
+  p.set('h', s.harness);
+  p.set('vs', s.vs || '');
+  p.set('o', s.organ || '');
+  p.set('x', String(round4(clamp01(Number(s.explode) || 0))));
+  p.set('c', cameraParam(s.camera));
+  return '#' + p.toString();
+}
+
+let replaceHashTimer = 0;
+let queuedHash = '';
+
+function replaceHashThrottled(hash) {
+  queuedHash = hash;
+  if (replaceHashTimer) return;
+  history.replaceState(null, '', queuedHash);
+  queuedHash = '';
+  replaceHashTimer = setTimeout(() => {
+    replaceHashTimer = 0;
+    if (queuedHash) replaceHashThrottled(queuedHash);
+  }, 250);
+}
+
+function pushHash(hash) {
+  if (replaceHashTimer) clearTimeout(replaceHashTimer);
+  replaceHashTimer = 0;
+  queuedHash = '';
+  if (location.hash !== hash) history.pushState(null, '', hash);
+}
+
+function currentViewUrl() {
+  const hash = toHash(state);
+  if (replaceHashTimer) clearTimeout(replaceHashTimer);
+  replaceHashTimer = 0;
+  queuedHash = '';
+  if (!TEST && location.hash !== hash) history.replaceState(null, '', hash);
+  const url = new URL(location.href);
+  url.hash = hash;
+  return url.href;
+}
+
+function urlModeFor(patch, previous, next) {
+  const changed = (key) => Object.prototype.hasOwnProperty.call(patch, key) && previous[key] !== next[key];
+  if (changed('harness') || changed('vs') || changed('organ')) return 'push';
+  if (changed('explode') || changed('camera')) return 'replace';
+  return 'none';
+}
+
+/** Apply a patch. `animate` decides whether a harness change morphs or snaps. */
+function dispatch(patch, { animate = true, url = 'auto', paint = true } = {}) {
+  const previous = state;
+  const next = { ...state, ...patch };
+  const harnessChanged = patch.harness && patch.harness !== state.harness;
+  if (!animate) {
+    next.morph = null;
+  } else if (harnessChanged && !state.reducedMotion && scene) {
+    next.morph = { fromPose: scene.currentPose(), at: clock.t };  // capture the CURRENT pose
+  } else if (harnessChanged) {
+    next.morph = null;
+  }
+  state = next;
+  const mode = url === 'auto' ? urlModeFor(patch, previous, next) : url;
+  if (!TEST && mode === 'push') pushHash(toHash(state));
+  else if (!TEST && mode === 'replace') replaceHashThrottled(toHash(state));
+  if (paint) {
+    paintHud();
+    panel && panel.update(state);
+    panelRoot.classList.toggle('open', !!state.organ);
+  }
+}
+
+// ---------------------------------------------------------------- quality governor (BUILD-NOTES §6)
+// Presentation quality samples its own wall clock and never changes animation time or state.
+const TIER_ORDER = ['T0', 'T1', 'T2', 'T3'];
+const quality = {
+  tier: STARTING_TIER,
+  locked: !!LOCKED_TIER,
+  ema: null,
+  frames: 0,
+  last: null,
+  ignoreUntil: Infinity,
+  slowSince: null,
+};
+
+function resetQualityWindow() {
+  if (quality.locked) return;
+  const now = performance.now();
+  quality.last = null;
+  quality.ema = null;
+  quality.frames = 0;
+  quality.slowSince = null;
+  quality.ignoreUntil = now + 2000;
+}
+
+function lowerQualityTier() {
+  const index = TIER_ORDER.indexOf(quality.tier);
+  if (index < 0 || index === TIER_ORDER.length - 1) return;
+  quality.tier = TIER_ORDER[index + 1];
+  document.documentElement.dataset.tier = quality.tier;
+  scene && scene.setTier(quality.tier);
+}
+
+function sampleQuality() {
+  if (quality.locked) return;
+  const now = performance.now();
+  if (now < quality.ignoreUntil) {
+    quality.last = null;
+    return;
+  }
+  if (quality.last === null) {
+    quality.last = now;
+    return;
+  }
+
+  const frameMs = now - quality.last;
+  quality.last = now;
+  quality.ema = quality.ema === null ? frameMs : quality.ema + (frameMs - quality.ema) * (2 / 61);
+  quality.frames += 1;
+  if (quality.frames < 60) return;
+
+  if (quality.ema > 20) {
+    if (quality.slowSince === null) quality.slowSince = now;
+    else if (now - quality.slowSince >= 2000) {
+      lowerQualityTier();
+      quality.slowSince = null;
+      quality.ema = null;
+      quality.frames = 0;
+    }
+  } else {
+    quality.slowSince = null;
+  }
+}
+
+// ---------------------------------------------------------------- the clock (BUILD-NOTES §3)
+// t advances by CLAMPED real deltas: a hidden tab pauses, it never jumps and never catches up.
+const clock = { t: 0, last: null, raf: 0 };
+let sceneReady = false;
+
+function revealScene() {
+  if (stage.classList.contains('is-ready')) return;
+  stage.classList.add('is-ready');
+  stage.setAttribute('aria-busy', 'false');
+  loadingLayer.setAttribute('aria-hidden', 'true');
+}
+
+function frame(now) {
+  if (clock.last !== null) clock.t += Math.min((now - clock.last) / 1000, 1 / 30);
+  clock.last = now;
+  updateAutomation();
+  updateTour();
+  sampleQuality();
+  if (scene) {
+    scene.render(state, clock.t);
+    paintLabels(scene.getLabelPositions());
+    if (sceneReady) revealScene();
+  }
+  clock.raf = requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', () => {
+  resetQualityWindow();
+  if (document.hidden) { cancelAnimationFrame(clock.raf); clock.raf = 0; clock.last = null; }
+  else if (!clock.raf && !TEST) clock.raf = requestAnimationFrame(frame);
+});
+if (document.readyState === 'complete') resetQualityWindow();
+else addEventListener('load', resetQualityWindow, { once: true });
+
+// ---------------------------------------------------------------- opening + attract
+const openingCopy = document.getElementById('opening-copy');
+const automation = {
+  active: false,
+  stopped: false,
+  phase: 'idle',
+  openingAt: 0,
+  nextHarnessAt: 0,
+};
+
+function disarmAutomationStop() {
+  removeEventListener('pointerdown', stopAutomation, true);
+  removeEventListener('keydown', stopAutomation, true);
+  removeEventListener('wheel', stopAutomation, true);
+}
+
+function showOpening(show) {
+  stage.classList.toggle('is-opening', show);
+  openingCopy.classList.toggle('on', show);
+  openingCopy.setAttribute('aria-hidden', String(!show));
+}
+
+function stopAutomation() {
+  if (automation.stopped) return;
+  automation.stopped = true;
+  automation.active = false;
+  automation.phase = 'idle';
+  disarmAutomationStop();
+  showOpening(false);
+  if (state.sequence?.name === 'assemble') {
+    dispatch({ sequence: null }, { url: 'none' });
+  }
+}
+
+function startOpening() {
+  if (TEST || HAS_INITIAL_HASH || state.reducedMotion || automation.stopped) return;
+  automation.active = true;
+  automation.phase = 'opening';
+  automation.openingAt = clock.t;
+  showOpening(true);
+  addEventListener('pointerdown', stopAutomation, { capture: true, passive: true });
+  addEventListener('keydown', stopAutomation, { capture: true });
+  addEventListener('wheel', stopAutomation, { capture: true, passive: true });
+  dispatch({ sequence: { name: 'assemble', u: 0 } }, { url: 'none' });
+}
+
+function updateAutomation() {
+  if (!automation.active || automation.stopped) return;
+  if (automation.phase === 'opening') {
+    const u = clamp01((clock.t - automation.openingAt) / 2.5);
+    dispatch({ sequence: { name: 'assemble', u } }, { url: 'none', paint: false });
+    if (u >= 1) {
+      automation.phase = 'attract';
+      automation.nextHarnessAt = automation.openingAt + 5;
+      showOpening(false);
+      dispatch({ sequence: null }, { url: 'none', paint: false });
+    }
+    return;
+  }
+
+  if (automation.phase === 'attract' && clock.t >= automation.nextHarnessAt) {
+    if (!HARNESS_IDS.length) return;
+    const index = HARNESS_IDS.indexOf(state.harness);
+    const harness = HARNESS_IDS[(index + 1) % HARNESS_IDS.length];
+    automation.nextHarnessAt += 2.5;
+    dispatch({ harness }, { url: 'none' });
+  }
+}
+
+reducedMotionMedia.addEventListener('change', (event) => {
+  dispatch({
+    reducedMotion: event.matches,
+    ...(event.matches ? { morph: null } : {}),
+  }, { url: 'none' });
+  if (event.matches) stopAutomation();
+});
+
+// ---------------------------------------------------------------- guided tour
+// Tour beats are plain AppState patches from js/tour.js. The shell remains the only reducer,
+// and both timed progression and the assemble beat run exclusively on virtual clock.t.
+const tourButton = document.getElementById('tour-button');
+const tourUi = document.getElementById('tour-ui');
+const tourCaption = document.getElementById('tour-caption');
+const tourDots = document.getElementById('tour-dots');
+const tourCount = document.getElementById('tour-count');
+const tourPrev = document.getElementById('tour-prev');
+const tourNext = document.getElementById('tour-next');
+const tourPlayer = {
+  active: false,
+  index: 0,
+  beatAt: 0,
+  saved: null,
+};
+
+function copyCamera(camera) {
+  return camera ? { ...camera, target: Array.isArray(camera.target) ? [...camera.target] : [0, 0, 0] } : null;
+}
+
+function stateBeforeTour() {
+  return {
+    harness: state.harness,
+    vs: state.vs,
+    organ: state.organ,
+    explode: state.explode,
+    camera: copyCamera(state.camera),
+    sequence: state.sequence ? { ...state.sequence } : null,
+  };
+}
+
+function setTourChrome(active) {
+  stage.classList.toggle('is-touring', active);
+  tourButton.setAttribute('aria-pressed', String(active));
+  tourButton.textContent = active ? 'Exit tour' : 'Tour';
+  panelRoot.inert = active;
+  harnessPills.inert = active;
+  if (active) {
+    tourUi.hidden = false;
+    tourUi.classList.add('on');
+  } else {
+    tourUi.classList.remove('on');
+    tourUi.hidden = true;
+  }
+}
+
+function paintTour() {
+  const beat = TOUR_BEATS[tourPlayer.index];
+  if (!beat) return;
+  tourCaption.textContent = beat.caption;
+  tourCount.textContent = `${tourPlayer.index + 1} / ${TOUR_BEATS.length}`;
+  tourPrev.disabled = tourPlayer.index === 0;
+  tourNext.textContent = tourPlayer.index === TOUR_BEATS.length - 1 ? 'Finish' : 'Next';
+  for (const dot of tourDots.children) {
+    const current = Number(dot.dataset.beat) === tourPlayer.index;
+    if (current) dot.setAttribute('aria-current', 'step');
+    else dot.removeAttribute('aria-current');
+  }
+}
+
+function applyTourBeat(index, { animate = true } = {}) {
+  if (!TOUR_BEATS.length) return;
+  const nextIndex = Math.min(TOUR_BEATS.length - 1, Math.max(0, index));
+  const beat = TOUR_BEATS[nextIndex];
+  tourPlayer.index = nextIndex;
+  tourPlayer.beatAt = clock.t;
+  const patch = {
+    ...beat.state,
+    sequence: beat.state.sequence ? { ...beat.state.sequence } : null,
+    tour: { beat: nextIndex },
+  };
+  dispatch(patch, { animate: animate && !state.reducedMotion, url: 'none' });
+  paintTour();
+}
+
+function endTour({ restore = true, focus = true } = {}) {
+  if (!tourPlayer.active) return;
+  const saved = tourPlayer.saved;
+  tourPlayer.active = false;
+  tourPlayer.saved = null;
+  setTourChrome(false);
+  if (restore && saved) {
+    dispatch({ ...saved, tour: null }, { animate: false, url: 'none' });
+  }
+  if (focus) requestAnimationFrame(() => tourButton.focus({ preventScroll: true }));
+}
+
+function startTour() {
+  if (tourPlayer.active || !TOUR_BEATS.length) return;
+  stopAutomation();
+  tourPlayer.saved = stateBeforeTour();
+  tourPlayer.active = true;
+  setTourChrome(true);
+  applyTourBeat(0, { animate: false });
+}
+
+function nextTourBeat() {
+  if (!tourPlayer.active) return;
+  if (tourPlayer.index >= TOUR_BEATS.length - 1) endTour();
+  else applyTourBeat(tourPlayer.index + 1);
+}
+
+function previousTourBeat() {
+  if (!tourPlayer.active || tourPlayer.index === 0) return;
+  applyTourBeat(tourPlayer.index - 1);
+}
+
+function updateTour() {
+  if (!tourPlayer.active || state.reducedMotion) return;
+  const beat = TOUR_BEATS[tourPlayer.index];
+  if (!beat) return;
+  const duration = Math.max(0.001, Number(beat.dur) || 0.001);
+  const elapsed = clock.t - tourPlayer.beatAt;
+  if (beat.state.sequence?.name === 'assemble' && beat.state.sequence.u === 0) {
+    dispatch({ sequence: { name: 'assemble', u: clamp01(elapsed / duration) } }, { url: 'none', paint: false });
+  }
+  if (elapsed >= duration) nextTourBeat();
+}
+
+for (const [index, beat] of TOUR_BEATS.entries()) {
+  const dot = document.createElement('button');
+  dot.type = 'button';
+  dot.className = 'tour-dot';
+  dot.dataset.beat = String(index);
+  dot.setAttribute('aria-label', `Go to tour step ${index + 1}`);
+  dot.title = beat.caption;
+  dot.addEventListener('click', () => applyTourBeat(index));
+  tourDots.appendChild(dot);
+}
+tourButton.disabled = TOUR_BEATS.length === 0;
+tourButton.addEventListener('click', () => {
+  if (tourPlayer.active) endTour();
+  else startTour();
+});
+tourPrev.addEventListener('click', previousTourBeat);
+tourNext.addEventListener('click', nextTourBeat);
+addEventListener('keydown', (event) => {
+  if (!tourPlayer.active || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    endTour();
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'ArrowLeft') previousTourBeat();
+    else nextTourBeat();
+  }
+}, true);
+
+// ---------------------------------------------------------------- labels
+const labelEls = new Map();
+const labelLeaders = new Map();
+const labelSlots = new Map();
+let labelsReady = false;
+let labelLayoutTimer = 0;
+for (const id of ORGANS) {
+  const o = DATA.byOrgan[id];
+  const leader = document.createElement('div');
+  leader.className = 'label-leader';
+  const el = document.createElement('div');
+  el.className = 'lbl';
+  const name = document.createElement('b');
+  name.textContent = o ? o.name : id;
+  const metaphor = document.createElement('span');
+  metaphor.className = 'metaphor';
+  metaphor.textContent = ` — ${o ? o.metaphor : ''}`;
+  el.append(name, metaphor);
+  labelLayer.append(leader, el);
+  labelEls.set(id, el);
+  labelLeaders.set(id, leader);
+}
+
+function placeLabelLane(items, top, bottom) {
+  const GAP = 6;
+  items.sort((a, b) => a.preferredY - b.preferredY);
+  let cursor = top;
+  for (const item of items) {
+    item.y = Math.max(item.preferredY, cursor);
+    cursor = item.y + item.height + GAP;
+  }
+  cursor = bottom;
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i];
+    item.y = Math.min(item.y, cursor - item.height);
+    cursor = item.y - GAP;
+  }
+  if (items.length && items[0].y < top) {
+    cursor = top;
+    for (const item of items) {
+      item.y = Math.max(item.y, cursor);
+      cursor = item.y + item.height + GAP;
+    }
+  }
+}
+
+function layoutLabels(positions) {
+  const width = labelLayer.clientWidth;
+  const height = labelLayer.clientHeight;
+  if (!width || !height) return;
+  const layerRect = labelLayer.getBoundingClientRect();
+  const identityRect = document.getElementById('identity').getBoundingClientRect();
+  const hudRect = document.getElementById('hud').getBoundingClientRect();
+  const organNav = panelRoot.querySelector('.organ-nav');
+  const organNavRect = organNav?.getBoundingClientRect();
+  let bottomChromeTop = hudRect.top;
+  if (organNavRect?.height && getComputedStyle(organNav).visibility !== 'hidden') {
+    bottomChromeTop = Math.min(bottomChromeTop, organNavRect.top);
+  }
+  if (innerWidth <= 600 && stage.classList.contains('is-comparing')) {
+    const compareRect = panelRoot.querySelector('.compare-dock')?.getBoundingClientRect();
+    if (compareRect?.height) bottomChromeTop = Math.min(bottomChromeTop, compareRect.top);
+  }
+  const safeTop = Math.max(8, Math.round(identityRect.bottom - layerRect.top + 12));
+  const safeBottom = Math.max(
+    safeTop + 120,
+    Math.min(height - 8, Math.round(bottomChromeTop - layerRect.top - 12)),
+  );
+  labelSlots.clear();
+  const lanes = { left: [], right: [] };
+  const items = [];
+
+  for (const p of positions) {
+    const el = labelEls.get(p.id);
+    if (!el) continue;
+    items.push({
+      id: p.id,
+      anchorX: p.x,
+      anchorY: p.y,
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+      preferredY: p.y - el.offsetHeight / 2,
+      y: 0,
+    });
+  }
+
+  items.sort((a, b) => a.anchorX - b.anchorX);
+  const leftCount = Math.ceil(items.length / 2);
+  for (let i = 0; i < items.length; i += 1) {
+    items[i].side = i < leftCount ? 'left' : 'right';
+    lanes[items[i].side].push(items[i]);
+  }
+
+  for (const items of Object.values(lanes)) {
+    placeLabelLane(items, safeTop, safeBottom);
+    for (const item of items) {
+      const x = item.side === 'left' ? 8 : width - item.width - 8;
+      const y = Math.min(safeBottom - item.height, Math.max(safeTop, item.y));
+      const slot = {
+        x: Math.round(x),
+        y: Math.round(y),
+        width: item.width,
+        height: item.height,
+        side: item.side,
+      };
+      labelSlots.set(item.id, slot);
+      labelEls.get(item.id).style.transform = `translate3d(${slot.x}px, ${slot.y}px, 0)`;
+    }
+  }
+}
+
+function paintLabels(positions) {
+  for (const p of positions) {
+    const el = labelEls.get(p.id);
+    const leader = labelLeaders.get(p.id);
+    const slot = labelSlots.get(p.id);
+    if (!el || !leader) continue;
+    const visible = labelsReady && p.visible && !!slot;
+    el.style.visibility = visible ? 'visible' : 'hidden';
+    leader.style.visibility = visible ? 'visible' : 'hidden';
+    if (!visible) continue;
+
+    const startX = slot.side === 'left' ? slot.x + slot.width + 3 : slot.x - 3;
+    const startY = slot.y + slot.height / 2;
+    const dx = p.x - startX;
+    const dy = p.y - startY;
+    const length = Math.round(Math.hypot(dx, dy));
+    const angle = Math.round(Math.atan2(dy, dx) * 1e4) / 1e4;
+    leader.style.width = `${length}px`;
+    leader.style.transform = `translate3d(${Math.round(startX)}px, ${Math.round(startY)}px, 0) rotate(${angle}rad)`;
+  }
+}
+
+function runLabelLayout() {
+  if (!labelsReady || !scene) return;
+  scene.render(state, clock.t);
+  const positions = scene.getLabelPositions();
+  layoutLabels(positions);
+  paintLabels(positions);
+}
+
+function scheduleLabelLayout() {
+  if (!labelsReady) return;
+  if (labelLayoutTimer) clearTimeout(labelLayoutTimer);
+  labelLayoutTimer = setTimeout(() => {
+    labelLayoutTimer = 0;
+    runLabelLayout();
+  }, 120);
+}
+
+// ---------------------------------------------------------------- HUD
+const harnessPills = document.getElementById('harness-pills');
+const identity = document.getElementById('identity');
+const identityName = document.getElementById('identity-name');
+const identityText = document.getElementById('identity-text');
+const provenance = document.getElementById('prov');
+const provenanceRef = document.getElementById('prov-ref');
+const provenanceDetail = document.getElementById('prov-detail');
+function paintHud() {
+  const h = DATA.byHarness[state.harness];
+  document.documentElement.dataset.harness = state.harness;
+  stage.classList.toggle('is-comparing', Boolean(state.vs && state.vs !== state.harness));
+  stage.classList.toggle('is-inspecting', Boolean(state.organ));
+  const identityColor = /^#[\da-f]{6}$/i.test(h?.color || '') ? h.color : '#6ee7b7';
+  identity.style.setProperty('--identity-color', identityColor);
+  identity.title = h?.identity || '';
+  identityName.textContent = h?.name || '';
+  identityText.textContent = h?.identity || '';
+  const pv = h && h.provenance;
+  const detail = pv ? [pv.snapshot || pv.date, pv.method].filter(Boolean).join(' · ') : '';
+  provenance.hidden = !pv;
+  provenanceRef.textContent = pv?.ref || '';
+  provenanceDetail.textContent = detail;
+  provenance.title = pv ? `Source: ${[pv.ref, detail].filter(Boolean).join(' · ')}` : '';
+  for (const btn of harnessPills.children) btn.setAttribute('aria-pressed', String(btn.dataset.h === state.harness));
+  document.getElementById('live').textContent = h ? `${h.name}. ${h.identity}` : '';
+}
+for (const h of DATA.harnesses) {
+  const b = document.createElement('button');
+  b.className = 'pill'; b.dataset.h = h.id; b.textContent = h.name;
+  b.style.borderColor = h.color; b.style.color = h.color;
+  b.title = `Switch to ${h.name}`;
+  b.addEventListener('click', () => dispatch({ harness: h.id }));
+  harnessPills.appendChild(b);
+}
+
+const shareStatus = document.getElementById('share-status');
+const copyViewButton = document.getElementById('copy-view');
+const savePngButton = document.getElementById('save-png');
+const actionTimers = new Map();
+
+function showActionResult(button, label, message, result) {
+  if (actionTimers.has(button)) clearTimeout(actionTimers.get(button));
+  button.textContent = label;
+  button.dataset.result = result;
+  shareStatus.textContent = message;
+  actionTimers.set(button, setTimeout(() => {
+    button.textContent = button.dataset.defaultLabel;
+    delete button.dataset.result;
+    actionTimers.delete(button);
+  }, 1600));
+}
+
+function copyFallback(text) {
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('readonly', '');
+  field.setAttribute('aria-hidden', 'true');
+  field.tabIndex = -1;
+  field.style.position = 'fixed';
+  field.style.opacity = '0';
+  document.body.appendChild(field);
+  field.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch { copied = false; }
+  field.remove();
+  return copied;
+}
+
+async function copyView() {
+  const url = currentViewUrl();
+  let copied = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    } catch { /* insecure contexts use the selection fallback below */ }
+  }
+  if (!copied) copied = copyFallback(url);
+  showActionResult(
+    copyViewButton,
+    copied ? 'Copied' : 'Copy failed',
+    copied ? 'View URL copied to the clipboard.' : 'The view URL could not be copied.',
+    copied ? 'ok' : 'error',
+  );
+}
+
+function savePng() {
+  try {
+    scene.render(state, clock.t);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showActionResult(savePngButton, 'Save failed', 'The PNG could not be created.', 'error');
+        return;
+      }
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const suffix = state.organ ? `-${state.organ}` : '';
+      link.href = href;
+      link.download = `agent-harness-${state.harness}${suffix}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+      showActionResult(savePngButton, 'Saved', 'PNG download started.', 'ok');
+    }, 'image/png');
+  } catch {
+    showActionResult(savePngButton, 'Save failed', 'The PNG could not be created.', 'error');
+  }
+}
+
+copyViewButton.dataset.defaultLabel = copyViewButton.textContent;
+savePngButton.dataset.defaultLabel = savePngButton.textContent;
+copyViewButton.addEventListener('click', copyView);
+savePngButton.addEventListener('click', savePng);
+
+const ol = document.getElementById('organ-list');
+for (const id of ORGANS) { const li = document.createElement('li'); li.textContent = DATA.byOrgan[id]?.name || id; ol.appendChild(li); }
+
+// ---------------------------------------------------------------- boot
+function boot() {
+  const forceFail = q.get('nowebgl') === '1';
+  scene = createScene(canvas, DATA, { tier: STARTING_TIER, forceFail });
+  // OrbitControls sets inline `touch-action:none`; restore vertical page gestures after it mounts.
+  canvas.style.touchAction = 'pan-y pinch-zoom';
+  scene.addEventListener('ready', () => {
+    sceneReady = true;
+    if (TEST) revealScene();
+  }, { once: true });
+  scene.addEventListener('webglfailed', (e) => {
+    stopAutomation();
+    revealScene();
+    document.getElementById('fallback').classList.add('on');
+    canvas.style.display = 'none';
+    console.warn('webglfailed:', e.detail && e.detail.reason);
+  });
+  scene.addEventListener('organselect', (e) => dispatch({ organ: e.detail.id }));
+  panel = mountPanel(panelRoot, DATA, { dispatch, getState: () => state });
+
+  const ro = new ResizeObserver(() => {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (Math.abs(w - (ro._w || 0)) < 2 && Math.abs(h - (ro._h || 0)) < 2) return;
+    ro._w = w; ro._h = h;
+    scene.resize(w, h, window.devicePixelRatio || 1);
+    scheduleLabelLayout();
+  });
+  ro.observe(stage);
+  scene.resize(stage.clientWidth, stage.clientHeight, window.devicePixelRatio || 1);
+
+  canvas.addEventListener('pointermove', (e) => scene.pick && scene.pick(e.clientX, e.clientY, canvas.getBoundingClientRect(), false));
+  canvas.addEventListener('pointerdown', () => {
+    if (state.camera) dispatch({ camera: null }, { url: 'replace' });
+  }, { passive: true });
+  canvas.addEventListener('click', (e) => scene.pick && scene.pick(e.clientX, e.clientY, canvas.getBoundingClientRect(), true));
+
+  dispatch(fromHash(), { animate: false, url: 'none' });
+  addEventListener('popstate', () => {
+    stopAutomation();
+    endTour({ restore: false, focus: false });
+    dispatch(fromHash(), { animate: false, url: 'none' });
+  });
+
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+    labelsReady = true;
+    runLabelLayout();
+    labelLayer.classList.add('on');
+  });
+
+  startOpening();
+  if (!TEST) clock.raf = requestAnimationFrame(frame);
+  else scene.render(state, 0);
+}
+boot();
+
+// ---------------------------------------------------------------- test/film adapter
+// With ?test=1 the RAF loop is OFF and time is driven explicitly. This is what makes the
+// determinism proof, the goldens and (later) the frame-stepped film all the same mechanism.
+if (TEST) {
+  window.__anatomy = {
+    apply(s) { if (s && s.patch) dispatch(s.patch, { animate: false, url: 'none' }); else if (s) { state = { ...state, ...s }; } },
+    step(t) { clock.t = t; scene.render(state, t); paintLabels(scene.getLabelPositions()); },
+    snapshot() { return scene.snapshot(); },
+    get state() { return state; },
+  };
+}
+</script>
+
+<!-- Source credits. Wording is verbatim from anatomy/LICENCES.md, the single source for these
+     strings, and must stay in step with ANATOMY.md 6.1. `node tools/provenance.mjs --check`
+     derives what is required from the recipes of the meshes actually shipped and fails if any
+     of it is missing here.
+     SHARE-ALIKE IS NOW LIVE: skeleton, hands and lungs are Z-Anatomy, whose licence says "You
+     must distribute any derivative work based on part or whole of the data from this database
+     under the same license." That is project-level, not per-organ, so the LAST sentence below
+     is a statement about OUR OWN published meshes and is not optional. -->
+<footer id="credit">3D organ models from the Human Reference Atlas (HuBMAP Consortium),
+derived from the National Library of Medicine's Visible Human Project. Used under <a
+href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC-BY
+4.0</a>. BodyParts3D, © The Database Center for Life Science licensed under <a
+href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener license">CC
+Attribution 4.0 International</a>. Z-Anatomy - The libre 3D atlas of anatomy - CC-BY-SA 4.0.
+BodyParts3D - The Database Center for Life Science - CC-BY-SA 2.1 Japan. Our derived 3D models
+are licensed <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank"
+rel="noopener license">CC-BY-SA 4.0</a>.</footer>
+</body>
+</html>

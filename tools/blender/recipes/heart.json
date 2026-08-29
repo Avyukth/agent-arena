@@ -1,0 +1,30 @@
+{
+  "src": "3d-vh-m-heart-v1.3.glb",
+  "budget": 9000,
+  "colors": [
+    [
+      "ventricle",
+      "#a8323c"
+    ],
+    [
+      "septum",
+      "#8f2c36"
+    ],
+    [
+      "atrium",
+      "#b9565c"
+    ],
+    [
+      "papillary",
+      "#96303a"
+    ],
+    [
+      "valve",
+      "#e8dcc8"
+    ],
+    [
+      "default",
+      "#a8323c"
+    ]
+  ]
+}

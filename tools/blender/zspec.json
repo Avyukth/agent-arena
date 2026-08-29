@@ -1,0 +1,359 @@
+{
+  "_comment": [
+    "Which Z-Anatomy objects make up each page organ. Consumed by zextract.py, which opens the",
+    "307 MB Startup.blend once and writes one .glb per entry; convert.py then treats those like",
+    "any other reference model.",
+    "",
+    "Selection keys, combined as a union then filtered by 'exclude':",
+    "  collections  whole Z-Anatomy collections by exact name",
+    "  names        EXACT object names -- the default, because substring matching is dangerous",
+    "               here: 'ventricle' matches the cardiac ventricles AND the brain's third and",
+    "               fourth. A missing exact name is reported rather than silently skipped.",
+    "  contains     substring match, only where the plural really is wanted (lung lobes, liver",
+    "               segments) and no other structure shares the word",
+    "  exclude      substring, applied last",
+    "",
+    "Objects ending '.j' are annotation markers with zero triangles and are always dropped.",
+    "The non-commercial inner ear and kidney are blocked in zextract.py itself, not here."
+  ],
+  "z_heart": {
+    "_note": [
+      "The starter spec's two 'contains' rules both matched NOTHING and are removed:",
+      "'Interventricular septum' does not exist here (only two zero-triangle .j sulcus markers),",
+      "and 'Auricle of' is absent entirely -- the only 'auricle' objects in the atlas are parts of",
+      "the EAR (lobule, concha, apex of auricle).",
+      "The great vessels are listed as exact names purely as a PROBE: zextract reports a missing",
+      "exact name rather than skipping it silently, so this costs nothing and tells us whether the",
+      "Z heart can have the vessel stumps that make the HRA heart read."
+    ],
+    "names": [
+      "Left ventricle",
+      "Right ventricle",
+      "Left atrium",
+      "Right atrium",
+      "Ascending aorta",
+      "Aortic arch",
+      "Pulmonary trunk",
+      "Superior vena cava",
+      "Inferior vena cava"
+    ]
+  },
+  "z_liver": {
+    "_note": "Z-Anatomy HAS a gallbladder, so the liver no longer needs a second atlas for it.",
+    "names": [
+      "Liver",
+      "Gallbladder"
+    ],
+    "contains": [
+      "segment of liver",
+      "lobe of liver",
+      "Falciform ligament",
+      "Round ligament of liver"
+    ]
+  },
+  "z_lungs": {
+    "_note": [
+      "Trachea is an EXACT name, not a substring: 'trachea' also matches Paratracheal thoracic",
+      "nodes, Paratracheal cervical nodes and Pretracheal nodes -- 3,696 tris of lymph node that",
+      "would arrive coloured as airway.",
+      "'main bronchus' from the starter spec matched nothing. Z-Anatomy has NO bronchial geometry",
+      "at all: 'bronch' returns only tracheobronchial lymph nodes and zero-triangle .j markers.",
+      "That is a real gap against the HRA lungs, which carry the bifurcation and the airway tree."
+    ],
+    "contains": [
+      "lobe of left lung",
+      "lobe of right lung"
+    ],
+    "names": [
+      "Trachea"
+    ],
+    "exclude": [
+      "Lingula",
+      "node"
+    ]
+  },
+  "z_thyroid": {
+    "_note": "The organ neither HRA nor BodyParts3D has. Small -- 125 tris for the gland itself.",
+    "names": [
+      "Thyroid gland"
+    ],
+    "contains": [
+      "parathyroid gland"
+    ]
+  },
+  "z_skeleton": {
+    "_note": [
+      "TORSO skeleton, to match what the procedural one covers so the comparison is like for like.",
+      "NOT the '1: Skeletal system' collection (2,218 objects) and not 'Axial skeleton' (294): both",
+      "carry the skull, and the mandible alone is 18,838 tris.",
+      "",
+      "Ribs are listed by exact name rather than a 'rib' substring. 'rib' also matches cribriform,",
+      "and more importantly the neighbouring 'costal' substring matches the INTERCOSTAL MUSCLES at",
+      "41,410 tris each -- three pairs of them, 240k triangles of muscle grafted into a skeleton.",
+      "'costal cartilage' is specific enough to be safe and brings the costal arch with it.",
+      "Scapula and Hip bone are exact names for the same reason: 'scapula' as a substring pulls in",
+      "deltoid and subscapularis (25k+)."
+    ],
+    "names": [
+      "First rib.l",
+      "First rib.r",
+      "Second rib.l",
+      "Second rib.r",
+      "Third rib.l",
+      "Third rib.r",
+      "Fourth rib.l",
+      "Fourth rib.r",
+      "Fifth rib.l",
+      "Fifth rib.r",
+      "Sixth rib.l",
+      "Sixth rib.r",
+      "Seventh rib.l",
+      "Seventh rib.r",
+      "Eighth rib.l",
+      "Eighth rib.r",
+      "Ninth rib.l",
+      "Ninth rib.r",
+      "Tenth rib.l",
+      "Tenth rib.r",
+      "Eleventh rib.l",
+      "Eleventh rib.r",
+      "Twelfth rib.l",
+      "Twelfth rib.r",
+      "Sacrum",
+      "Coccyx",
+      "Body of sternum",
+      "Manubrium of sternum",
+      "Clavicle.l",
+      "Clavicle.r",
+      "Scapula.l",
+      "Scapula.r",
+      "Hip bone.l",
+      "Hip bone.r"
+    ],
+    "contains": [
+      "Vertebra ",
+      "Intervertebral disc ",
+      "costal cartilage"
+    ],
+    "exclude": [
+      "muscle",
+      "ligament",
+      ".j",
+      ".i"
+    ]
+  },
+  "z_hands": {
+    "_note": [
+      "Upper limb from the shoulder down, matching the procedural hands organ.",
+      "Ulna and Radius are EXACT names: 'ulna' as a substring matches the flexor digitorum",
+      "superficialis humero-ulnar head at 12,798 tris a side, and 'carpal' matches both the",
+      "metacarpals and the radiocarpal joint capsules.",
+      "'phalanx of' matches the FOOT as well as the hand, hence the 'of foot' exclusion."
+    ],
+    "names": [
+      "Humerus.l",
+      "Humerus.r",
+      "Radius.l",
+      "Radius.r",
+      "Ulna.l",
+      "Ulna.r",
+      "Scaphoid bone.l",
+      "Scaphoid bone.r",
+      "Lunate bone.l",
+      "Lunate bone.r",
+      "Triquetrum bone.l",
+      "Triquetrum bone.r",
+      "Pisiform bone.l",
+      "Pisiform bone.r",
+      "Trapezium bone.l",
+      "Trapezium bone.r",
+      "Trapezoid bone.l",
+      "Trapezoid bone.r",
+      "Capitate bone.l",
+      "Capitate bone.r",
+      "Hamate bone.l",
+      "Hamate bone.r"
+    ],
+    "contains": [
+      "metacarpal bone",
+      "phalanx of"
+    ],
+    "exclude": [
+      "of foot",
+      "ligament",
+      "muscle",
+      "capsule",
+      "sesamoid"
+    ]
+  },
+  "z_pns": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship; kept so nobody repeats the search.",
+      "Z-Anatomy's 'Peripheral nervous system' collection has 284 objects and 838k triangles, but",
+      "278 of them are MUSCLES and aponeuroses -- serratus anterior, temporalis, vastus lateralis,",
+      "the hamstrings. The collection groups structures by what innervates them, and all_objects",
+      "pulls the innervated muscle in along with the nerve. Only 6 objects are nervous tissue:",
+      "the two sympathetic ganglion chains and the four trigeminal roots.",
+      "There is NO sciatic nerve (the 12 'sciatic' objects are bursae and foramina), NO brachial",
+      "plexus geometry (6 objects, all zero triangles), no cauda equina and no filum terminale."
+    ],
+    "collections": [
+      "Peripheral nervous system"
+    ]
+  },
+  "z_liver_seg": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "The eight Couinaud segments do NOT give richer per-part colour; they fragment the surface.",
+      "Couinaud divisions are volumetric vascular territories, so each segment is its own closed",
+      "solid and every shared boundary renders as a visible seam -- the liver reads as a cracked",
+      "assembly rather than one organ. The colour differences between neighbouring segments are",
+      "also imperceptible, because all eight are the same tissue.",
+      "Z-Anatomy has NO falciform ligament, which is the liver's signature surface feature."
+    ],
+    "contains": [
+      "segment of liver"
+    ],
+    "names": [
+      "Gallbladder"
+    ]
+  },
+  "z_liver_whole": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "Cleaner than the segmented build and a perfectly good liver, but it loses to the shipping",
+      "HRA + BP3D recipe on the two things that carry recognition: no falciform ligament and no",
+      "round ligament (both absent from this atlas), and a gallbladder almost entirely buried."
+    ],
+    "names": [
+      "Liver",
+      "Gallbladder"
+    ]
+  },
+  "z_sympathetic": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "The only real peripheral nervous tissue in the atlas, and it does not render as a nerve:",
+      "Z-Anatomy models the GANGLIA but not the interganglionic trunk between them, so it draws as",
+      "two vertical columns of ~4 mm beads with nothing joining them. 50,688 triangles after the",
+      "subsurf modifiers for something that is invisible specks at whole-body scale."
+    ],
+    "names": [
+      "Ganglia of sympathetic trunk.l",
+      "Ganglia of sympathetic trunk.r"
+    ]
+  },
+  "z_adrenals": {
+    "_note": "Z-Anatomy names them suprarenal, not adrenal. Same triangle counts as BP3D FJ3129/FJ3130.",
+    "names": [
+      "Suprarenal gland.l",
+      "Suprarenal gland.r"
+    ]
+  },
+  "z_trachea": {
+    "_note": "Context for the thyroid wrap, not a page organ.",
+    "names": [
+      "Trachea"
+    ]
+  },
+  "z_immune": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "The collection IS clean: all 158 exported objects are genuinely lymphoid, symmetric about",
+      "the midline (median centre x -0.0001 m, every left/right pair mirrored). The alarming",
+      "centre in the first extract log was a REPORTING bug, not a data problem -- see zextract.",
+      "It still loses. The nodes are real and correctly sited, but there are 155 of them spread",
+      "over 1.28 m of body, so a 13k budget gives each about 80 triangles and they render as",
+      "sub-pixel dust: the organ reads as a spleen, a thymus, and nothing else. The shipping build",
+      "spends the same budget on fewer, larger instanced nodes that actually read -r as node chains,",
+      "plus a visible thoracic duct. Better anatomy, worse organ."
+    ],
+    "collections": [
+      "6: Lymphoid organs"
+    ],
+    "names": [
+      "Spleen",
+      "Left lobe of thymus",
+      "Right lobe of thymus"
+    ]
+  },
+  "z_memory": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "A real hippocampus has now lost this comparison twice, and for the same reason both times.",
+      "Rendered from three angles: front reads as two horns, three-quarter as a curved blade beside",
+      "a flat blob, and side as a plain banana -- the two hippocampi overlap and the curve vanishes.",
+      "Anatomically correct and it does not survive rotation, which is exactly how the Allen-atlas",
+      "rebuild failed. The procedural seahorse keeps a distinct head, snout and tapering tail from",
+      "every angle."
+    ],
+    "names": [
+      "Hippocampus.l",
+      "Hippocampus.r"
+    ]
+  },
+  "z_digestive": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "Z-Anatomy has NO small intestine. 'Small intestine' and 'Large intestine' exist only as",
+      "zero-triangle .j markers, and jejunum, ileum, bowel, caecum, rectum and oesophagus are all",
+      "absent under every spelling checked. What it does have is Stomach, Duodenum, the four colon",
+      "segments and a 442-triangle vermiform -f appendix.",
+      "The shipping HRA + BP3D plate is built around the coiled small bowel inside the colon frame;",
+      "that cannot be made from this source at all."
+    ],
+    "names": [
+      "Stomach",
+      "Duodenum",
+      "Jejunum",
+      "Ileum",
+      "Caecum",
+      "Vermiform appendix",
+      "Ascending colon",
+      "Transverse colon",
+      "Descending colon",
+      "Sigmoid colon",
+      "Rectum",
+      "Oesophagus",
+      "Esophagus"
+    ]
+  },
+  "z_reproductive": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "Z-Anatomy HAS testis, epididymis, prostate and the seminal glands (under 'Seminal gland',",
+      "not 'Seminal vesicle' -- probing both spellings is what found them). What it does not have,",
+      "under any spelling checked -- ductus deferens, deferent duct, vas, spermatic cord -- is the",
+      "DUCT. Without it the parts do not connect, and a tract that does not connect is not a tract.",
+      "The shipping BP3D set has it, so BP3D stays."
+    ],
+    "names": [
+      "Prostate",
+      "Ductus deferens.l",
+      "Ductus deferens.r",
+      "Deferent duct.l",
+      "Deferent duct.r",
+      "Seminal vesicle.l",
+      "Seminal vesicle.r",
+      "Seminal gland.l",
+      "Seminal gland.r",
+      "Epididymis.l",
+      "Epididymis.r",
+      "Bulbourethral gland.l",
+      "Bulbourethral gland.r"
+    ],
+    "contains": [
+      "testis",
+      "Spermatic cord"
+    ],
+    "exclude": [
+      "node",
+      "artery",
+      "vein",
+      "nerve",
+      "plexus",
+      "fascia",
+      "muscle"
+    ]
+  }
+}
