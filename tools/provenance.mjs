@@ -39,7 +39,11 @@ const Z_BP3D_CREDIT = 'BodyParts3D - The Database Center for Life Science - CC-B
 
 /** Which atlas a recipe `src` entry comes from. Order matters: most specific first. */
 const SOURCES = [
-  { id: 'zanatomy', match: (s) => /^z_|zanatomy/i.test(s), name: 'Z-Anatomy', shareAlike: true },
+  // The z_ prefix must be matched after a path separator as well as at the start: recipes point
+  // at "z/z_skeleton.glb", so an anchored /^z_/ missed every Z-Anatomy mesh and this tool
+  // reported CC-BY while three share-alike organs were shipping. A licence check that
+  // under-reports is worse than none, so this pattern errs toward matching.
+  { id: 'zanatomy', match: (s) => /(^|[\/\\])z_|zanatomy/i.test(s), name: 'Z-Anatomy', shareAlike: true },
   { id: 'bp3d', match: (s) => /bp3d\//i.test(s), name: 'BodyParts3D', shareAlike: false },
   // VH_M_*, Allen_M_*, SBU_M_*, NIH_M_*, 3d-vh-*
   { id: 'hra', match: () => true, name: 'Human Reference Atlas / Visible Human', shareAlike: false },
