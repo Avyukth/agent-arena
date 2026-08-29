@@ -106,7 +106,18 @@ def import_bp3d(paths, name=None):
     if not fresh:
         return None
     M = bp3d_to_hra()
-    for o in fresh:
+    # ROOTS ONLY. Setting matrix_world on a child writes its LOCAL matrix so that the composed
+    # world matrix comes out right — so if the parent is transformed too, the child inherits the
+    # parent's move and then gets its own, and the transform is applied twice. z_register.py hit
+    # exactly this and the symptom was an organ displaced by one full offset with x and y
+    # perfect, which reads as a bad constant rather than as a traversal bug.
+    #
+    # This has never bitten HERE because BodyParts3D ships .obj, whose importer creates no
+    # parenting, so every object is already a root. That makes it a trap rather than a bug: the
+    # first .glb routed through this function would silently double. Filtering costs nothing and
+    # is a no-op for the .obj path (o.parent is None, so None not in fresh -> root).
+    roots = [o for o in fresh if o.parent not in fresh]
+    for o in roots:
         o.matrix_world = M @ o.matrix_world
     bpy.ops.object.select_all(action="DESELECT")
     for o in fresh:

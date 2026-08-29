@@ -316,21 +316,49 @@ Method for every "source" row: the repository at the listed commit, read by para
 
 ### 6.1 3D organ geometry
 
-The organ meshes on the 3D page are **not** our own modelling. They come from the **Human
-Reference Atlas** (HuBMAP Consortium) 3D Reference Object Library, sculpted from the National
-Library of Medicine's **Visible Human Project** cryosection data and expert-reviewed. We select
-named anatomical parts, colour them, and decimate them to a web triangle budget; the anatomy
-itself is theirs.
+The organ meshes on the 3D page are **not** our own modelling. They come from three free
+anatomical atlases; we select named parts, colour them, and decimate them to a web triangle
+budget, but the anatomy is theirs. `node tools/provenance.mjs` derives the table below from the
+build recipes of the meshes actually shipped, and `--check` fails if any required credit is
+missing from the page.
+
+| source | organs | licence |
+|---|---|---|
+| **Human Reference Atlas** (HuBMAP), from the NLM **Visible Human Project** | skin, nervous, heart, immune, liver, digestive, endocrine | CC-BY 4.0 |
+| **BodyParts3D** (DBCLS) | reproductive, and parts of liver, digestive, endocrine | CC-BY 4.0 |
+| **Z-Anatomy** | skeleton, hands, lungs | **CC-BY-SA 4.0** |
+| ours, procedural | dna, memory | — |
+
+**The whole published mesh set is licensed [CC-BY-SA
+4.0](https://creativecommons.org/licenses/by-sa/4.0/).** Z-Anatomy's licence requires that "you
+must distribute any derivative work based on part or whole of the data from this database under
+the same license", and that obligation is project-level rather than per-organ: one adopted
+Z-Anatomy organ puts everything we publish under share-alike. Attribution and share-alike are
+licence conditions, not courtesies, and must appear on any published page carrying the meshes.
+
+The credits, in the licensors' own words:
 
 > 3D organ models from the Human Reference Atlas (HuBMAP Consortium), derived from the National
 > Library of Medicine's Visible Human Project. Used under [CC-BY
 > 4.0](https://creativecommons.org/licenses/by/4.0/).
+>
+> BodyParts3D, © The Database Center for Life Science licensed under [CC Attribution 4.0
+> International](https://creativecommons.org/licenses/by/4.0/)
+>
+> Z-Anatomy - The libre 3D atlas of anatomy - CC-BY-SA 4.0
+>
+> BodyParts3D - The Database Center for Life Science - CC-BY-SA 2.1 Japan
 
-This attribution is a licence condition, not a courtesy, and must appear on any published page
-carrying the meshes.
+The last line is required because Z-Anatomy's own models derive from BodyParts3D and its licence
+file states those older share-alike terms; our *direct* BodyParts3D use follows DBCLS's current
+CC-BY 4.0, which is why both BodyParts3D lines appear. `anatomy/LICENCES.md` is the single source
+for this wording and records that discrepancy; this section and the page footer must stay in step
+with it.
 
-Where the atlas has no model — it has no full skeleton, no hands, no thyroid gland and no
-stomach — the geometry is ours, built procedurally, and is marked as such in the build notes.
+Z-Anatomy has **no skin or body-surface mesh**, so the HRA body envelope is the only source for
+the silhouette and the page stays a mixed-atlas assembly by necessity. Two models embedded in
+Z-Anatomy are non-commercial — an inner ear and a kidney — and `tools/blender/zextract.py` blocks
+them unconditionally; they never ship.
 
 ---
 

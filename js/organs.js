@@ -56,26 +56,27 @@ const BODY_FIT = 1.24;
  * This is a bridge, not a feature. Each id leaves this table when its asset is rebuilt from
  * HRA or re-exported in the atlas frame.
  */
-// The map between the two frames, derived rather than eyeballed. The reference frame is a
-// 175 cm body whose origin is the sternal notch and whose crown is +0.31 (BUILD-NOTES 12.2
-// landmark table). The atlas frame is a 183 cm body with a mid-body origin, crown +0.915 and
-// feet -0.915. Matching crown to crown gives scale 183/175 = 1.04571 and offset
-// 0.915 - 0.31 * 1.04571 = 0.59083; the feet then land at exactly -0.915, which is the check.
+// THERE IS NO LONGER A FRAME CONVERSION ON THIS PAGE, and that is worth stating because there
+// were two, and reconciling them was the hardest code here.
 //
-// Verified against skeleton.glb's own contents, not just its bounding box: rendered alone, its
-// clavicles sit at y = -0.005 in its own frame — i.e. AT the sternal notch, by definition —
-// and its pubic symphysis at -0.50, matching the landmark table's (0, -50, +4). It is
-// unambiguously a sternal-notch asset.
+// Both are gone because both were fixed upstream, which is the right place:
 //
-// Result: skeleton 0.006..0.734 (pubic symphysis on the mid-body origin, clavicles at 0.60),
-// hands -0.213..0.603 (shoulder to mid-thigh), immune -0.063..0.693, endocrine 0.276..0.814.
-// Offset alone put the pelvis at 0.046; including the body-height scale puts it at 0.006.
-const REF_FRAME_SCALE = 1.04571;
-const REF_FRAME_Y = 0.59083;
-// immune and endocrine LEFT this set when they were rebuilt from HRA — they are now in
-// the atlas frame (measured y 0.073..0.663 and 0.229..0.382) and correcting them would
-// throw them 0.59 m too high. dna left it too; see FRAME_FIX.
-const STERNAL_NOTCH_FRAME = new Set(['skeleton', 'hands']);
+//   Sternal-notch -> atlas, for skeleton and hands. They were the only assets built to the page's
+//     declared 175 cm sternal-notch frame (BUILD-NOTES 12.2), so the conversion was a similarity
+//     between two bodies of different heights: matching crown to crown gave scale 183/175 =
+//     1.04571 and offset 0.915 - 0.31*1.04571 = 0.59083, with the feet landing at exactly -0.915
+//     as the check. Both assets have since moved to Z-Anatomy, so the set emptied and the code
+//     went with it. The derivation is kept here because it is the reasoning, not the constants,
+//     that would be expensive to rediscover.
+//
+//   Z-Anatomy -> atlas, a pure 79.1 cm translation from anatomy/Z-REGISTRATION.md. This module
+//     applied it for exactly one commit, while the three Z meshes still shipped in the raw Z
+//     frame (measured centres skeleton +1.158, hands +1.052, lungs +1.314). convert.py now
+//     applies it at build time — measured again after that landed: 0.367, 0.261, 0.523, which is
+//     the same numbers arrived at by the better route. A page-side copy would now double it.
+//
+// So every mesh in assets/organs is already in the atlas frame, and the only thing left is the
+// one asset that is in no frame at all.
 
 /**
  * Assets in neither frame, which therefore need an explicit site rather than a conversion.
@@ -107,22 +108,18 @@ function organTables() {
   const box = {};
   const manifest = {};
   const local = {};
-  const legacy = {};
   for (const id of ORGANS) {
     const file = ORGAN_FILES[id] || id;
     const b = MEASURED_BOUNDS[file] || { at: [0, 0, 0], box: [10, 10, 10] };
-    const sternal = STERNAL_NOTCH_FRAME.has(id);
-    const k = sternal ? REF_FRAME_SCALE : 1;
-    const fix = sternal ? [0, REF_FRAME_Y, 0] : (FRAME_FIX[id] || [0, 0, 0]);
-    legacy[id] = k;
-    // where the loaded geometry's own centre ends up once the legacy scale is applied...
-    local[id] = [0, 1, 2].map((i) => b.at[i] * CM * k * BODY_FIT);
-    // ...and where the mesh has to sit for that to land in the atlas frame.
-    at[id] = [0, 1, 2].map((i) => (b.at[i] * CM * k + fix[i]) * BODY_FIT);
-    box[id] = b.box.map((n) => n * CM * k * BODY_FIT);
+    const fix = FRAME_FIX[id] || [0, 0, 0];
+    // where the loaded geometry's own centre sits...
+    local[id] = [0, 1, 2].map((i) => b.at[i] * CM * BODY_FIT);
+    // ...and where the mesh must sit. Identical now for every organ but dna.
+    at[id] = [0, 1, 2].map((i) => (b.at[i] * CM + fix[i]) * BODY_FIT);
+    box[id] = b.box.map((n) => n * CM * BODY_FIT);
     manifest[id] = "assets/organs/" + file + ".glb";
   }
-  tables = { at, box, manifest, local, legacy };
+  tables = { at, box, manifest, local };
   return tables;
 }
 
@@ -130,10 +127,7 @@ function organTables() {
  *  the SAME cached record, so whichever callback fires first must be the one that does it. */
 function localise(rec) {
   if (!rec.localised) {
-    const t = organTables();
-    const k = t.legacy[rec.id] || 1;
-    if (k !== 1) rec.geometry.scale(k, k, k);
-    const c = t.local[rec.id];
+    const c = organTables().local[rec.id];
     rec.geometry.translate(-c[0], -c[1], -c[2]);
     rec.geometry.computeBoundingSphere();
     rec.localised = true;

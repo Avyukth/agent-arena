@@ -50,22 +50,29 @@ export const CM = 0.01;
 export const BODY_Y_OFFSET = -0.605;
 
 /** Footprints in cm, MEASURED from the committed glbs, not authored from an anatomy table.
- *  Entries for brain, kidneys and vasculature were dropped when those files left assets/organs.
+ *
+ *  MEASURE IN WORLD SPACE. GLTFLoader applies node matrices and flattenScene bakes them in, so
+ *  the loader reports world-space bounds — but a glb's accessor min/max are LOCAL, and the two
+ *  disagree for any file carrying a node transform. Reading accessors made the three Z-Anatomy
+ *  meshes look rotated and shifted sideways when they were neither; only
+ *  `frames.py`, which multiplies by matrix_world, tells the truth. Regenerate with:
+ *      Blender --background --python tools/blender/frames.py -- assets/organs/*.glb
+ *  and map Blender (x, y, z) -> page (x, z, -y).
  *  `/tools/organload-check.html` prints new ones in exactly this form. */
 export const MEASURED_BOUNDS = Object.freeze({
   digestive: { at: [1.3, 19.6, 2.6], box: [26, 47, 22.6] },
   dna: { at: [0, 0, 0], box: [3.1, 28, 3.1] },
   endocrine: { at: [0.6, 30.5, -0.9], box: [20.7, 15.3, 12] },
-  hands: { at: [0, -37.8, 0.9], box: [60.8, 78.2, 11.1] },
+  hands: { at: [0, 26.1, 2], box: [66.9, 70.7, 15.8] },
   heart: { at: [1.9, 47.6, 3.8], box: [12.4, 10.6, 10.5] },
   immune: { at: [-0.1, 36.8, -1], box: [36.2, 59, 14.7] },
   liver: { at: [-3.8, 36.7, 1.4], box: [18.9, 17.2, 19.7] },
-  lungs: { at: [0.5, 54.3, 0.2], box: [25.9, 31.5, 19] },
+  lungs: { at: [0, 52.3, 1.1], box: [26.1, 29.4, 18.6] },
   memory: { at: [0, 82.6, 0.3], box: [9.4, 7, 3.9] },
   nervous: { at: [0, 59.3, -0.1], box: [13.6, 61.8, 16.7] },
   reproductive: { at: [1.4, 4.9, 1.2], box: [18.7, 17.1, 11.1] },
-  skeleton: { at: [0, -21.1, -1.6], box: [38.4, 69.6, 21.7] },
-  skin: { at: [0, 0, -0.3], box: [104.7, 183, 31.7] },
+  skeleton: { at: [0, 36.7, 0.1], box: [34.6, 72.5, 22.5] },
+  skin: { at: [0, 0, -0.2], box: [104.7, 183, 31.7] },
 });
 
 const FALLBACK = { at: [0, 0, 0], box: [10, 10, 10] };
