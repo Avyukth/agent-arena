@@ -77,6 +77,31 @@ def collect(spec, all_meshes, by_collection):
     return [o for o in picked.values() if tris(o) > 0 and not is_nc(o.name)]
 
 
+def deselect_all(all_meshes):
+    """TRAP 4, and it silently corrupts every organ after the first in a batch.
+
+    "$(bpy.ops.object.select_all(action="DESELECT"))" only clears objects the view layer can
+    actually see. Z-Anatomy keeps most of its 1,944 collections hidden, so objects selected via
+    "$(o.select_set(True))" are NOT cleared by the operator -- they stay selected and are exported
+    again with the next organ, accumulating as the batch goes on.
+
+    Observed before this fix, extracting skeleton, hands, heart, lungs in one run:
+      z_hands   60 objects + 23 intervertebral discs
+      z_heart    5 objects + 23 intervertebral discs
+      z_lungs    6 objects + 23 discs + all 5 heart parts
+    A lungs organ containing a heart and a spine, with nothing in the log to show it. The orders
+    tell agents to batch, so this hits everyone who follows them.
+
+    Clearing through the data API instead reaches the hidden objects too.
+    """
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in all_meshes:
+        try:
+            o.select_set(False)
+        except RuntimeError:
+            pass       # genuinely not in the view layer; it cannot be exported either
+
+
 def bounds(objs):
     lo = [1e9] * 3
     hi = [-1e9] * 3
@@ -115,7 +140,7 @@ def main():
               f"centre=({(lo[0]+hi[0])/2:+.3f},{(lo[1]+hi[1])/2:+.3f},{(lo[2]+hi[2])/2:+.3f}) "
               f"size=({hi[0]-lo[0]:.3f},{hi[1]-lo[1]:.3f},{hi[2]-lo[2]:.3f})")
 
-        bpy.ops.object.select_all(action="DESELECT")
+        deselect_all(all_meshes)
         for o in objs:
             o.select_set(True)
         bpy.context.view_layer.objects.active = objs[0]
@@ -129,6 +154,11 @@ def main():
             # rotation. A standards-conformant round trip preserves the coordinates exactly.
             export_materials="NONE", export_yup=True,
         )
+        selected = [o for o in all_meshes if o.select_get()]
+        if len(selected) != len(objs):
+            extra = sorted({o.name for o in selected} - {o.name for o in objs})
+            print(f"[zx] {organ}: SELECTION LEAK -- {len(selected)} selected vs {len(objs)} "
+                  f"picked; strays: {extra[:8]}")
         print(f"[zx] {organ}: wrote {out} ({os.path.getsize(out)} bytes)")
 
 

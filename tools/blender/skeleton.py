@@ -1,3 +1,12 @@
+# skeleton.py — SUPERSEDED. assets/organs/skeleton.glb now comes from Z-Anatomy via
+# tools/blender/recipes/skeleton.json. Running this file OVERWRITES that asset with the
+# procedural build; don't, unless you mean to.
+#
+# Both were rendered side by side at the same 6,120 triangles. This one passed its gate and
+# the lofting technique it demonstrates is still the right one where no atlas has the part
+# (BUILD-NOTES 12.13) — but Z-Anatomy has 99 real named bones, and a real skeleton beats a
+# well-made diagram of one. Kept for the record and for the technique.
+#
 # skeleton.py — axial skeleton: S-curved vertebral column, 12 rib pairs sweeping forward and
 # DOWN to the sternum with the costal arch, plus pelvis, clavicles and scapulae.
 #
