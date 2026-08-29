@@ -185,5 +185,62 @@
       "capsule",
       "sesamoid"
     ]
+  },
+  "z_pns": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship; kept so nobody repeats the search.",
+      "Z-Anatomy's 'Peripheral nervous system' collection has 284 objects and 838k triangles, but",
+      "278 of them are MUSCLES and aponeuroses -- serratus anterior, temporalis, vastus lateralis,",
+      "the hamstrings. The collection groups structures by what innervates them, and all_objects",
+      "pulls the innervated muscle in along with the nerve. Only 6 objects are nervous tissue:",
+      "the two sympathetic ganglion chains and the four trigeminal roots.",
+      "There is NO sciatic nerve (the 12 'sciatic' objects are bursae and foramina), NO brachial",
+      "plexus geometry (6 objects, all zero triangles), no cauda equina and no filum terminale."
+    ],
+    "collections": [
+      "Peripheral nervous system"
+    ]
+  },
+  "z_liver_seg": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "The eight Couinaud segments do NOT give richer per-part colour; they fragment the surface.",
+      "Couinaud divisions are volumetric vascular territories, so each segment is its own closed",
+      "solid and every shared boundary renders as a visible seam -- the liver reads as a cracked",
+      "assembly rather than one organ. The colour differences between neighbouring segments are",
+      "also imperceptible, because all eight are the same tissue.",
+      "Z-Anatomy has NO falciform -f ligament, which is the liver's signature surface feature."
+    ],
+    "contains": [
+      "segment of liver"
+    ],
+    "names": [
+      "Gallbladder"
+    ]
+  },
+  "z_liver_whole": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "Cleaner than the segmented build and a perfectly good liver, but it loses to the shipping",
+      "HRA + BP3D recipe on the two things that carry recognition: no falciform -f ligament and no",
+      "round ligament (both absent from this atlas), and a gallbladder almost entirely buried."
+    ],
+    "names": [
+      "Liver",
+      "Gallbladder"
+    ]
+  },
+  "z_sympathetic": {
+    "_note": [
+      "PROBE -- NEGATIVE RESULT. Do not ship.",
+      "The only real peripheral nervous tissue in the atlas, and it does not render as a nerve:",
+      "Z-Anatomy models the GANGLIA but not the interganglionic trunk between them, so it draws as",
+      "two vertical columns of ~4 mm beads with nothing joining them. 50,688 triangles after the",
+      "subsurf modifiers for something that is invisible specks at whole-body scale."
+    ],
+    "names": [
+      "Ganglia of sympathetic trunk.l",
+      "Ganglia of sympathetic trunk.r"
+    ]
   }
 }
