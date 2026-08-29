@@ -320,13 +320,15 @@ The organ meshes on the 3D page are **not** our own modelling. They come from th
 anatomical atlases; we select named parts, colour them, and decimate them to a web triangle
 budget, but the anatomy is theirs. `node tools/provenance.mjs` derives the table below from the
 build recipes of the meshes actually shipped, and `--check` fails if any required credit is
-missing from the page.
+missing from the page. **endocrine draws on all three atlases** — HRA pancreas and adrenals,
+BodyParts3D gap-fillers, and the Z-Anatomy thyroid gland, which neither of the others models at
+all; **reproductive is BodyParts3D alone**.
 
 | source | organs | licence |
 |---|---|---|
-| **Human Reference Atlas** (HuBMAP), from the NLM **Visible Human Project** | skin, nervous, heart, immune, liver, digestive, endocrine | CC-BY 4.0 |
+| **Human Reference Atlas** (HuBMAP), from the NLM **Visible Human Project** | skin, nervous, heart, immune, and parts of liver, digestive, endocrine | CC-BY 4.0 |
 | **BodyParts3D** (DBCLS) | reproductive, and parts of liver, digestive, endocrine | CC-BY 4.0 |
-| **Z-Anatomy** | skeleton, hands, lungs | **CC-BY-SA 4.0** |
+| **Z-Anatomy** | skeleton, hands, lungs, and the thyroid in endocrine | **CC-BY-SA 4.0** |
 | ours, procedural | dna, memory | — |
 
 **The whole published mesh set is licensed [CC-BY-SA

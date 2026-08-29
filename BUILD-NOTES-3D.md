@@ -390,7 +390,7 @@ Target style: **https://anatomyatelier.vercel.app/**.
    diffuse key, raise the fill so organs do not go muddy against black, add a rim to separate
    the silhouette.
 
-### 12.13 GEOMETRY SOURCE — real anatomy, not procedural modelling
+### 12.13 GEOMETRY SOURCE — real anatomy, not procedural modelling — PARTLY SUPERSEDED, see 12.15
 
 **§12.11's procedural approach is superseded.** It could not clear the naming test. Fifteen
 organs were built with metaballs and lofted primitives; essentially all failed — the heart read
@@ -439,7 +439,7 @@ procedural work stands for those (the procedural skeleton *passed* its naming te
 `VH_M_thyroid_cartilage` is the Adam's apple, part of the larynx — it is not a thyroid gland,
 and matching that name must not be reported as one.
 
-### 12.14 ATTRIBUTION — required, blocking for deploy
+### 12.14 ATTRIBUTION — required, blocking for deploy — SUPERSEDED, see 12.15.4
 
 The organ meshes are CC-BY 4.0 and the page **must** carry attribution before it is published:
 
@@ -448,3 +448,129 @@ The organ meshes are CC-BY 4.0 and the page **must** carry attribution before it
 
 This is a licence obligation, not a courtesy. It ships in the page footer and in `ANATOMY.md`
 §6 Provenance.
+
+---
+
+### 12.15 THIRD ATLAS — Z-ANATOMY, and what it costs
+
+12.13 describes a two-atlas world under attribution-only terms. Three of its claims are now
+false and are corrected here rather than edited away, because the corrections are the useful
+part:
+
+| 12.13 says | actually |
+|---|---|
+| recipes live in `tools/blender/organs.json` | one file per organ, `tools/blender/recipes/<organ>.json` — a shared file made four agents edit the same lines |
+| "one constant height offset, and no per-organ placement" | **zero** offset: every mesh now ships already in the atlas frame, and `js/organs.js` has no frame conversion left at all |
+| CC-BY 4.0, "no share-alike" | **CC-BY-SA 4.0** — see 12.15.4 |
+| HRA has "no thyroid gland" | Z-Anatomy has one. The gap documented as unfillable was filled |
+
+**Z-Anatomy** is 4,569 named meshes in 1,944 collections from one body, and it is the source for
+`skeleton`, `hands`, `lungs` and the thyroid inside `endocrine`. It ships as a single 307 MB
+`Startup.blend`, so extraction is its own stage (`zextract.py` → `refmodels/z/z_<organ>.glb`) and
+you batch several organs per open; from there the existing recipe pipeline is unchanged.
+
+#### 12.15.1 Five traps, each of which cost real time
+
+1. **Objects ending `.j` are annotation markers with ZERO triangles.** Searching "heart" returns
+   ten of them and no geometry, which reads as "this atlas has no heart". It has one, split into
+   named chambers. Filter on triangle count, not on name matches.
+2. **"Ventricle" is two different organs.** `Left ventricle` and `Right ventricle` are cardiac;
+   `Third ventricle` and `Fourth ventricle` are BRAIN cavities. A substring match grafts brain
+   cavities into a heart. Match exact names, and report a missing name rather than skipping it.
+3. **The atlas groups by INNERVATION, not by system.** A nerve collection contains the muscles
+   that nerve supplies — 278 muscles turned up among 6 nerve collections. Selecting "the nerves"
+   by collection quietly drags a quarter of the muscular system in with them.
+4. **The modifiers ARE the geometry.** Objects carry unapplied modifiers, so what is in the mesh
+   datablock is not what you see. The thyroid is the worked example: one lobe is real geometry
+   and the other is a Mirror modifier, so an unevaluated export ships half a thyroid. Evaluate
+   the depsgraph — `object.evaluated_get(depsgraph)` — never read `object.data` directly.
+5. **The selection leak.** `bpy.ops.object.select_all(action='DESELECT')` does not reach objects
+   in hidden collections, so a previously-selected object stays selected across an export. This
+   silently accumulated a heart and a spine into a lungs export — the file was simply bigger than
+   it should have been, which is not something a build log tells you. Deselect by iterating
+   objects directly, and check the exported part list.
+
+#### 12.15.2 Registration — derived, then moved to build time
+
+Z-Anatomy is in metres at very nearly HRA's scale but with its origin at the feet. The transform
+is in `anatomy/Z-REGISTRATION.md`, least-squares over eleven paired organs:
+
+```
+p_HRA[m] = p_Z[m] + (0.0003, -0.0012, -0.7911)
+```
+
+Pure translation, 79.1 cm down. Rotation and scale were **fitted and rejected** — do not re-fit
+them hoping for better. Only the z term is genuinely measured; x and y come out at 0.3 mm and
+1.2 mm against standard errors of 4.3 and 6.6 mm, i.e. measured-and-zero. Residual 3.52 cm RMS,
+which is anatomical: these are two different bodies.
+
+`convert.py` applies it at build time, which is the right home — the page then needs no
+source-specific frame code. It was briefly applied on the page instead, for one commit, while
+the meshes still shipped raw; a page-side copy would now double it.
+
+#### 12.15.3 What this did to `js/organs.js`
+
+**Every frame conversion on the page is gone.** There were two. The sternal-notch → atlas
+similarity existed only for `skeleton` and `hands`, the last assets built to the page's declared
+175 cm frame; both moved to Z-Anatomy and the set emptied. The derivation is preserved as a
+comment in that file — crown-to-crown 183/175 = 1.04571 with the feet landing at exactly −0.915
+as the check, and the clavicle verification that established the assets really were
+sternal-notch framed — because the reasoning is what is expensive to rediscover, not the
+constants. What remains is a three-line table siting one metaphor organ (`dna`).
+
+**`MEASURED_BOUNDS` must be measured in WORLD space.** It is load-bearing: `localise()` recentres
+each organ by that table, so a stale entry displaces that organ by the difference. Two ways it
+has gone wrong:
+
+- *Wrong space.* Deriving it from glTF accessor `min`/`max` reads LOCAL space, while `GLTFLoader`
+  applies node matrices. Every HRA mesh has identity nodes so the two agreed for months; the
+  first mesh with a node transform made the Z organs look rotated 90° and shifted 26 cm sideways.
+  They were neither. Regenerate with `frames.py`, which multiplies by `matrix_world`, and map
+  Blender `(x, y, z)` → page `(x, z, −y)`.
+- *Merge ordering.* The table is only true for a specific commit of `assets/organs`. Rebuilds
+  have silently displaced `endocrine` by 34.9 cm once and 31.6 cm again. Re-measure after any
+  merge that touches a mesh; a check that re-measures every shipped glb and fails on
+  disagreement would catch this before a screenshot does.
+
+#### 12.15.4 ATTRIBUTION, CORRECTED — the published set is now CC-BY-SA 4.0
+
+12.14 is superseded. Z-Anatomy is **CC-BY-SA 4.0** and its licence says: *"You must distribute
+any derivative work based on part or whole of the data from this database under the same
+license."* That trigger is **project-level, not per-organ** — one adopted Z-Anatomy organ puts
+everything we publish under share-alike. This is an obligation on our own output, not a line in
+a footer.
+
+Four credit lines are required, verbatim from `anatomy/LICENCES.md`, which is the single source
+for the wording:
+
+> 3D organ models from the Human Reference Atlas (HuBMAP Consortium), derived from the National
+> Library of Medicine's Visible Human Project. Used under CC-BY 4.0.
+>
+> BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0
+> International
+>
+> Z-Anatomy - The libre 3D atlas of anatomy - CC-BY-SA 4.0
+>
+> BodyParts3D - The Database Center for Life Science - CC-BY-SA 2.1 Japan
+
+Both BodyParts3D lines appear because our *direct* use follows DBCLS's current CC-BY 4.0, while
+what reaches us *through* Z-Anatomy carries the older share-alike terms its licence file states.
+
+`node tools/provenance.mjs --check` derives all of this from the recipes of the meshes actually
+shipped and fails if any credit is missing from `anatomy3d.html`. It exists because this drifted
+once already: four meshes picked up BodyParts3D geometry through their recipes and shipped
+uncredited, because the obligation depended on someone remembering to report a source. **Note it
+had a false negative on exactly the question it exists to answer** — its matcher was anchored
+`/^z_/` while recipes point at `z/z_skeleton.glb` — so sanity-check its output rather than
+trusting a green result; a checker that has only ever seen the negative case is untested.
+
+#### 12.15.5 Two things Z-Anatomy does not give us
+
+- **No skin.** Searching the atlas for a body surface returns zero objects. The scanned HRA
+  envelope is the only source, and it is what took the page from "organs in a capsule" to
+  "organs in a body". The page is therefore a mixed-atlas assembly permanently, which is why the
+  registration above is required rather than optional.
+- **Two embedded models are NON-COMMERCIAL and must never ship** — an inner ear (Univ. of Dundee,
+  CC-BY-NC-SA 4.0) and a kidney (Lissie Cowley, CC-BY-NC 4.0). `zextract.py` blocks these
+  unconditionally through `NC_BLOCKLIST` (24 objects). **That block must not become a recipe
+  option.** We lose nothing: the inner ear is not a page organ, and HRA's kidneys are CC-BY.

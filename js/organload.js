@@ -62,7 +62,7 @@ export const BODY_Y_OFFSET = -0.605;
 export const MEASURED_BOUNDS = Object.freeze({
   digestive: { at: [1.3, 19.6, 2.6], box: [26, 47, 22.6] },
   dna: { at: [0, 0, 0], box: [3.1, 28, 3.1] },
-  endocrine: { at: [0.6, 30.5, -0.9], box: [20.7, 15.3, 12] },
+  endocrine: { at: [0.6, 46.3, -0.9], box: [20.7, 46.9, 12] },
   hands: { at: [0, 26.1, 2], box: [66.9, 70.7, 15.8] },
   heart: { at: [1.9, 47.6, 3.8], box: [12.4, 10.6, 10.5] },
   immune: { at: [-0.1, 36.8, -1], box: [36.2, 59, 14.7] },
