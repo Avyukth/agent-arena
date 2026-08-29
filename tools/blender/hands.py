@@ -1,3 +1,9 @@
+# hands.py — SUPERSEDED. assets/organs/hands.glb now comes from Z-Anatomy via
+# tools/blender/recipes/hands.json. Running this file OVERWRITES that asset.
+#
+# Compared at the same 3,608 triangles. The opposed thumb this file works hard to fake is
+# simply true in the Z-Anatomy hand, along with eight individual carpals. Kept for the record.
+#
 # hands.py — the skeletal upper limb: humerus, paired radius + ulna, and a real hand with a
 # carpal cluster, a metacarpal fan, five fingers of correct relative length and an OPPOSED thumb.
 #

@@ -16,27 +16,174 @@
     "Objects ending '.j' are annotation markers with zero triangles and are always dropped.",
     "The non-commercial inner ear and kidney are blocked in zextract.py itself, not here."
   ],
-
   "z_heart": {
-    "_note": "Chambers only, by exact name. 'ventricle' as a substring would pull in the brain's third and fourth ventricles.",
-    "names": ["Left ventricle", "Right ventricle", "Left atrium", "Right atrium"],
-    "contains": ["Interventricular septum", "Auricle of"]
+    "_note": [
+      "The starter spec's two 'contains' rules both matched NOTHING and are removed:",
+      "'Interventricular septum' does not exist here (only two zero-triangle .j sulcus markers),",
+      "and 'Auricle of' is absent entirely -- the only 'auricle' objects in the atlas are parts of",
+      "the EAR (lobule, concha, apex of auricle).",
+      "The great vessels are listed as exact names purely as a PROBE: zextract reports a missing",
+      "exact name rather than skipping it silently, so this costs nothing and tells us whether the",
+      "Z heart can have the vessel stumps that make the HRA heart read."
+    ],
+    "names": [
+      "Left ventricle",
+      "Right ventricle",
+      "Left atrium",
+      "Right atrium",
+      "Ascending aorta",
+      "Aortic arch",
+      "Pulmonary trunk",
+      "Superior vena cava",
+      "Inferior vena cava"
+    ]
   },
-
   "z_liver": {
     "_note": "Z-Anatomy HAS a gallbladder, so the liver no longer needs a second atlas for it.",
-    "names": ["Liver", "Gallbladder"],
-    "contains": ["segment of liver", "lobe of liver", "Falciform ligament", "Round ligament of liver"]
+    "names": [
+      "Liver",
+      "Gallbladder"
+    ],
+    "contains": [
+      "segment of liver",
+      "lobe of liver",
+      "Falciform ligament",
+      "Round ligament of liver"
+    ]
   },
-
   "z_lungs": {
-    "contains": ["lobe of left lung", "lobe of right lung", "Trachea", "main bronchus"],
-    "exclude": ["Lingula"]
+    "_note": [
+      "Trachea is an EXACT name, not a substring: 'trachea' also matches Paratracheal thoracic",
+      "nodes, Paratracheal cervical nodes and Pretracheal nodes -- 3,696 tris of lymph node that",
+      "would arrive coloured as airway.",
+      "'main bronchus' from the starter spec matched nothing. Z-Anatomy has NO bronchial geometry",
+      "at all: 'bronch' returns only tracheobronchial lymph nodes and zero-triangle .j markers.",
+      "That is a real gap against the HRA lungs, which carry the bifurcation and the airway tree."
+    ],
+    "contains": [
+      "lobe of left lung",
+      "lobe of right lung"
+    ],
+    "names": [
+      "Trachea"
+    ],
+    "exclude": [
+      "Lingula",
+      "node"
+    ]
   },
-
   "z_thyroid": {
     "_note": "The organ neither HRA nor BodyParts3D has. Small -- 125 tris for the gland itself.",
-    "names": ["Thyroid gland"],
-    "contains": ["parathyroid gland"]
+    "names": [
+      "Thyroid gland"
+    ],
+    "contains": [
+      "parathyroid gland"
+    ]
+  },
+  "z_skeleton": {
+    "_note": [
+      "TORSO skeleton, to match what the procedural one covers so the comparison is like for like.",
+      "NOT the '1: Skeletal system' collection (2,218 objects) and not 'Axial skeleton' (294): both",
+      "carry the skull, and the mandible alone is 18,838 tris.",
+      "",
+      "Ribs are listed by exact name rather than a 'rib' substring. 'rib' also matches cribriform,",
+      "and more importantly the neighbouring 'costal' substring matches the INTERCOSTAL MUSCLES at",
+      "41,410 tris each -- three pairs of them, 240k triangles of muscle grafted into a skeleton.",
+      "'costal cartilage' is specific enough to be safe and brings the costal arch with it.",
+      "Scapula and Hip bone are exact names for the same reason: 'scapula' as a substring pulls in",
+      "deltoid and subscapularis (25k+)."
+    ],
+    "names": [
+      "First rib.l",
+      "First rib.r",
+      "Second rib.l",
+      "Second rib.r",
+      "Third rib.l",
+      "Third rib.r",
+      "Fourth rib.l",
+      "Fourth rib.r",
+      "Fifth rib.l",
+      "Fifth rib.r",
+      "Sixth rib.l",
+      "Sixth rib.r",
+      "Seventh rib.l",
+      "Seventh rib.r",
+      "Eighth rib.l",
+      "Eighth rib.r",
+      "Ninth rib.l",
+      "Ninth rib.r",
+      "Tenth rib.l",
+      "Tenth rib.r",
+      "Eleventh rib.l",
+      "Eleventh rib.r",
+      "Twelfth rib.l",
+      "Twelfth rib.r",
+      "Sacrum",
+      "Coccyx",
+      "Body of sternum",
+      "Manubrium of sternum",
+      "Clavicle.l",
+      "Clavicle.r",
+      "Scapula.l",
+      "Scapula.r",
+      "Hip bone.l",
+      "Hip bone.r"
+    ],
+    "contains": [
+      "Vertebra ",
+      "Intervertebral disc ",
+      "costal cartilage"
+    ],
+    "exclude": [
+      "muscle",
+      "ligament",
+      ".j",
+      ".i"
+    ]
+  },
+  "z_hands": {
+    "_note": [
+      "Upper limb from the shoulder down, matching the procedural hands organ.",
+      "Ulna and Radius are EXACT names: 'ulna' as a substring matches the flexor digitorum",
+      "superficialis humero-ulnar head at 12,798 tris a side, and 'carpal' matches both the",
+      "metacarpals and the radiocarpal joint capsules.",
+      "'phalanx of' matches the FOOT as well as the hand, hence the 'of foot' exclusion."
+    ],
+    "names": [
+      "Humerus.l",
+      "Humerus.r",
+      "Radius.l",
+      "Radius.r",
+      "Ulna.l",
+      "Ulna.r",
+      "Scaphoid bone.l",
+      "Scaphoid bone.r",
+      "Lunate bone.l",
+      "Lunate bone.r",
+      "Triquetrum bone.l",
+      "Triquetrum bone.r",
+      "Pisiform bone.l",
+      "Pisiform bone.r",
+      "Trapezium bone.l",
+      "Trapezium bone.r",
+      "Trapezoid bone.l",
+      "Trapezoid bone.r",
+      "Capitate bone.l",
+      "Capitate bone.r",
+      "Hamate bone.l",
+      "Hamate bone.r"
+    ],
+    "contains": [
+      "metacarpal bone",
+      "phalanx of"
+    ],
+    "exclude": [
+      "of foot",
+      "ligament",
+      "muscle",
+      "capsule",
+      "sesamoid"
+    ]
   }
 }
