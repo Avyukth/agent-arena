@@ -1,0 +1,42 @@
+{
+  "_comment": [
+    "Which Z-Anatomy objects make up each page organ. Consumed by zextract.py, which opens the",
+    "307 MB Startup.blend once and writes one .glb per entry; convert.py then treats those like",
+    "any other reference model.",
+    "",
+    "Selection keys, combined as a union then filtered by 'exclude':",
+    "  collections  whole Z-Anatomy collections by exact name",
+    "  names        EXACT object names -- the default, because substring matching is dangerous",
+    "               here: 'ventricle' matches the cardiac ventricles AND the brain's third and",
+    "               fourth. A missing exact name is reported rather than silently skipped.",
+    "  contains     substring match, only where the plural really is wanted (lung lobes, liver",
+    "               segments) and no other structure shares the word",
+    "  exclude      substring, applied last",
+    "",
+    "Objects ending '.j' are annotation markers with zero triangles and are always dropped.",
+    "The non-commercial inner ear and kidney are blocked in zextract.py itself, not here."
+  ],
+
+  "z_heart": {
+    "_note": "Chambers only, by exact name. 'ventricle' as a substring would pull in the brain's third and fourth ventricles.",
+    "names": ["Left ventricle", "Right ventricle", "Left atrium", "Right atrium"],
+    "contains": ["Interventricular septum", "Auricle of"]
+  },
+
+  "z_liver": {
+    "_note": "Z-Anatomy HAS a gallbladder, so the liver no longer needs a second atlas for it.",
+    "names": ["Liver", "Gallbladder"],
+    "contains": ["segment of liver", "lobe of liver", "Falciform ligament", "Round ligament of liver"]
+  },
+
+  "z_lungs": {
+    "contains": ["lobe of left lung", "lobe of right lung", "Trachea", "main bronchus"],
+    "exclude": ["Lingula"]
+  },
+
+  "z_thyroid": {
+    "_note": "The organ neither HRA nor BodyParts3D has. Small -- 125 tris for the gland itself.",
+    "names": ["Thyroid gland"],
+    "contains": ["parathyroid gland"]
+  }
+}
