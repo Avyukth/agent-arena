@@ -1,0 +1,21 @@
+{
+  "_source": "Z-Anatomy (CC-BY-SA 4.0) via tools/blender/zspec.json -> z_hands.",
+  "_note": [
+    "REPLACES tools/blender/hands.py. Compared at the SAME 3,608 triangles: the procedural build",
+    "was tapered tubes with cartilage beads at the joints; this is the real humerus with its head",
+    "and condyles, a real radius and ulna that cross and taper correctly, eight individual carpal",
+    "bones, and metacarpals and phalanges with real knuckles. The thumb is genuinely opposed",
+    "rather than posed to look that way.",
+    "",
+    "This also settles the 0.4x page-scale worry the procedural version was tuned around: the",
+    "silhouette is anatomical, so it degrades the way a real hand does."
+  ],
+  "src": "z/z_hands.glb",
+  "budget": 3608,
+  "colors": [
+    [
+      "default",
+      "#eae3d0"
+    ]
+  ]
+}

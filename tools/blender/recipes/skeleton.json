@@ -1,0 +1,32 @@
+{
+  "_source": "Z-Anatomy (CC-BY-SA 4.0) via tools/blender/zspec.json -> z_skeleton.",
+  "_note": [
+    "REPLACES tools/blender/skeleton.py, the procedural build. Compared at the SAME 6,120",
+    "triangles, rendered side by side: the procedural one is swept ovals and cylinders and reads",
+    "as a diagram; this is 99 real bones and reads as a skeleton. Real vertebrae with transverse",
+    "and spinous processes, ribs with true curvature and taper, a real sternum, real scapular",
+    "blades, S-curved clavicles, and a pelvis with iliac wings, acetabula, obturator foramina and",
+    "a sacrum with its foramina.",
+    "",
+    "The worry going in was that a 371k-triangle per-bone skeleton would decimate into mush at",
+    "1.6 percent. It does not: collapse decimation over many small CLOSED solids degrades far",
+    "more gracefully than over one large open surface, because each bone keeps its own silhouette."
+  ],
+  "src": "z/z_skeleton.glb",
+  "budget": 6120,
+  "_note_colors": "Costal cartilage and the intervertebral discs are separate objects in the source, so the costal arch and the vertebra-disc chain get real material separation rather than a tint painted onto one mesh.",
+  "colors": [
+    [
+      "intervertebral disc",
+      "#beb4a0"
+    ],
+    [
+      "costal cartilage",
+      "#dce3de"
+    ],
+    [
+      "default",
+      "#eae3d0"
+    ]
+  ]
+}

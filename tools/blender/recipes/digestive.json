@@ -1,0 +1,22 @@
+{
+  "src": [
+    "VH_M_Small_Intestine.glb",
+    "SBU_M_Intestine_Large.glb",
+    "bp3d/FJ2564.obj"
+  ],
+  "budget": 13000,
+  "source_budgets": [5000, 5000, 2000],
+  "_note": "HRA small+large plus BP3D stomach FJ2564 via bp3d_register. Stomach sits left of the liver; ~1 cm liver interpenetration is two-cadaver error, not a bug. Colour: fj2564 before colon/ileum.",
+  "colors": [
+    ["fj2564", "#c45c50"],
+    ["appendix", "#d4a07a"],
+    ["ileocecal", "#c8b090"],
+    ["rectum", "#b05648"],
+    ["caecum", "#c46a52"],
+    ["colon", "#c47a5a"],
+    ["duoden", "#d4b09a"],
+    ["jejun", "#d4b09a"],
+    ["ileum", "#d4b09a"],
+    ["default", "#d4b09a"]
+  ]
+}

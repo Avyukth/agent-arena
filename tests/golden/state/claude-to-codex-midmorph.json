@@ -1,0 +1,256 @@
+{
+  "t": 2.4,
+  "state": {
+    "harness": "codex",
+    "vs": null,
+    "organ": null,
+    "explode": 1,
+    "sequence": null,
+    "reducedMotion": false,
+    "seed": 1337
+  },
+  "organs": [
+    {
+      "id": "skeleton",
+      "pos": [
+        0,
+        0.2571,
+        -0.2628
+      ],
+      "scale": 1.5732,
+      "emissive": 1,
+      "corona": 1
+    },
+    {
+      "id": "heart",
+      "pos": [
+        -1.7914,
+        0.8322,
+        1.0371
+      ],
+      "scale": 1,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "lungs",
+      "pos": [
+        -0.264,
+        0.8685,
+        0.4756
+      ],
+      "scale": 1.2034,
+      "emissive": 1,
+      "corona": 1
+    },
+    {
+      "id": "liver",
+      "pos": [
+        0.5029,
+        0.4111,
+        0.3914
+      ],
+      "scale": 1,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "hands",
+      "pos": [
+        1.705,
+        0.1916,
+        0.8498
+      ],
+      "scale": 1.4865,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "digestive",
+      "pos": [
+        0.0161,
+        -0.307,
+        0.5272
+      ],
+      "scale": 0.4608,
+      "emissive": 0.18,
+      "corona": 0
+    },
+    {
+      "id": "nervous",
+      "pos": [
+        -1.155,
+        1.5603,
+        0.8238
+      ],
+      "scale": 1,
+      "emissive": 0.4032,
+      "corona": 0
+    },
+    {
+      "id": "immune",
+      "pos": [
+        0.4388,
+        0.6543,
+        0.3176
+      ],
+      "scale": 1.18,
+      "emissive": 1,
+      "corona": 1
+    },
+    {
+      "id": "memory",
+      "pos": [
+        -0.528,
+        1.0462,
+        0.3997
+      ],
+      "scale": 1.18,
+      "emissive": 1,
+      "corona": 1
+    },
+    {
+      "id": "reproductive",
+      "pos": [
+        0.0174,
+        -0.6212,
+        0.4329
+      ],
+      "scale": 1,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "endocrine",
+      "pos": [
+        -0.4106,
+        0.9481,
+        0.3408
+      ],
+      "scale": 0.8931,
+      "emissive": 0.48,
+      "corona": 0
+    },
+    {
+      "id": "skin",
+      "pos": [
+        0,
+        0,
+        -0.0905
+      ],
+      "scale": 1.0216,
+      "emissive": 0.3744,
+      "corona": 0
+    },
+    {
+      "id": "dna",
+      "pos": [
+        0.154,
+        0.554,
+        -0.6988
+      ],
+      "scale": 1,
+      "emissive": 0.48,
+      "corona": 0
+    }
+  ],
+  "pulses": [
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    },
+    {
+      "pos": [
+        0,
+        1.3677,
+        0
+      ],
+      "scale": 0
+    }
+  ],
+  "camera": null
+}

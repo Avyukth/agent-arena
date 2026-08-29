@@ -1,0 +1,30 @@
+{
+  "_source": "Z-Anatomy (CC-BY-SA 4.0) via tools/blender/zspec.json -> z_lungs.",
+  "_note": [
+    "REPLACES the HRA lungs (VH_M_Lung.glb) after a side-by-side at the same 12,000 triangles.",
+    "",
+    "HRA wins on ONE feature: it has the larynx, the tracheal bifurcation and an airway tree.",
+    "Z-Anatomy has no bronchial geometry at all -- 'bronch' returns only lymph nodes and",
+    "zero-triangle markers -- so that is a real and permanent loss, recorded here rather than",
+    "glossed over.",
+    "",
+    "It loses on everything else, and on the part that IS the organ. The HRA lobes arrive",
+    "visibly faceted because the airway tree eats the budget before the parenchyma sees it;",
+    "even with the distal bronchial cartilage excluded, flat polygonal patches show across both",
+    "lungs. The Z lobes are smooth, both fissures read -r on the right, the cardiac notch is",
+    "unmistakable on the left, and the trachea keeps its cartilage rings. Faceted parenchyma is",
+    "a worse fault than a missing bifurcation."
+  ],
+  "src": "z/z_lungs.glb",
+  "budget": 12000,
+  "colors": [
+    [
+      "trachea",
+      "#e0d3bd"
+    ],
+    [
+      "default",
+      "#d99aa4"
+    ]
+  ]
+}

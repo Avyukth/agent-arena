@@ -1,0 +1,67 @@
+{
+  "src": "VH_M_Blood_Vasculature.glb",
+  "budget": 8000,
+
+  "_note_budget": [
+    "8,000, measured not guessed. Rendered at 5k / 8k / 12k / 22k and at the full 263,532 with",
+    "no decimation at all. From 8k upward the whole-organ view is indistinguishable -- even the",
+    "undecimated build looks the same at the heart -- so extra budget buys nothing. At 5k the",
+    "smaller vessels start fragmenting into disconnected shards around the iliacs. 8k is the",
+    "knee of the curve, and it hands 4,000 triangles back to a page budget that is already over.",
+    "",
+    "The fine peripheral vessels reading as hairs is NOT decimation damage. vesselstats.py",
+    "measures each vessel's apparent on-screen width: at 900 px for a 1.83 m body, one pixel is",
+    "2.03 mm, and 24 parts are narrower than that at SOURCE resolution. Six of them are the",
+    "distal coronary branches (LAD 1.12 mm, posterior descending 1.16, the diagonals 1.16-1.35,",
+    "the marginals 1.00-1.20). They are kept anyway: they are sub-pixel only in the whole-body",
+    "view, they are the heart's strongest recognition cue at close range, and dropping all 24",
+    "would improve the rest by about 13 percent -- not a trade worth making."
+  ],
+  "_note_exclude": [
+    "104 vessels, 359,592 triangles. 96,060 of them -- 27 percent -- are the orbital and",
+    "retinal vessels behind the eyes: ophthalmic arteries 18,432 each, superior ophthalmic",
+    "veins 13,080 each, plus the inferior ophthalmic and central retinal pairs. They are",
+    "millimetre-scale, sub-pixel at page scale, and buried inside the skull where the brain",
+    "organ sits. Dropping them is trap 2 from the README applied here: it is what leaves the",
+    "coronary tree enough budget to survive a global decimate. Note 'opthalmic' is spelled",
+    "without the h in this model's artery names -- both spellings are matched deliberately."
+  ],
+  "exclude": ["ophthalmic", "opthalmic", "retinal"],
+
+  "_note_colors": [
+    "Arteries red, veins blue-grey per illustration convention -- but the convention follows",
+    "the BLOOD, not the vessel name, and four groups here break the naive reading. Rules are",
+    "ordered specific-first because pick_color returns the first pattern FOUND IN the name:",
+    "",
+    "  pulmonary_vein_*   oxygenated   -> red   (4 parts; 'vein' alone would have made them blue)",
+    "  pulmonary_artery_* deoxygenated -> blue  (2 parts)",
+    "  pulmonary_trunk    deoxygenated -> blue  (1 part; matches neither 'artery' nor 'vein',",
+    "                                            so with no rule of its own it fell through to",
+    "                                            the red default)",
+    "  coronary_sinus     a vein       -> blue  (1 part; same fall-through problem)",
+    "",
+    "'trunk' sits after 'pulmonary_trunk' so the celiac trunk still reads as the artery it is.",
+    "tools/blender/colouraudit.py checks these four by name and fails loudly if a reorder",
+    "breaks one -- the printed tally cannot show it, because a wrong assignment still counts.",
+    "",
+    "'aortic' and 'marginal_branch' exist only so that NO part reaches the default rule:",
+    "aortic_arch does not contain 'aorta', and left_marginal_branch (of the left coronary",
+    "artery) contains neither 'artery' nor 'vein'. Both were landing on red by accident rather",
+    "than by classification. Same colour, but a default that catches nothing is a default that",
+    "cannot quietly mis-colour the next part someone adds."
+  ],
+  "colors": [
+    ["pulmonary_vein", "#a8323c"],
+    ["pulmonary_artery", "#5b6e9a"],
+    ["pulmonary_trunk", "#5b6e9a"],
+    ["coronary_sinus", "#5b6e9a"],
+    ["vena_cava", "#5b6e9a"],
+    ["vein", "#5b6e9a"],
+    ["aorta", "#a8323c"],
+    ["aortic", "#a8323c"],
+    ["artery", "#a8323c"],
+    ["marginal_branch", "#a8323c"],
+    ["trunk", "#a8323c"],
+    ["default", "#a8323c"]
+  ]
+}
